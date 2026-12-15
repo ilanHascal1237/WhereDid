@@ -19,8 +19,9 @@ services:
         value: America/New_York
       - key: AUTO_SYNC
         value: "true"
+      # Production site plus the maxbranch preview build (comma-separated)
       - key: FRONTEND_URL
-        value: https://wheredid.pages.dev
+        value: https://wheredid.pages.dev,https://maxbranch.wheredid.pages.dev
       - key: DATABASE_NAME
         value: wheredid
       # Render's default web port; uvicorn binds to $PORT (Dockerfile CMD)
@@ -37,3 +38,11 @@ services:
       # when the Blueprint is first created.
       - key: MONGODB_URL
         sync: false
+      # Turns on the owner-only admin view at /#admin. Secret: set a long
+      # random value (python -c "import secrets; print(secrets.token_urlsafe(32))").
+      - key: ADMIN_TOKEN
+        sync: false
+      # Salt for the anonymous daily player hash in analytics; Render
+      # generates it once so it stays stable across deploys.
+      - key: ANALYTICS_SALT
+        generateValue: true

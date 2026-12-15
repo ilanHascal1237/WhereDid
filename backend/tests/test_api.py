@@ -194,5 +194,39 @@ class TestRequestLog:
         config.reset_settings()
         with caplog.at_level("INFO", logger="wheredid"):
             client.get("/", headers={"CF-Connecting-IP": "198.51.100.7"})
-        records = [r for r in caplog.records if getattr(r, "path", None) == "/"]
+        records = [r for r in caplog.records if r.name == "wheredid" and getattr(r, "path", None) == "/"]
         assert records and records[-1].client_ip == "198.51.100.7"
+
+
+class TestObservabilityClientIp:
+    """The admin lockout and /events limiter must not trust a spoofed XFF."""
+
+    def _scope(self, headers):
+        return {
+            "type": "http",
+            "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+            "client": ("10.0.0.5", 1234),
+        }
+
+    def test_leftmost_forwarded_for_is_not_trusted(self, monkeypatch):
+        from app import config
+        from app.observability.middleware import _client_ip
+        monkeypatch.delenv("CLIENT_IP_HEADER", raising=False)
+        monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
+        config.reset_settings()
+        try:
+            ip = _client_ip(self._scope({"X-Forwarded-For": "1.2.3.4, 198.51.100.7"}))
+        finally:
+            config.reset_settings()
+        assert ip == "198.51.100.7"
+
+    def test_configured_header_wins(self, monkeypatch):
+        from app import config
+        from app.observability.middleware import _client_ip
+        monkeypatch.setenv("CLIENT_IP_HEADER", "CF-Connecting-IP")
+        config.reset_settings()
+        try:
+            ip = _client_ip(self._scope({"CF-Connecting-IP": "203.0.113.9", "X-Forwarded-For": "1.2.3.4"}))
+        finally:
+            config.reset_settings()
+        assert ip == "203.0.113.9"

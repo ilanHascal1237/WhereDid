@@ -45,13 +45,19 @@ def _header(scope, name: bytes) -> str:
 
 
 def _client_ip(scope) -> str:
-    # Behind Render/Railway/Cloudflare the real client is the first hop in
-    # X-Forwarded-For. Used only in memory (rate limiting, daily hash).
-    fwd = _header(scope, b"x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()[:64]
-    client = scope.get("client")
-    return client[0] if client else ""
+    # Same trust rules as rate limiting (CLIENT_IP_HEADER, then the
+    # TRUSTED_PROXY_HOPS-th X-Forwarded-For entry from the right, then the
+    # TCP peer). Never the leftmost XFF entry: clients control it, and this
+    # IP keys the admin login lockout and the /events limiter. Used only in
+    # memory (rate limiting, daily hash).
+    from starlette.requests import Request
+    from app.ratelimit import client_ip
+
+    try:
+        return client_ip(Request(scope))[:64]
+    except Exception:
+        client = scope.get("client")
+        return client[0] if client else ""
 
 
 def route_template(scope) -> str:
