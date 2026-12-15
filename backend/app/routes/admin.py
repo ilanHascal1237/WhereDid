@@ -211,10 +211,10 @@ def trace_detail(trace_id: str):
     return {"trace": t, "logs": list(reversed(related))}
 
 
-def _parse_range(frm: Optional[str], to: Optional[str]):
+def _parse_range(frm: Optional[str], to: Optional[str], days: Optional[int] = None):
     try:
         end = date.fromisoformat(to) if to else today()
-        start = date.fromisoformat(frm) if frm else end - timedelta(days=29)
+        start = date.fromisoformat(frm) if frm else end - timedelta(days=(days or 30) - 1)
     except ValueError:
         raise HTTPException(status_code=400, detail="Dates must be YYYY-MM-DD")
     if start > end:
@@ -228,9 +228,10 @@ def _parse_range(frm: Optional[str], to: Optional[str]):
 def analytics(
     frm: Optional[str] = Query(None, alias="from", max_length=10),
     to: Optional[str] = Query(None, max_length=10),
+    days: Optional[int] = Query(None, ge=1, le=90),
     min_plays: int = Query(3, ge=1, le=1000),
 ):
-    start, end = _parse_range(frm, to)
+    start, end = _parse_range(frm, to, days)
     try:
         return aggregations.run(start, end, get_events_collection(), get_players_collection(),
                                 get_daily_challenges_collection(), min_plays=min_plays)

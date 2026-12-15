@@ -113,8 +113,9 @@ class ObservabilityMiddleware:
             template = route_template(scope)
             route_key = f"{method} {template}"
             if trace is not None:
-                trace.name = route_key
-                trace.root.name = route_key
+                # unmatched paths keep their raw path in the trace (metrics use one bucket)
+                trace.name = route_key if template != "<unmatched>" else f"{method} {path[:120]}"
+                trace.root.name = trace.name
                 trace.root.set(**{"http.method": method, "http.route": template,
                                   "http.target": path, "http.status_code": status})
                 tracing.finish_trace(trace, tokens, status=status, error=error)
