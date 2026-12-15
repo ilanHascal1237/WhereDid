@@ -1,4 +1,4 @@
-from datetime import date as date_type, datetime, timezone
+from datetime import date as date_type, datetime, timedelta, timezone
 from typing import Optional
 from app.config import get_settings
 from app.db import get_daily_challenges_collection, get_players_collection
@@ -37,6 +37,14 @@ def game_today() -> str:
     the server runs on UTC (any cloud host) or a laptop in another zone.
     """
     return datetime.now(get_settings().tz).strftime("%Y-%m-%d")
+
+
+def next_reset_at() -> str:
+    """ISO-8601 instant of the next daily rollover (midnight GAME_TZ), with
+    its UTC offset, so the client's countdown doesn't hardcode the zone."""
+    tz = get_settings().tz
+    tomorrow = datetime.now(tz).date() + timedelta(days=1)
+    return datetime.combine(tomorrow, datetime.min.time(), tzinfo=tz).isoformat()
 
 
 def validate_challenge_date(value: Optional[str]) -> str:
