@@ -203,7 +203,10 @@ const CollegeInput: React.FC<CollegeInputProps> = ({
               onMouseDown={(e) => e.preventDefault()} /* prevent input blur */
               onClick={() => handleSuggestionClick(s)}
             >
-              {highlight(s, query)}
+              {/* One child: on touch screens the row is a flex box, which
+                  would split the <mark> and the rest into separate items and
+                  make the accessible name "Gonz aga". */}
+              <span>{highlight(s, query)}</span>
             </li>
           ))}
         </ul>
