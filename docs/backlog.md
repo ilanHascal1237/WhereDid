@@ -6,6 +6,40 @@ Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everythin
 
 _Last updated: 2026-12-15._
 
+## In progress (post-launch follow-ups, 2026-12-15)
+
+Production is live: frontend at https://wheredid.pages.dev, API at https://wheredid-api.onrender.com, deployed from `main`. Anything merged into `main` deploys. These items are underway on `maxbranch`, not pushed yet.
+
+**Done and committed on `maxbranch`:**
+- HEAD on `/` and `/health`
+- Render `autoDeployTrigger: checksPass`
+- the production build fails without `VITE_API_URL`
+- e2e `choose()` helper
+- `backend/scripts/backup_db.sh`
+
+**Still to do:**
+- [ ] **Finish the e2e stress run** (`--repeat-each=3`, CI settings). It was at 157/186 with no failures. If it ends clean, the suite is considered stable. If anything fails, investigate the cause; don't add retries.
+- [ ] **Write `docs/backups.md`** and link it from `docs/README.md` and `docs/deploy.md`. It should cover:
+  - what's backed up and why (M0 has no backups; `daily_challenges` and `events` can't be rebuilt)
+  - **[YOU]** creating a read-only Atlas user `wheredid-backup` (read@wheredid)
+  - storing its URI in the Keychain: `security add-generic-password -a "$USER" -s wheredid-mongodb-backup -w`
+  - running `backend/scripts/backup_db.sh`
+  - an optional weekly launchd schedule
+  - restoring into a scratch database first: `mongorestore --archive=FILE --gzip --nsFrom 'wheredid.*' --nsTo 'wheredid_restore.*'`
+  - why not GitHub Actions: anyone signed in can download a public repo's Action artifacts
+- [ ] **Update `docs/deploy.md` to match what was actually done:**
+  - **Step 1:** user `wheredid-app` with Specific Privileges `readWrite@wheredid` (not "any database"). Untick "Automate security setup" when creating the cluster, and delete the quickstart admin user.
+  - **Step 3:** a UptimeRobot **Keyword** monitor (GET `/health`, keyword `healthy`). Note that HEAD now works once this release is deployed.
+  - **Step 6:** verified on 2026-12-15. `CF-Connecting-IP` carries the real client IP, a spoofed `X-Forwarded-For` is ignored, and a spoofed `CF-Connecting-IP` gets a 403 from Cloudflare.
+  - Mention `checksPass` and the new build-time `VITE_API_URL` check.
+- [ ] **Update this backlog:**
+  - mark the `CF-Connecting-IP` check (Security follow-ups, and R3 in `docs/security.md`) as verified
+  - replace the "Database backups" item with the remaining **[YOU]** setup
+  - remove the "Gate deploys on CI" item for Render (done; Pages still deploys on its own)
+- [ ] **[YOU] Cloudflare Pages:** make sure `VITE_API_URL` is set for **Preview** as well as Production. Preview builds (e.g. `maxbranch`) now fail without it.
+- [ ] **[YOU] Optional: branch protection on `main`** requiring the CI checks (see below).
+- [ ] **Push `maxbranch` and open the PR into `main`.** CI, CodeQL and E2E must pass before merging, since merging deploys.
+
 ## CI/CD: strengthen the pipeline end to end
 
 Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest, plus frontend lint, unit tests (vitest) and build. Playwright end-to-end tests (`e2e.yml`) run only on PRs into `main` and by hand. Render and Cloudflare Pages deploy on their own when `main` changes, whether or not CI passed.
