@@ -42,6 +42,8 @@ Tiers: **star** ≥ 70 · **starter** ≥ 45 · **role** ≥ 20 · **deep** < 20
 
 Each doc also gets `fame_reasons` (e.g. `["Household name", "Starting QB", "Max-contract player", "12-year veteran"]`), `notable` (curated or a $40M+ season), `starter`, `depth_rank`, `max_salary`, `jersey` and `debut_year`.
 
+If a team's depth-chart request fails during a sync, its players keep the `depth_rank` stored from the last good sync (and are re-scored with it), so one ESPN hiccup doesn't demote a whole roster to backups. A chart that loads but doesn't list a player still counts as "not on the chart".
+
 Some example scores: Mahomes 100 (starting QB, $70M, 10 yrs), Kelce 81, T.J. Watt 80, a starting guard on a $27M deal 37 (role tier: playable on Hard, never Daily), a 12-year long snapper below 10 (deep).
 
 Tier sizes on the December 2026 rosters (players with a college, practice squads excluded):
@@ -68,6 +70,7 @@ Other rules:
 - **NBA/NFL split is unchanged.** Daily still picks the league from the date seed first, so NFL's 4× bigger roster doesn't dominate.
 - **No repeat dailies.** A player used as the daily in the last 120 days is skipped (`DAILY_NO_REPEAT_DAYS`). If every star was used recently, repeats are allowed.
 - **Graceful fallback.** If no player in the pool has a `tier` (data synced before this change), daily and endless fall back to the old experience rules. **A re-sync is needed to turn the new behaviour on.** The automatic weekly sync handles it, or run `python ./scripts/sync_players.py`.
+- **Retired and released players drop out.** After a *complete* sync, ESPN players that no longer appear on any roster are flagged `active: false` and are never picked for Daily, Endless or Mascot rounds, or returned by player search. They aren't deleted, because `daily_challenges` stores player ids and past dailies must still show their player; college autocomplete still lists every college for the same reason. A returning player is re-activated by the next sync. Nothing is flagged if any team list or roster fetch failed, or if the sync found more than 20% fewer players than were active before (`MIN_COMPLETE_SYNC_RATIO` in `espn.py`).
 - LS and P are still excluded outright, as before.
 - Mascot mode is unchanged; it's about schools, not players.
 
