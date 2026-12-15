@@ -88,7 +88,7 @@ Documents use short keys and are about 100-170 bytes each (see `backend/app/anal
 ### Storage on Atlas M0 (512 MB)
 
 - Each document carries its own expiry (`exp`, a TTL index): **guesses after 30 days, everything else after 90**.
-- `ANALYTICS_MAX_EVENTS_PER_DAY` (default 100,000) caps writes per process per day, as a guard against abuse.
+- `ANALYTICS_MAX_EVENTS_PER_DAY` (default 50,000) caps writes per process per day, `ANALYTICS_MAX_EVENTS_PER_CLIENT_PER_DAY` (500) caps one client, and `ANALYTICS_MAX_STORED_EVENTS` (1,000,000, roughly 200 MB with indexes) stops writes when the collection is that big. All three guard against abuse.
 - Rough size at 1,000 daily players: about 20K guess events/day × 30 days plus about 3K outcome events/day × 90 days. That's about 150 MB including indexes in the worst case, typically much less. Lower the TTLs if storage gets tight. Set `ANALYTICS_ENABLED=false` to stop writing entirely.
 
 ### Privacy choices
@@ -97,7 +97,7 @@ Documents use short keys and are about 100-170 bytes each (see `backend/app/anal
 - The browser keeps a random id (`wheredid:cid` in localStorage). It's sent as `X-Client-ID` on POST requests, which are already preflighted, so this adds no round trip, and in the `/events` body.
 - Before anything is written, the server replaces identity with `c = sha256(salt | date | client id)`, truncated to 16 hex characters. If there's no client id, it uses `sha256(salt | date | IP | user agent)` instead. **Because the date is in the hash, the same person gets an unrelated id each day.** That's enough to count daily active players, but it can't follow anyone across days.
 - The salt is `ANALYTICS_SALT` if set. Otherwise it's a random value generated once and stored in the `analytics_meta` collection, so ids stay stable within a day across restarts.
-- IPs are used in memory only, for rate limiting and the fallback hash. The access log doesn't include IPs or query strings.
+- IPs are never written to Mongo. They're used in memory for rate limiting and the fallback hash, and the app's one-line-per-request log (`wheredid` logger, on stdout and in the admin Logs tab) includes `client_ip` so you can spot abusive clients. No log line includes query strings or request headers.
 - Wrong-guess text is lowercased, stripped to letters, digits and basic punctuation, and capped at 48 characters.
 
 ## Environment variables
@@ -106,12 +106,14 @@ All are optional except `ADMIN_TOKEN`, which is needed to turn on the admin view
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ADMIN_TOKEN` | unset (admin disabled) | Bearer token for `/admin/*`. Compared in constant time. After 10 bad tokens from one client, it gets 429s for a while. |
+| `ADMIN_TOKEN` | unset (admin disabled) | Bearer token for `/admin/*` (header only). At least 32 characters in production. Compared in constant time. After 10 bad tokens, a client (IPv4 address or IPv6 /64) gets 429 on every admin request, even with the right token, until it slows down (one attempt per 6 s). More than 60 failures in a burst from all clients together locks admin for everyone for a few minutes. See [security.md](security.md). |
 | `ANALYTICS_ENABLED` | `true` | `false` stops writing events. |
 | `ANALYTICS_SALT` | auto (stored in Mongo) | Salt for the daily client hash. |
 | `ANALYTICS_TTL_DAYS` | `90` | Days to keep outcome events. |
 | `ANALYTICS_GUESS_TTL_DAYS` | `30` | Days to keep per-guess events. Only applies to new documents. |
-| `ANALYTICS_MAX_EVENTS_PER_DAY` | `100000` | Per-process daily cap on events. |
+| `ANALYTICS_MAX_EVENTS_PER_DAY` | `50000` | Per-process daily cap on events. |
+| `ANALYTICS_MAX_EVENTS_PER_CLIENT_PER_DAY` | `500` | Per-client (IPv4 address or IPv6 /64) daily cap, so one client can't use up the daily cap. |
+| `ANALYTICS_MAX_STORED_EVENTS` | `1000000` | When the `events` collection holds this many documents (checked every 10 minutes), new events are dropped until the TTL frees space. Keeps a flood from filling Atlas M0. |
 | `ACCESS_LOG_JSON` | `false` | `true` adds a second JSON access line on stdout (the app already logs one line per request with `client_ip`). Records always go to the admin log buffer. |
 | `GAME_TZ` | server local time | Time zone for event dates. Same variable the hosting plan uses for the daily rollover. |
 | `GIT_SHA` / `RAILWAY_GIT_COMMIT_SHA` / `RENDER_GIT_COMMIT` | unset | Commit shown on the Overview tab. Render and Railway set theirs automatically. |

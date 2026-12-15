@@ -453,3 +453,18 @@ class TestEndlessCandidateCache:
         services.invalidate_college_cache()  # what the ESPN sync calls
         popularity.sample_player(coll, {}, "easy")
         assert Coll.finds == 1 + 5 + 2
+
+
+class TestMongoSpansCarryNoValues:
+    def test_command_documents_are_not_recorded(self):
+        from types import SimpleNamespace
+        from app.observability import tracing
+
+        trace, tokens = tracing.start_trace("t")
+        listener = tracing.MongoSpanListener()
+        cmd = {"find": "players", "filter": {"college": "SECRET-COLLEGE"}, "lsid": {"id": "x"}}
+        listener.started(SimpleNamespace(command_name="find", command=cmd, database_name="wheredid", request_id=1))
+        listener.succeeded(SimpleNamespace(request_id=1, duration_micros=10))
+        data = tracing.finish_trace(trace, tokens, record=False)
+        assert "SECRET-COLLEGE" not in json.dumps(data)
+        assert any(s["attrs"].get("db.collection") == "players" for s in data["spans"])
