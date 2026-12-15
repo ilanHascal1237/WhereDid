@@ -41,6 +41,7 @@ const HintReveal: React.FC<HintRevealProps> = ({ hints, revealed, onReveal, canR
   }
 
   const showButton = canReveal && remaining > 0
+  const label = revealed === 0 ? 'Show hint' : 'Show next hint'
 
   return (
     <section className="hints-section" aria-labelledby={titleId}>
@@ -62,9 +63,11 @@ const HintReveal: React.FC<HintRevealProps> = ({ hints, revealed, onReveal, canR
           type="button"
           className="reveal-hint-button"
           onClick={handleClick}
-          aria-label={`Show hint ${revealed + 1} of ${total}`}
+          // Same words as the visible text, so voice control ("click Show
+          // next hint") matches it (WCAG 2.5.3).
+          aria-label={`${label}, ${remaining} available`}
         >
-          <span className="reveal-hint-label">{revealed === 0 ? 'Show hint' : 'Show next hint'}</span>
+          <span className="reveal-hint-label">{label}</span>{' '}
           <span className="reveal-hint-count" aria-hidden="true">
             {remaining} available
           </span>
