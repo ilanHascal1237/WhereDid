@@ -1,36 +1,273 @@
+/*
+ * WhereDid design tokens. See docs/design-system.md for the rules.
+ *
+ * Layers:
+ *   1. Palette     raw brand colors. Only referenced from this file.
+ *   2. Semantic    what components use (--surface, --text, --success...).
+ *   3. Scales      type, weight, spacing, radius, shadow, motion.
+ *
+ * The page is always the night-time "field". Theme only changes the game
+ * card (the "ticket"): cream in light, deep pine in dark. Dark follows the
+ * OS (prefers-color-scheme) unless the player picked one explicitly, which
+ * sets <html data-theme="light|dark">.
+ */
 :root {
   color-scheme: dark;
 
-  /* Field (deep pine, stadium-at-night) */
-  --field: #142b22;
-  --field-dark: #0c1c15;
+  /* 1. Palette ---------------------------------------------------------- */
+  --palette-field: #142b22;
+  --palette-field-dark: #0c1c15;
+  --palette-pine: #1c3329;
+  --palette-pine-raised: #23402f;
+  --palette-cream: #f4ecd8;
+  --palette-cream-dim: #e7dabd;
+  --palette-ink: #1b2a21;
+  --palette-gold: #e3a430;
+  --palette-gold-bright: #f3c05c;
+  --palette-gold-ink: #3a2609;
+  --palette-brick: #c1453a;
+  --palette-brick-deep: #8f2e26;
+  --palette-brick-light: #e0685c;
+  --palette-brick-pale: #f19a90;
+  --palette-grass: #3f9d5d;
+  --palette-grass-deep: #296b3f;
+  --palette-grass-light: #5cbf7c;
+  --palette-grass-pale: #8fdca6;
+
+  /* 2a. Semantic: the field (page background, header, footer) ----------- */
+  --field: var(--palette-field);
+  --field-dark: var(--palette-field-dark);
   --field-line: rgba(244, 234, 216, 0.05);
+  --field-glow: rgba(227, 164, 48, 0.12);
+  --on-field: var(--palette-cream);
+  --on-field-soft: var(--palette-cream-dim);
+  --on-field-faint: rgba(244, 234, 216, 0.45);
+  --field-control: rgba(244, 234, 216, 0.08);
+  --field-control-hover: rgba(244, 234, 216, 0.16);
 
-  /* Ticket / card surface */
-  --cream: #f4ecd8;
-  --cream-dim: #e7dabd;
-  --ink: #1b2a21;
-  --ink-soft: rgba(27, 42, 33, 0.65);
+  /* 2b. Semantic: the ticket (game card) -- light ---------------------- */
+  --surface: var(--palette-cream);
+  --surface-sunken: rgba(27, 42, 33, 0.04);
+  --surface-raised: var(--palette-cream);
+  --text: var(--palette-ink);
+  --text-soft: rgba(27, 42, 33, 0.68);
+  --text-faint: rgba(27, 42, 33, 0.45);
+  --border: rgba(27, 42, 33, 0.1);
+  --border-strong: rgba(27, 42, 33, 0.18);
+  --perforation: rgba(27, 42, 33, 0.14);
+  --perforation-strong: rgba(27, 42, 33, 0.25);
+  --card-highlight: rgba(255, 255, 255, 0.4);
+  --chip-bg: var(--palette-ink);
+  --chip-fg: var(--palette-gold-bright);
+  --pill-bg: var(--palette-cream-dim);
+  --pill-fg: rgba(27, 42, 33, 0.68);
+  --hover-tint: rgba(27, 42, 33, 0.06);
+  --highlight: rgba(227, 164, 48, 0.2);
+  --disabled-bg: rgba(27, 42, 33, 0.14);
+  --disabled-fg: rgba(27, 42, 33, 0.45);
+  --skeleton: rgba(27, 42, 33, 0.08);
+  --skeleton-shine: rgba(255, 255, 255, 0.5);
 
-  /* Accents */
-  --gold: #e3a430;
-  --gold-bright: #f3c05c;
-  --gold-ink: #3a2609;
-  --brick: #c1453a;
-  --brick-deep: #8f2e26;
-  --grass: #3f9d5d;
-  --grass-deep: #296b3f;
+  /* Accent and feedback */
+  --accent: var(--palette-gold);
+  --accent-hover: var(--palette-gold-bright);
+  --accent-fg: var(--palette-gold-ink);
+  --accent-soft: rgba(227, 164, 48, 0.25);
+  --success: var(--palette-grass);
+  --success-text: var(--palette-grass-deep);
+  --success-bg: rgba(63, 157, 93, 0.14);
+  --danger: var(--palette-brick);
+  --danger-text: var(--palette-brick-deep);
+  --danger-bg: rgba(193, 69, 58, 0.1);
+  --empty-slot: rgba(27, 42, 33, 0.22);
+  --input-bg: #fffaf0;
+  --input-border: var(--palette-ink);
 
-  --shadow-deep: rgba(6, 12, 9, 0.55);
+  /* Answer states: filled rows and pips. "close" is reserved for
+     right-conference misses once the API reports them. */
+  --state-correct-bg: var(--palette-grass);
+  --state-correct-fg: #ffffff;
+  --state-close-bg: var(--palette-gold);
+  --state-close-fg: var(--palette-gold-ink);
+  --state-wrong-bg: var(--palette-brick);
+  --state-wrong-fg: var(--palette-cream);
 
+  /* Scoreboard (always dark, in both themes) */
+  --scoreboard-bg: var(--palette-ink);
+  --scoreboard-fg: var(--palette-gold-bright);
+  --scoreboard-value: var(--palette-cream);
+  --life: var(--palette-brick);
+  --life-lost: rgba(244, 234, 216, 0.45);
+
+  /* 3a. Type ------------------------------------------------------------ */
   --font-display: 'Fraunces', 'Iowan Old Style', serif;
   --font-body: 'Archivo', 'Helvetica Neue', sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', monospace;
 
+  --text-xs: 0.75rem; /* 12  labels, chips */
+  --text-sm: 0.875rem; /* 14  help, secondary */
+  --text-base: 1rem; /* 16  body, inputs, buttons */
+  --text-md: 1.125rem; /* 18  intro lines */
+  --text-lg: 1.25rem; /* 20  section titles, mobile names */
+  --text-xl: 1.5rem; /* 24  player name, status titles */
+  --text-2xl-sm: 2rem; /* 32  answer on narrow phones */
+  --text-2xl: 2.25rem; /* 36  answer, mobile wordmark */
+  --text-3xl: 3rem; /* 48  wordmark */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-black: 900;
+
+  --leading-none: 1;
+  --leading-tight: 1.15;
+  --leading-normal: 1.5;
+  --tracking-tight: 0.01em;
+  --tracking-normal: 0.02em;
+  --tracking-wide: 0.05em;
+  --tracking-wider: 0.08em;
+  --tracking-widest: 0.14em;
+
+  /* 3b. Spacing (4px base) ---------------------------------------------- */
+  --space-0: 2px; /* hairline gaps only */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+
+  /* 3c. Radius ---------------------------------------------------------- */
+  --radius-xs: 4px; /* stamp */
+  --radius-sm: 6px; /* rows, hints, chips with corners */
+  --radius-md: 10px; /* buttons, inputs, inner panels */
+  --radius-lg: 16px; /* cards, dialogs */
+  --radius-pill: 999px;
+
+  /* 3d. Elevation ------------------------------------------------------- */
+  --shadow-button: 0 3px 0 rgba(0, 0, 0, 0.18);
+  --shadow-button-hover: 0 4px 0 rgba(0, 0, 0, 0.2);
+  --shadow-button-active: 0 1px 0 rgba(0, 0, 0, 0.2);
+  --shadow-card: 0 20px 50px rgba(6, 12, 9, 0.55);
+  --shadow-popover: 0 10px 24px rgba(0, 0, 0, 0.18);
+  --shadow-popover-up: 0 -10px 24px rgba(0, 0, 0, 0.18);
+  --shadow-photo: 0 8px 18px rgba(0, 0, 0, 0.18);
+  --shadow-inset: inset 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-title: 0 3px 0 var(--palette-field-dark), 0 10px 24px rgba(6, 12, 9, 0.55);
+  --shadow-logo: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
+  --shadow-glow: 0 0 8px rgba(243, 192, 92, 0.5);
+  --focus-ring: 0 0 0 3px var(--accent-soft);
+  --focus-outline: 3px solid var(--palette-gold-bright);
+  --scrim: rgba(6, 12, 9, 0.7);
+
+  /* 3e. Motion ---------------------------------------------------------- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --duration-fast: 0.15s;
+  --duration-base: 0.25s;
+  --duration-slow: 0.45s;
+  --duration-enter: 0.6s;
+  --duration-spin: 0.7s;
+  --duration-shimmer: 1.4s;
+
+  /* 3f. Layout ---------------------------------------------------------- */
+  --content-width: 600px;
+  --tap-target: 44px;
+  --control-sm: 36px;
+  --headshot-w: 164px;
+  --headshot-h: 120px;
+  --headshot-w-sm: 132px;
+  --headshot-h-sm: 96px;
+  --life-size: 14px;
+  --button-min-w: 88px;
+  --popover-max-h: 200px;
+  --popover-max-h-touch: 240px;
+  --dialog-width: 520px;
+  --dialog-max-h: 760px;
+  --logo-size: 72px;
+  --trail-size: 30px;
+  --notch-size: 20px;
+  --notch-color: var(--field);
+
   background-color: var(--field);
-  color: var(--cream);
+  color: var(--on-field);
 }
 
+/* 2b'. Semantic: the ticket -- dark. Same values twice: once for the OS
+   setting (unless the player forced light), once for an explicit choice. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --surface: var(--palette-pine);
+    --surface-sunken: rgba(244, 236, 216, 0.04);
+    --surface-raised: var(--palette-pine-raised);
+    --text: var(--palette-cream);
+    --text-soft: rgba(244, 236, 216, 0.72);
+    --text-faint: rgba(244, 236, 216, 0.48);
+    --border: rgba(244, 236, 216, 0.1);
+    --border-strong: rgba(244, 236, 216, 0.2);
+    --perforation: rgba(244, 236, 216, 0.12);
+  --perforation-strong: rgba(244, 236, 216, 0.25);
+    --perforation-strong: rgba(244, 236, 216, 0.25);
+    --card-highlight: rgba(255, 255, 255, 0.06);
+    --chip-bg: var(--palette-gold);
+    --chip-fg: var(--palette-gold-ink);
+    --pill-bg: rgba(244, 236, 216, 0.08);
+    --pill-fg: rgba(244, 236, 216, 0.72);
+    --hover-tint: rgba(244, 236, 216, 0.07);
+    --highlight: rgba(227, 164, 48, 0.22);
+    --disabled-bg: rgba(244, 236, 216, 0.1);
+    --disabled-fg: rgba(244, 236, 216, 0.4);
+    --skeleton: rgba(244, 236, 216, 0.08);
+    --skeleton-shine: rgba(244, 236, 216, 0.14);
+    --success: var(--palette-grass-light);
+    --success-text: var(--palette-grass-pale);
+    --success-bg: rgba(92, 191, 124, 0.12);
+    --danger: var(--palette-brick-light);
+    --danger-text: var(--palette-brick-pale);
+    --danger-bg: rgba(224, 104, 92, 0.12);
+    --empty-slot: rgba(244, 236, 216, 0.22);
+    --input-bg: rgba(0, 0, 0, 0.18);
+    --input-border: rgba(244, 236, 216, 0.35);
+  }
+}
+
+:root[data-theme='dark'] {
+  --surface: var(--palette-pine);
+  --surface-sunken: rgba(244, 236, 216, 0.04);
+  --surface-raised: var(--palette-pine-raised);
+  --text: var(--palette-cream);
+  --text-soft: rgba(244, 236, 216, 0.72);
+  --text-faint: rgba(244, 236, 216, 0.48);
+  --border: rgba(244, 236, 216, 0.1);
+  --border-strong: rgba(244, 236, 216, 0.2);
+  --perforation: rgba(244, 236, 216, 0.12);
+  --perforation-strong: rgba(244, 236, 216, 0.25);
+  --card-highlight: rgba(255, 255, 255, 0.06);
+  --chip-bg: var(--palette-gold);
+  --chip-fg: var(--palette-gold-ink);
+  --pill-bg: rgba(244, 236, 216, 0.08);
+  --pill-fg: rgba(244, 236, 216, 0.72);
+  --hover-tint: rgba(244, 236, 216, 0.07);
+  --highlight: rgba(227, 164, 48, 0.22);
+  --disabled-bg: rgba(244, 236, 216, 0.1);
+  --disabled-fg: rgba(244, 236, 216, 0.4);
+  --skeleton: rgba(244, 236, 216, 0.08);
+  --skeleton-shine: rgba(244, 236, 216, 0.14);
+  --success: var(--palette-grass-light);
+  --success-text: var(--palette-grass-pale);
+  --success-bg: rgba(92, 191, 124, 0.12);
+  --danger: var(--palette-brick-light);
+  --danger-text: var(--palette-brick-pale);
+  --danger-bg: rgba(224, 104, 92, 0.12);
+  --empty-slot: rgba(244, 236, 216, 0.22);
+  --input-bg: rgba(0, 0, 0, 0.18);
+  --input-border: rgba(244, 236, 216, 0.35);
+}
+
+/* Base ------------------------------------------------------------------ */
 * {
   box-sizing: border-box;
 }
@@ -38,43 +275,211 @@
 body {
   margin: 0;
   font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  background-color: var(--field-dark);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3 {
+  line-height: var(--leading-tight);
 }
 
 a {
-  font-weight: 600;
-  color: var(--gold-bright);
+  font-weight: var(--weight-semibold);
+  color: var(--accent-hover);
   text-decoration: underline;
-  text-decoration-color: rgba(243, 192, 92, 0.35);
+  text-decoration-color: var(--accent-soft);
   text-underline-offset: 3px;
 }
 a:hover {
-  color: var(--gold);
+  color: var(--accent);
 }
 
-button {
-  border-radius: 10px;
-  border: none;
-  padding: 0.65em 1.3em;
-  font-size: 1em;
-  font-weight: 700;
-  font-family: var(--font-body);
-  letter-spacing: 0.02em;
-  background-color: var(--gold);
-  color: var(--gold-ink);
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.2s ease;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
-}
-button:hover {
-  background-color: var(--gold-bright);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.2);
-}
-button:active {
-  transform: translateY(1px);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
-}
-button:focus-visible {
-  outline: 3px solid var(--gold-bright);
+:focus-visible {
+  outline: var(--focus-outline);
   outline-offset: 2px;
+}
+
+/* Button: primary by default. States: hover lifts, active presses,
+   focus-visible rings, disabled flattens. */
+button {
+  border-radius: var(--radius-sm);
+  border: none;
+  padding: var(--space-3) var(--space-5);
+  min-height: var(--tap-target);
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+  font-family: var(--font-body);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-normal);
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease,
+    background-color var(--duration-base) ease,
+    color var(--duration-base) ease;
+  box-shadow: var(--shadow-button);
+}
+button:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-button-hover);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--shadow-button-active);
+}
+button:disabled {
+  cursor: not-allowed;
+  background-color: var(--disabled-bg);
+  color: var(--disabled-fg);
+  box-shadow: none;
+}
+
+/* Secondary (outline) button, for the less important of two actions. */
+.button-secondary {
+  background: transparent;
+  color: var(--text);
+  border: 2px solid var(--border-strong);
+  box-shadow: none;
+}
+.button-secondary:hover:not(:disabled) {
+  background: var(--hover-tint);
+  box-shadow: none;
+}
+
+/* Quiet text button, for low-emphasis inline actions. */
+.button-ghost {
+  background: transparent;
+  color: var(--text-soft);
+  box-shadow: none;
+  padding: var(--space-2) var(--space-3);
+  min-height: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.button-ghost:hover:not(:disabled) {
+  background: var(--hover-tint);
+  color: var(--text);
+  box-shadow: none;
+  transform: none;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Shared keyframes */
+@keyframes dropIn {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bounceIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
 }
