@@ -63,9 +63,14 @@ const StreakGame: React.FC<StreakGameProps> = ({
   // Best score when this run started, to tell "new best" from "tied".
   const [bestAtStart, setBestAtStart] = useState(0)
   const nextButton = useRef<HTMLButtonElement>(null)
+  // Id of the latest round request. A response for an older one (settings
+  // changed or Start pressed again while it was loading) is dropped, so a
+  // round from stale settings can never start.
+  const requestId = useRef(0)
 
   // Settings changed: show their best score and go back to the start screen
   useEffect(() => {
+    requestId.current++
     setBest(loadBestScore(bestScoreKey))
     setPhase('idle')
     setError(null)
@@ -76,16 +81,19 @@ const StreakGame: React.FC<StreakGameProps> = ({
   }, [phase])
 
   const loadRound = async (seen: string[]) => {
+    const id = ++requestId.current
     try {
       setPhase('loading')
       setError(null)
       setGuessError(null)
       const next = await fetchRound(seen)
+      if (id !== requestId.current) return
       setRound(next)
       setSeenIds([...seen, next.id])
       setResult(null)
       setPhase('playing')
     } catch (err) {
+      if (id !== requestId.current) return
       setError(describeError(err, 'Failed to load the next round.'))
       console.error(err)
     }
