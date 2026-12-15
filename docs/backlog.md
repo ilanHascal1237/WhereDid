@@ -6,46 +6,30 @@ Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everythin
 
 _Last updated: 2026-12-15._
 
-## In progress (post-launch follow-ups, 2026-12-15)
+## Next up
 
-Production is live: frontend at https://wheredid.pages.dev, API at https://wheredid-api.onrender.com, deployed from `main`. Anything merged into `main` deploys. These items are underway on `maxbranch`, not pushed yet.
+Production is live: frontend at https://wheredid.pages.dev, API at https://wheredid-api.onrender.com, both deployed from `main`. **Anything merged into `main` deploys.**
 
-**Done and committed on `maxbranch`:**
-- HEAD on `/` and `/health`
-- Render `autoDeployTrigger: checksPass`
-- the production build fails without `VITE_API_URL`
-- e2e `choose()` helper
-- `backend/scripts/backup_db.sh`
-
-**Still to do:**
-- [ ] **Finish the e2e stress run** (`--repeat-each=3`, CI settings). It was at 157/186 with no failures. If it ends clean, the suite is considered stable. If anything fails, investigate the cause; don't add retries.
-- [ ] **Write `docs/backups.md`** and link it from `docs/README.md` and `docs/deploy.md`. It should cover:
-  - what's backed up and why (M0 has no backups; `daily_challenges` and `events` can't be rebuilt)
-  - **[YOU]** creating a read-only Atlas user `wheredid-backup` (read@wheredid)
-  - storing its URI in the Keychain: `security add-generic-password -a "$USER" -s wheredid-mongodb-backup -w`
-  - running `backend/scripts/backup_db.sh`
-  - an optional weekly launchd schedule
-  - restoring into a scratch database first: `mongorestore --archive=FILE --gzip --nsFrom 'wheredid.*' --nsTo 'wheredid_restore.*'`
-  - why not GitHub Actions: anyone signed in can download a public repo's Action artifacts
-- [ ] **Update `docs/deploy.md` to match what was actually done:**
-  - **Step 1:** user `wheredid-app` with Specific Privileges `readWrite@wheredid` (not "any database"). Untick "Automate security setup" when creating the cluster, and delete the quickstart admin user.
-  - **Step 3:** a UptimeRobot **Keyword** monitor (GET `/health`, keyword `healthy`). Note that HEAD now works once this release is deployed.
-  - **Step 6:** verified on 2026-12-15. `CF-Connecting-IP` carries the real client IP, a spoofed `X-Forwarded-For` is ignored, and a spoofed `CF-Connecting-IP` gets a 403 from Cloudflare.
-  - Mention `checksPass` and the new build-time `VITE_API_URL` check.
-- [ ] **Update this backlog:**
-  - mark the `CF-Connecting-IP` check (Security follow-ups, and R3 in `docs/security.md`) as verified
-  - replace the "Database backups" item with the remaining **[YOU]** setup
-  - remove the "Gate deploys on CI" item for Render (done; Pages still deploys on its own)
-- [ ] **[YOU] Cloudflare Pages:** make sure `VITE_API_URL` is set for **Preview** as well as Production. Preview builds (e.g. `maxbranch`) now fail without it.
-- [ ] **[YOU] Optional: branch protection on `main`** requiring the CI checks (see below).
-- [ ] **Push `maxbranch` and open the PR into `main`.** CI, CodeQL and E2E must pass before merging, since merging deploys.
+- [ ] **[YOU] Cloudflare Pages:** set `VITE_API_URL` for **Preview** as well as Production. Since the post-launch PR, a production-mode build fails without it, and Pages builds preview branches like `maxbranch` that way.
+- [ ] **[YOU] Database backups:** M0 has none. The script is ready (`backend/scripts/backup_db.sh`); the remaining setup is in `docs/backups.md`:
+  - create a read-only Atlas user `wheredid-backup` (read@wheredid)
+  - install `mongodb-database-tools`
+  - store the URI in the Keychain
+  - optionally schedule it weekly with launchd
+- [ ] **[YOU] Optional: switch the UptimeRobot monitor to plain HTTP(s)** once the HEAD support is deployed. The Keyword monitor keeps working either way.
+- [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
 
 ## CI/CD: strengthen the pipeline end to end
 
-Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest, plus frontend lint, unit tests (vitest) and build. Playwright end-to-end tests (`e2e.yml`) run only on PRs into `main` and by hand. Render and Cloudflare Pages deploy on their own when `main` changes, whether or not CI passed.
+Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest, plus frontend lint, unit tests (vitest) and build. Playwright end-to-end tests (`e2e.yml`) run only on PRs into `main` and by hand. Render deploys only after every GitHub check on the `main` commit passes (`autoDeployTrigger: checksPass` in `render.yaml`). Cloudflare Pages still deploys on every push to `main`, whatever CI says.
 
-- [ ] **Gate deploys on CI.** Set Render's `autoDeployTrigger` in `render.yaml` to deploy only after GitHub checks pass (`checksPass`), so a red build never goes live. Check Cloudflare Pages has an equivalent, or deploy Pages from a workflow step after CI instead of its own Git integration.
-- [ ] **[YOU] Branch protection on `main`.** Require `ci.yml` and `e2e.yml` to pass, require a PR (no direct pushes), and block force-pushes.
+- [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
+- [ ] **[YOU] Branch protection on `main`** (GitHub > Settings > Branches > Add rule for `main`):
+  - require a pull request before merging
+  - require the status checks `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)`
+  - block force-pushes and deletions
+
+  Because Render waits for checks, this mainly stops a red PR from being merged at all.
 - [ ] **Post-deploy smoke test.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. Covers config mistakes that tests can't see (env vars, CORS, CSP).
 - [ ] **Run e2e on a schedule against `maxbranch`** (e.g. nightly), so breakage is caught before the PR into `main`, without slowing every push.
 - [ ] **Preview environment for PRs.** Point the Pages preview (`maxbranch.wheredid.pages.dev`) at a separate backend and database instead of production, then run e2e against the preview URL.
@@ -55,15 +39,10 @@ Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
 - [ ] **Release notes and versioning.** Tag releases on merge to `main`, and set `GIT_SHA` so the admin view shows the running commit.
 
-## Deployment (go live)
+## Deployment
 
-See `docs/deploy.md` for the step-by-step runbook.
+Done on 2026-12-15 (Atlas, Render, Pages, UptimeRobot); see `docs/deploy.md`.
 
-- [ ] **[YOU] MongoDB Atlas M0:** create the cluster, a database user with readWrite on `wheredid` only, and copy the `mongodb+srv://` string.
-- [ ] **[YOU] Render:** create the service from the `render.yaml` Blueprint, and paste the `MONGODB_URL` and `ADMIN_TOKEN` secrets.
-- [ ] **[YOU] Cloudflare Pages:** set `VITE_API_URL` to the Render URL and redeploy. The `wheredid` project already exists.
-- [ ] **[YOU] UptimeRobot** (free): ping `/health` every 5 minutes so the free Render instance doesn't sleep.
-- [ ] **After the first deploy:** check that `client_ip` in Render's request logs differs between visitors (if not, see `docs/deploy.md`, step 6). Watch the first daily rollover at midnight US Eastern.
 - [ ] **[YOU] Install the GitHub CLI** (`brew install gh`, then `gh auth login`) so PRs and CI status can be handled from the terminal.
 
 ## Code follow-ups
@@ -102,11 +81,11 @@ The threat model, findings and the full owner checklist are in `docs/security.md
   - read-only Actions permissions by default
   - an Atlas user limited to `wheredid`
   - an `ADMIN_TOKEN` of at least 32 characters (production refuses to start otherwise)
-- [ ] **After the first deploy:** confirm a spoofed `CF-Connecting-IP` is rejected or overwritten by Render's edge, since every per-client limit trusts it. Also confirm `/docs` returns 404 and the site loads with no CSP errors in devtools.
+- [x] ~~Confirm a spoofed `CF-Connecting-IP` is rejected~~: verified on 2026-12-15 (real IP in `CF-Connecting-IP`, spoofed `X-Forwarded-For` ignored, spoofed `CF-Connecting-IP` gets a 403). Delete this line next time the backlog is tidied.
+- [ ] **Confirm `/docs` returns 404 in production** and the site loads with no CSP errors in devtools.
 - [ ] **Narrow the CSP `connect-src`** in `frontend/public/_headers` from `https://*.onrender.com` to the exact API URL once it's known.
 - [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned.
 - [ ] **Major upgrades of dev tooling** (vite, vitest, eslint, esbuild) to clear their remaining npm advisories. These are dev-only, so the site isn't exposed.
-- [ ] **Database backups:** Atlas M0 has none. Add a scheduled `mongodump`, e.g. a weekly GitHub Action to a private artifact, or accept that the data can be rebuilt from ESPN. Only the analytics and daily-pick history can't be rebuilt.
 
 ## Accepted trade-offs (don't "fix" without a decision)
 
