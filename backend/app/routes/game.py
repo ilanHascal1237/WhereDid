@@ -1,13 +1,32 @@
 from typing import Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from app.services import GameService, MascotService, difficulty_rules, public_college, public_player
 from app.models import GuessResponse, GameGuess, MascotGuess
+from app.ratelimit import limit_guesses
 
 router = APIRouter(prefix="/game", tags=["game"])
 
+# Route handlers are plain `def` (not `async def`) on purpose: pymongo is
+# blocking, so FastAPI runs them in its threadpool and a slow or unreachable
+# database can't freeze the event loop (and with it /health).
+
+# Most recent ids kept from an `exclude` list. A long endless run only needs
+# to avoid recent repeats, and this caps the size of the $nin query.
+MAX_EXCLUDE_IDS = 500
+
+
+def _parse_exclude(exclude: Optional[str]) -> list:
+    if not exclude:
+        return []
+    ids = [i.strip() for i in exclude.split(",") if i.strip()]
+    return ids[-MAX_EXCLUDE_IDS:]
+
 @router.get("/daily-challenge")
-async def get_daily_challenge(date: str = None, difficulty: str = "medium"):
+def get_daily_challenge(date: str = None, difficulty: str = "medium"):
     """Get the daily challenge for a specific date (YYYY-MM-DD) or today if no date provided.
+
+    "Today" is the current date in GAME_TZ (default America/New_York). A
+    malformed date, one before 2025-01-01, or one in the future returns 400.
 
     Every request for the same date returns the same player. The college is
     intentionally omitted so the client must guess it.
@@ -22,7 +41,7 @@ async def get_daily_challenge(date: str = None, difficulty: str = "medium"):
     }
 
 @router.get("/endless/next")
-async def get_endless_player(
+def get_endless_player(
     league: Optional[str] = None,
     difficulty: str = "medium",
     exclude: Optional[str] = None,
@@ -35,7 +54,7 @@ async def get_endless_player(
     player = GameService.get_random_player(
         league=league,
         difficulty=difficulty,
-        exclude=exclude.split(",") if exclude else [],
+        exclude=_parse_exclude(exclude),
     )
     return {
         "player": public_player(player),
@@ -43,13 +62,13 @@ async def get_endless_player(
     }
 
 @router.get("/hints/{player_id}")
-async def get_hints(player_id: str, difficulty: str):
+def get_hints(player_id: str, difficulty: str):
     """Get hints for a player"""
     hints = GameService.get_hints(player_id, difficulty)
     return {"hints": hints}
 
-@router.post("/guess", response_model=GuessResponse)
-async def submit_guess(guess: GameGuess):
+@router.post("/guess", response_model=GuessResponse, dependencies=[Depends(limit_guesses)])
+def submit_guess(guess: GameGuess):
     """Submit a guess (body: GameGuess). The client should send the guessed_college."""
     is_correct, player = GameService.check_guess(guess.player_id, guess.guessed_college)
 
@@ -68,17 +87,17 @@ async def submit_guess(guess: GameGuess):
     )
 
 @router.get("/mascot/next")
-async def get_mascot_round(difficulty: str = "medium", exclude: Optional[str] = None):
+def get_mascot_round(difficulty: str = "medium", exclude: Optional[str] = None):
     """Random college mascot to identify. `exclude` is a comma-separated list
     of college ids already shown this run."""
     college, hints = MascotService.get_round(
         difficulty=difficulty,
-        exclude=exclude.split(",") if exclude else [],
+        exclude=_parse_exclude(exclude),
     )
     return {"college": public_college(college), "hints": hints}
 
-@router.post("/mascot/guess")
-async def submit_mascot_guess(guess: MascotGuess):
+@router.post("/mascot/guess", dependencies=[Depends(limit_guesses)])
+def submit_mascot_guess(guess: MascotGuess):
     """Guess which school a mascot belongs to. Always reveals the answer,
     since each mascot round is a single guess."""
     is_correct, college = MascotService.check_guess(
@@ -89,7 +108,7 @@ async def submit_mascot_guess(guess: MascotGuess):
     return {"correct": is_correct, "college": public_college(college, reveal=True)}
 
 @router.get("/reveal/{player_id}")
-async def reveal_answer(player_id: str):
+def reveal_answer(player_id: str):
     """Reveal a player's college once the round is over (out of guesses or skipped)."""
     player = GameService.get_player(player_id)
     if not player:
