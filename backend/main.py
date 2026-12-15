@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pymongo.errors import ConnectionFailure, PyMongoError
+from app.observability import setup_observability, install_observability  # noqa: E402  # observability
 
 # .env must be loaded before settings are read
 load_dotenv()
@@ -30,6 +31,7 @@ except ConfigError as exc:
     raise SystemExit(1)
 
 configure_logging(settings.log_level, settings.log_format)
+setup_observability()  # observability: after logging config, before Mongo connects
 logger = logging.getLogger("wheredid")
 
 VERSION = "0.1.0"
@@ -117,6 +119,9 @@ async def log_requests(request: Request, call_next):
                 "client_ip": client_ip(request),
             },
         )
+
+
+install_observability(app)  # observability: request metrics/traces + /admin and /events routes
 
 
 @app.exception_handler(DataNotReadyError)

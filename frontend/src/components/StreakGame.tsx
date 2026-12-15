@@ -7,6 +7,7 @@ import ErrorState from './ErrorState'
 import { loadBestScore, saveBestScore } from '../services/stats'
 import { ApiErrorInfo, describeError } from '../services/errors'
 import './GameBoard.css'
+import { trackStreakEnd } from '../services/analytics' // analytics
 
 export const STARTING_LIVES = 3
 
@@ -114,6 +115,7 @@ const StreakGame: React.FC<StreakGameProps> = ({
       } else {
         setCombo(0)
         setLives((l) => l - 1)
+        if (lives <= 1) trackStreakEnd(bestScoreKey, score) // analytics
       }
       setPhase('feedback')
       return true

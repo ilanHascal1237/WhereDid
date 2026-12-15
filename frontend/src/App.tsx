@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
 import GamePage from './pages/GamePage.tsx'
 import EndlessPage from './pages/EndlessPage.tsx'
@@ -8,6 +8,8 @@ import InfoDialog, { InfoTab } from './components/InfoDialog'
 import { HelpIcon, MoonIcon, StatsIcon, SunIcon } from './components/icons'
 import { loadJSON, saveJSON } from './services/storage'
 import { applyTheme, loadTheme, systemPrefersDark, ThemePreference } from './services/theme'
+import { useAdminHash } from './pages/admin/useAdminHash' // admin
+const AdminPage = lazy(() => import('./pages/admin/AdminPage')) // admin
 
 type Mode = 'daily' | 'endless' | 'mascot'
 
@@ -32,12 +34,15 @@ function App() {
     if (dialog) setDialogTab(dialog)
     if (dialog === 'help') saveJSON(SEEN_HELP_KEY, true)
   }, [dialog])
+  const isAdmin = useAdminHash() // admin: owner-only view at #admin, not linked from the game
 
   const switchMode = (next: Mode) => {
     setMode(next)
     saveJSON('wheredid:mode', next)
     window.scrollTo({ top: 0 })
   }
+
+  if (isAdmin) return <Suspense fallback={null}><AdminPage /></Suspense> // admin
 
   const changeTheme = (next: ThemePreference) => {
     setTheme(next)

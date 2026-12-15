@@ -18,6 +18,7 @@ import {
   Streak,
 } from '../services/stats'
 import './GamePage.css'
+import { trackDailyStart, trackDailyFinish } from '../services/analytics' // analytics
 
 type OtherMode = 'endless' | 'mascot'
 
@@ -114,6 +115,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         // for the storage key and streak logic below, not the client's guess.
         date: challenge.date,
       }))
+      trackDailyStart(challenge.date, challenge.difficulty, challenge.player.league) // analytics
     } catch (err) {
       setError(describeError(err, "Failed to load today's challenge."))
       console.error(err)
@@ -152,6 +154,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       difficulty: state.difficulty,
     })
     if (won) setStreak(recordDailyWin(streak, date))
+    trackDailyFinish(state, won, state.guesses.length) // analytics
   }
 
   const handleGuess = async (guessedCollege: string): Promise<boolean> => {

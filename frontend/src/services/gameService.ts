@@ -8,6 +8,7 @@ import {
   MascotRound,
   MascotCollege,
 } from '../types'
+import { getClientId } from './clientId' // analytics
 
 // Set VITE_API_URL (see .env.example) when the frontend is deployed apart
 // from the API. Trailing slashes are trimmed so paths join cleanly.
@@ -24,6 +25,8 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 })
+// analytics: anonymous id on POSTs only (already preflighted, so no extra round trip)
+api.defaults.headers.post['X-Client-ID'] = getClientId()
 
 // The full college list is small (~260 schools) and only changes on the
 // weekly ESPN sync, so it's fetched once per session and filtered
