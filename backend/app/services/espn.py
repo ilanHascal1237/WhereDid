@@ -5,19 +5,25 @@ record, enriches each college with colors + conference, and upserts the
 result into the `players` collection keyed by `espn_id`.
 """
 
+import http.client
 import json
+import logging
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
-from typing import Optional
+from datetime import datetime, timedelta, timezone
+from typing import Callable, Optional
 
 from pymongo import UpdateOne
 
-from app.db import get_players_collection
+from app.config import get_settings
+from app.db import ensure_indexes, get_players_collection
 from app.services import invalidate_college_cache
+
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://site.api.espn.com/apis/site/v2/sports"
 
@@ -39,6 +45,27 @@ SKIPPED_NFL_GROUPS = {"practiceSquad"}
 
 # Players are considered stale and re-synced after this long
 SYNC_MAX_AGE = timedelta(days=7)
+
+# After a failed staleness check (e.g. Mongo unreachable at boot), retry
+# sooner than the regular interval.
+SYNC_RETRY_AFTER_ERROR = timedelta(minutes=5)
+
+# Only one sync may run at a time in this process (startup sync, the
+# periodic check and a manual script call all go through sync_players).
+_sync_lock = threading.Lock()
+
+# Last-known sync status, reported by the /ready endpoint.
+sync_state = {
+    "running": False,
+    "last_started_at": None,
+    "last_finished_at": None,
+    "last_error": None,
+    "last_player_count": None,
+}
+
+
+class SyncInProgressError(RuntimeError):
+    """Raised when sync_players is called while another sync is running."""
 
 # Named colors used to turn ESPN hex values into readable hints
 NAMED_COLORS = {
@@ -64,19 +91,32 @@ NAMED_COLORS = {
 }
 
 
-def _get_json(url: str, retries: int = 2) -> Optional[dict]:
-    """GET a JSON document, returning None on 404 or repeated failure."""
+def _get_json(url: str, retries: int = 2, timeout: Optional[float] = None) -> Optional[dict]:
+    """GET a JSON document, returning None on 404 or repeated failure.
+
+    Every attempt has a socket timeout (ESPN_TIMEOUT_SECONDS, default 10 s),
+    so a hung ESPN connection can't stall the sync indefinitely. Client
+    errors other than 429 aren't retried since they won't change.
+    """
+    timeout = timeout or get_settings().espn_timeout_seconds
     req = urllib.request.Request(url, headers={"User-Agent": "WhereDid/0.1"})
     for attempt in range(retries + 1):
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+            if 400 <= e.code < 500 and e.code != 429:
+                logger.warning("ESPN request failed", extra={"url": url, "status": e.code})
+                return None
+        except (OSError, http.client.HTTPException, ValueError):
+            # OSError covers URLError, timeouts and connection resets;
+            # ValueError covers bad JSON / bad UTF-8.
             pass
-        time.sleep(0.5 * (attempt + 1))
+        if attempt < retries:
+            time.sleep(0.5 * (attempt + 1))
+    logger.warning("ESPN request gave up after %d attempts", retries + 1, extra={"url": url})
     return None
 
 
@@ -178,12 +218,43 @@ def _build_player(athlete: dict, league: str, college_info: dict) -> dict:
         "college_colors_hex": college_info.get("colors_hex", []),
         "college_conference": conference,
         "college_logo": ((college.get("logos") or [{}])[0]).get("href"),
-        "updated_at": datetime.now(),
+        "updated_at": datetime.now(timezone.utc),
     }
 
 
-def sync_players(leagues: Optional[list] = None, log=print) -> int:
-    """Fetch rosters from ESPN and upsert players. Returns players written."""
+def sync_players(leagues: Optional[list] = None, log: Optional[Callable[[str], None]] = None) -> int:
+    """Fetch rosters from ESPN and upsert players. Returns players written.
+
+    Raises SyncInProgressError if another sync is already running in this
+    process. Updates `sync_state` either way it finishes.
+    """
+    if not _sync_lock.acquire(blocking=False):
+        raise SyncInProgressError("An ESPN sync is already running")
+    log = log or logger.info
+    started = time.monotonic()
+    sync_state.update(running=True, last_started_at=datetime.now(timezone.utc))
+    try:
+        count = _sync_players(leagues, log)
+    except Exception as exc:
+        sync_state["last_error"] = str(exc) or type(exc).__name__
+        raise
+    else:
+        sync_state.update(last_error=None, last_player_count=count)
+        logger.info(
+            "ESPN sync finished",
+            extra={"players": count, "duration_s": round(time.monotonic() - started, 1)},
+        )
+        return count
+    finally:
+        sync_state.update(running=False, last_finished_at=datetime.now(timezone.utc))
+        _sync_lock.release()
+
+
+def is_sync_running() -> bool:
+    return _sync_lock.locked()
+
+
+def _sync_players(leagues: Optional[list], log: Callable[[str], None]) -> int:
     leagues = leagues or list(LEAGUES)
 
     with ThreadPoolExecutor(max_workers=16) as pool:
@@ -208,12 +279,13 @@ def sync_players(leagues: Optional[list] = None, log=print) -> int:
     if not players:
         raise Exception("ESPN returned no players; check network access")
 
+    # The unique espn_id index must exist before upserting, or two
+    # concurrent writers could create duplicate players
+    ensure_indexes()
     coll = get_players_collection()
     coll.bulk_write([
         UpdateOne({"espn_id": p["espn_id"]}, {"$set": p}, upsert=True) for p in players
-    ])
-    coll.create_index("espn_id", unique=True, sparse=True)
-    coll.create_index([("league", 1), ("experience", 1)])
+    ], ordered=False)
 
     # Drop hand-seeded sample players now that real data is available
     removed = coll.delete_many({"source": {"$ne": "espn"}}).deleted_count
@@ -225,9 +297,56 @@ def sync_players(leagues: Optional[list] = None, log=print) -> int:
     return len(players)
 
 
-def needs_sync() -> bool:
-    """True when there is no ESPN data yet or it is older than SYNC_MAX_AGE."""
+def last_synced_at() -> Optional[datetime]:
+    """updated_at of the newest ESPN player (UTC), or None if there are none."""
     newest = get_players_collection().find_one(
         {"source": "espn"}, sort=[("updated_at", -1)], projection={"updated_at": 1}
     )
-    return not newest or datetime.now() - newest["updated_at"] > SYNC_MAX_AGE
+    if not newest or not newest.get("updated_at"):
+        return None
+    updated = newest["updated_at"]
+    # Records written before the switch to tz-aware times, or read by a
+    # client without tz_aware=True, come back naive; Mongo stores UTC.
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
+    return updated
+
+
+def needs_sync() -> bool:
+    """True when there is no ESPN data yet or it is older than SYNC_MAX_AGE."""
+    updated = last_synced_at()
+    return updated is None or datetime.now(timezone.utc) - updated > SYNC_MAX_AGE
+
+
+def sync_if_needed() -> bool:
+    """Run a sync if the data is missing or stale. Never raises.
+
+    Returns False if the check or the sync failed (so the caller can retry
+    sooner), True otherwise (including "nothing to do").
+    """
+    try:
+        if not needs_sync():
+            return True
+        logger.info("Player data is missing or stale; starting ESPN sync")
+        sync_players()
+        return True
+    except SyncInProgressError:
+        logger.info("ESPN sync already running; skipping this check")
+        return True
+    except Exception:
+        logger.exception("ESPN player sync failed")
+        return False
+
+
+def sync_loop(stop: threading.Event, interval: timedelta) -> None:
+    """Check staleness now and then every `interval` until `stop` is set.
+
+    This is what keeps an always-on container's rosters fresh: without it
+    the sync would only ever run at process start.
+    """
+    while not stop.is_set():
+        ok = sync_if_needed()
+        if interval.total_seconds() <= 0:
+            return
+        wait = interval if ok else min(interval, SYNC_RETRY_AFTER_ERROR)
+        stop.wait(wait.total_seconds())
