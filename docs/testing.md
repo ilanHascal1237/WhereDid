@@ -1,0 +1,91 @@
+# Testing
+
+| Suite | Where | Command | Runs in CI |
+| --- | --- | --- | --- |
+| Backend unit tests | `backend/tests/` | `cd backend && pytest -q` | every push and PR (`ci.yml`) |
+| Frontend unit tests | `frontend/src/**/*.test.ts` | `cd frontend && npm test` | every push and PR (`ci.yml`) |
+| End-to-end (browser) | `frontend/e2e/` | `cd frontend && npm run test:e2e` | PRs into `main`, and by hand (`e2e.yml`) |
+
+## End-to-end tests
+
+Playwright drives Chromium against the real app: the built frontend (`vite preview`), the real FastAPI backend and a real MongoDB database, `wheredid_e2e`, loaded with a small fixed dataset. Each test runs twice, in a desktop browser and in a 360×740 phone-sized one with touch emulation.
+
+The suite covers Daily (winning with keyboard autocomplete, losing, repeated guesses, hints, reload and resume, stats, share text), round-token protection of the answer, Endless and Mascot, the offline and "data syncing" error states, the theme toggle, horizontal scroll at 360px, the admin view, and axe accessibility checks.
+
+Every test also fails on:
+
+- an uncaught page error or a console error (a test can allow a specific, expected one, like the 403 it provokes on purpose)
+- any request that isn't to the app or the e2e API. Google Fonts is answered locally with an empty stylesheet, and nothing reaches ESPN.
+
+Browser analytics (`POST /events`) are recorded by the test harness instead of being sent. The API rate limits `/events` per IP, and the whole suite shares one IP. Tests can assert on the recorded events.
+
+### Running locally
+
+You need MongoDB, Python 3.12 with `backend/requirements.txt` installed, and Node 20.
+
+```bash
+cd frontend
+npm ci
+npx playwright install chromium        # once
+npm run test:e2e
+```
+
+`npm run test:e2e` does the following:
+
+1. Builds the frontend into `frontend/dist-e2e/` with `VITE_API_URL=http://127.0.0.1:8200`. This is a separate folder, so it never overwrites `dist/`.
+2. Starts the API on port 8200 (`AUTO_SYNC=false`, a fixed `ADMIN_TOKEN` and `ROUND_TOKEN_SECRET`, `APP_ENV=development`, guess rate limit off) and `vite preview` on port 4273.
+3. Seeds the database (see below), runs the tests, then stops both servers.
+
+The defaults suit CI. Locally you can override them with these environment variables:
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `E2E_MONGODB_URL` | `$MONGODB_URL`, else `mongodb://127.0.0.1:27017` | MongoDB server |
+| `E2E_DATABASE_NAME` | `wheredid_e2e` | Must end in `_e2e`. It is wiped on every run. |
+| `E2E_PYTHON` | `backend/venv/bin/python` if it exists, else `python3` | Python with the backend's requirements |
+| `E2E_API_PORT`, `E2E_WEB_PORT` | `8200`, `4273` | Ports for the API and the site |
+| `E2E_SKIP_BUILD=1` | | Reuse the last `dist-e2e/` build |
+| `E2E_REUSE_SERVERS=1` | | Use servers that are already running on those ports |
+| `PLAYWRIGHT_CHANNEL` | | For example `chrome`, to use the installed Google Chrome |
+
+Playwright's own Chromium needs macOS 13 or later. On older Macs the config uses the installed Google Chrome automatically.
+
+Some useful variations:
+
+```bash
+npx playwright test e2e/daily.spec.ts          # one file
+npx playwright test -g "repeated guess"        # tests whose title matches
+npx playwright test --project=mobile           # only the 360px phone project
+npx playwright test --headed --workers=1       # watch it run
+npx playwright test --ui                       # interactive runner
+```
+
+When you're done, drop the database with `cd backend && DATABASE_NAME=wheredid_e2e MONGODB_URL=... python scripts/seed_e2e.py --drop`.
+
+### How the seed works
+
+[`frontend/e2e/fixtures/seed.json`](../frontend/e2e/fixtures/seed.json) holds 35 fictional players at 17 real schools, with conferences, colors and mascots. It covers both leagues and every tier, and includes a long snapper and a deep reserve, which are never picked. It has 15 Alabama players and 5 Duke players, so Mascot Easy (15+ pros) and Medium (5+) both have schools. Player ids are fixed.
+
+[`backend/scripts/seed_e2e.py`](../backend/scripts/seed_e2e.py) drops the e2e database, inserts those players, and stores the fixture's `dailyPlayerId` as the Daily pick for yesterday, today and tomorrow in `GAME_TZ`. A run that crosses midnight still knows the answer. Then it creates the indexes. It refuses any database whose name doesn't end in `_e2e`. Playwright's global setup runs it before the tests, and CI also runs it as its own step.
+
+The tests read the same JSON file, so they know the Daily answer, every player's college and every mascot's school. Endless and Mascot rounds are random, so a test reads the player or mascot on screen and looks up the answer. To change the data, edit only `seed.json`.
+
+### Debugging a failure
+
+A failed test keeps a trace (`trace: 'retain-on-failure'`) and a screenshot in `frontend/test-results/`. The HTML report is in `frontend/playwright-report/`.
+
+```bash
+npx playwright show-report                                     # HTML report, with links to traces
+npx playwright show-trace test-results/<test-folder>/trace.zip # one trace
+```
+
+The trace viewer shows every action with DOM snapshots before and after, plus console output, network requests (including the API's responses) and the test source. Start at the failed step and look at the network tab for the API call behind it.
+
+In CI, a failed run uploads `playwright-report/` and `test-results/` as the `playwright-report` artifact. Download it from the run's summary page, unzip it, then run `npx playwright show-report playwright-report` or open a `trace.zip` at <https://trace.playwright.dev>. The trace is processed in your browser and isn't uploaded.
+
+### Writing tests
+
+- Import `test` and `expect` from `e2e/fixtures.ts`, not from `@playwright/test`, so the network and console guards apply.
+- Select by role and accessible name (`getByRole('button', { name: 'Stats' })`), not by CSS classes. If something has no good name, that's usually an accessibility bug in the app.
+- Don't add retries or sleeps. Wait for the API response or the UI state you need. A flaky test is a bug in the test or in the app.
+- The axe check fails on any serious or critical violation. Known ones are listed with a reason in `KNOWN_ISSUES` in `e2e/a11y.spec.ts`. Remove an entry once it's fixed.

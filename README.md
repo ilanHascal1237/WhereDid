@@ -176,10 +176,23 @@ Architecture, state machine and sequence diagrams (Mermaid) live in [docs/](docs
 - [docs/hosting.md](docs/hosting.md): hosting plan ($0: Cloudflare Pages + Render free + MongoDB Atlas M0)
 - [docs/deploy.md](docs/deploy.md): step-by-step deploy runbook, keep-alive, and post-deploy smoke test
 - [docs/design-system.md](docs/design-system.md): colors, type, spacing and components used by the frontend
+- [docs/testing.md](docs/testing.md): unit and end-to-end tests, seed data, debugging failures
+
+## End-to-end tests
+
+Playwright tests in `frontend/e2e/` drive the built frontend against the real API and a MongoDB database (`wheredid_e2e`) seeded with fixed fixture data. They run in a desktop browser and a 360px phone-sized one. Run them locally with:
+
+```bash
+cd frontend
+npx playwright install chromium   # once
+npm run test:e2e                  # needs MongoDB; set E2E_MONGODB_URL if it isn't on 127.0.0.1:27017
+```
+
+In CI they run on pull requests into `main` and can be started by hand from the Actions tab. See [docs/testing.md](docs/testing.md) for the seed, the environment variables and debugging with the trace viewer.
 
 ## CI and Deployment
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.12 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20.
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.12 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and on manual dispatch.
 
 Production runs the backend on Render's free tier (configured by [render.yaml](render.yaml), building `backend/Dockerfile`) and the frontend on Cloudflare Pages at <https://wheredid.pages.dev>, with data in MongoDB Atlas M0. An UptimeRobot monitor on `/health` keeps the free Render service awake. See [docs/deploy.md](docs/deploy.md).
 

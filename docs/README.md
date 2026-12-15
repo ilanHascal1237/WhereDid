@@ -7,3 +7,4 @@ Diagrams reflect the current code, not a target design — update them alongside
 - [sequence-diagrams.md](sequence-diagrams.md) — daily guess flow, endless/mascot round flow, ESPN background sync
 - [hosting.md](hosting.md) — hosting proposal for ~1K users: options compared, recommended setup, deployment checklist (a plan, not the current deployment)
 - [round-tokens.md](round-tokens.md) — signed round tokens that keep the answer hidden until a round is over
+- [testing.md](testing.md) — unit tests and the Playwright end-to-end suite: running it, seed data, debugging with the trace viewer
