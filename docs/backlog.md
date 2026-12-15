@@ -8,15 +8,17 @@ _Last updated: 2026-12-15._
 
 ## Next up
 
-Production is live: frontend at https://wheredid.pages.dev, API at https://wheredid-api.onrender.com, both deployed from `main`. **Anything merged into `main` deploys.**
+The API is live at https://wheredid-api.onrender.com. The frontend at https://wheredid.pages.dev is deployed but **not working yet**: its build had no `VITE_API_URL`, so the bundle calls `127.0.0.1:8000`. Both deploy from `main`. **Anything merged into `main` deploys.**
 
-- [ ] **[YOU] Cloudflare Pages:** set `VITE_API_URL` for **Preview** as well as Production. Since the post-launch PR, a production-mode build fails without it, and Pages builds preview branches like `maxbranch` that way.
+- [ ] **[YOU] Cloudflare Pages: set `VITE_API_URL=https://wheredid-api.onrender.com` (no trailing slash) and `NODE_VERSION=20`** for **both** Production and Preview, then retry the latest production deployment. Check that the live bundle contains the Render URL and that today's daily loads. **Do this before the post-launch PR merges:** that PR makes a production-mode build fail without `VITE_API_URL`, and Pages builds preview branches like `maxbranch` that way too.
+- [ ] **Merge the post-launch PR** (`maxbranch` into `main`: HEAD on `/` and `/health`, `checksPass` deploys, the `VITE_API_URL` build check, the backup script and docs, `docs/data-migration.md`). It isn't open yet. Once it merges, check that Render redeployed (`curl -sI .../health` gives 200, not 405) and that the Pages build succeeded.
+- [ ] **[YOU] Copy `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` from Render** (service > Environment) into the Keychain as `wheredid-round-token-secret` and `wheredid-analytics-salt`. Today they exist only in Render, and a host change needs them (see `docs/data-migration.md`).
 - [ ] **[YOU] Database backups:** M0 has none. The script is ready (`backend/scripts/backup_db.sh`); the remaining setup is in `docs/backups.md`:
   - create a read-only Atlas user `wheredid-backup` (read@wheredid)
   - install `mongodb-database-tools`
   - store the URI in the Keychain
   - optionally schedule it weekly with launchd
-- [ ] **[YOU] Optional: switch the UptimeRobot monitor to plain HTTP(s)** once the HEAD support is deployed. The Keyword monitor keeps working either way.
+- [ ] **[YOU] UptimeRobot isn't set up yet.** Add a monitor on `/health` every 5 minutes (Keyword `healthy` works now; a plain HTTP(s) monitor, which sends HEAD, works once the post-launch PR is deployed), plus one on `/ready` every 15–30 minutes with alerts on. Until then, the free Render instance sleeps after 15 idle minutes and the weekly ESPN sync can be missed. See `docs/deploy.md`, step 3.
 - [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
 
 ## CI/CD: strengthen the pipeline end to end
@@ -41,7 +43,7 @@ Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest
 
 ## Deployment
 
-Done on 2026-12-15 (Atlas, Render, Pages, UptimeRobot); see `docs/deploy.md`.
+Atlas, Render and Pages were set up on 2026-12-15; see `docs/deploy.md`. Pages still needs `VITE_API_URL`, and UptimeRobot is still to do (both under Next up). For plan, host, database or domain changes, see `docs/data-migration.md`.
 
 - [ ] **[YOU] Install the GitHub CLI** (`brew install gh`, then `gh auth login`) so PRs and CI status can be handled from the terminal.
 

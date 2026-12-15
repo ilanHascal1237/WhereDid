@@ -127,7 +127,7 @@ The keep-alive also keeps the weekly ESPN sync running, because the sync loop on
    - URL `https://<your-render-url>/health`, keyword `healthy`, alert when the keyword is **not** found.
    - Interval **5 minutes**. Anything under 15 minutes keeps Render awake.
 
-   This is what production uses. From the release after PR #18, `/` and `/health` also answer HEAD, so a plain **HTTP(s)** monitor (which sends HEAD) works too.
+   Use this type until the post-launch PR is deployed. After that, `/` and `/health` also answer HEAD, so a plain **HTTP(s)** monitor (which sends HEAD) works too.
 
    `/health` never touches the database, so a Mongo blip won't look like an outage.
 3. **[YOU]** Optional: add a second monitor on `/ready`, at a 15–30 minute interval, with alerts on. It returns 503 when Atlas is unreachable or there are no players, so it catches the problems `/health` deliberately ignores.
@@ -264,4 +264,4 @@ Run this after the first deploy, and after any deploy that changes env vars, COR
 
 - **Backend:** Render > service > **Events** (or **Deploys**) > pick the last good deploy > **Rollback**.
 - **Frontend:** Cloudflare Pages > Deployments > pick the last good deployment > **Rollback to this deployment**.
-- **Data:** Atlas M0 has no backups. Now and then, run `mongodump --uri "$MONGODB_URL" --db wheredid` locally and keep the output, mainly for the `daily_challenges` history.
+- **Data:** Atlas M0 has no backups. Restore from `backend/scripts/backup_db.sh` archives; see [backups.md](backups.md). For plan, host, database or domain changes, see [data-migration.md](data-migration.md).
