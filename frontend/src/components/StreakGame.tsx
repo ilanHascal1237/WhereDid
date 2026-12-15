@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import CollegeInput from './CollegeInput'
 import { loadJSON, saveJSON } from '../services/storage'
 import './GameBoard.css'
+import { trackStreakEnd } from '../services/analytics' // analytics
 
 export const STARTING_LIVES = 3
 
@@ -97,6 +98,7 @@ const StreakGame: React.FC<StreakGameProps> = ({
         }
       } else {
         setLives((l) => l - 1)
+        if (lives <= 1) trackStreakEnd(bestScoreKey, score) // analytics
       }
       setPhase('feedback')
     } catch (err) {

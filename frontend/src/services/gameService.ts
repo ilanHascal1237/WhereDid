@@ -8,8 +8,9 @@ import {
   MascotRound,
   MascotCollege,
 } from '../types'
+import { getClientId } from './clientId' // analytics
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -17,6 +18,8 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 })
+// analytics: anonymous id on POSTs only (already preflighted, so no extra round trip)
+api.defaults.headers.post['X-Client-ID'] = getClientId()
 
 // The full college list is small (~260 schools) and only changes on the
 // weekly ESPN sync, so it's fetched once per session and filtered

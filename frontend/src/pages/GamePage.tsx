@@ -5,6 +5,7 @@ import GameBoard from '../components/GameBoard'
 import OptionPicker, { DIFFICULTY_OPTIONS } from '../components/OptionPicker'
 import { loadJSON, saveJSON } from '../services/storage'
 import './GamePage.css'
+import { trackDailyStart, trackDailyFinish } from '../services/analytics' // analytics
 
 interface GamePageProps {
   onSwitchMode: (mode: 'endless' | 'mascot') => void
@@ -109,6 +110,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         // for the storage key and streak logic below, not the client's guess.
         date: challenge.date,
       }))
+      trackDailyStart(challenge.date, challenge.difficulty, challenge.player.league) // analytics
     } catch (err: any) {
       setError(
         err?.response?.data?.detail || "Failed to load today's challenge. Please try again."
@@ -159,11 +161,13 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           gameStatus: 'won',
         }))
         recordWin()
+        trackDailyFinish(gameState, true, gameState.guesses.length + 1) // analytics
         return
       }
 
       const guesses = [...gameState.guesses, guessedCollege]
       if (guesses.length >= gameState.maxGuesses) {
+        trackDailyFinish(gameState, false, guesses.length) // analytics
         const answer = await gameService.revealAnswer(gameState.currentPlayer.id)
         setGameState((prev) => ({ ...prev, guesses, currentPlayer: answer, gameStatus: 'lost' }))
       } else {
