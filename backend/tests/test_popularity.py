@@ -197,7 +197,9 @@ class TestDepthRanks:
 
     def test_missing_chart_is_empty(self):
         assert P.depth_ranks(None) == {}
-        assert P.fetch_depth_ranks(lambda url: None, "b", "football/nfl", "12") == {}
+        # A failed/missing chart is None (unknown), not {} (nobody listed)
+        assert P.fetch_depth_ranks(lambda url: None, "b", "football/nfl", "12") is None
+        assert P.fetch_depth_ranks(lambda url: {"depthchart": []}, "b", "football/nfl", "12") == {}
 
     def test_fetch_builds_the_depthcharts_url(self):
         seen = []

@@ -104,3 +104,39 @@ class TestValueParsing:
 
     def test_rate_limit_zero_allowed(self):
         assert load_settings({"GUESS_RATE_LIMIT_PER_MINUTE": "0"}).guess_rate_limit_per_minute == 0
+
+
+class TestClientIpSettings:
+    def test_defaults(self):
+        s = load_settings({})
+        assert s.client_ip_header is None and s.trusted_proxy_hops == 1
+
+    def test_parsed(self):
+        s = load_settings({"CLIENT_IP_HEADER": "CF-Connecting-IP", "TRUSTED_PROXY_HOPS": "3"})
+        assert s.client_ip_header == "cf-connecting-ip" and s.trusted_proxy_hops == 3
+
+    @pytest.mark.parametrize("raw", ["0", "-1", "x"])
+    def test_bad_hops_rejected(self, raw):
+        with pytest.raises(ConfigError, match="TRUSTED_PROXY_HOPS"):
+            load_settings({"TRUSTED_PROXY_HOPS": raw})
+
+    def test_bad_header_rejected(self):
+        with pytest.raises(ConfigError, match="CLIENT_IP_HEADER"):
+            load_settings({"CLIENT_IP_HEADER": "X Real: IP"})
+
+
+class TestWildcardOrigin:
+    @pytest.mark.parametrize("name", ["FRONTEND_URL", "CORS_ORIGINS", "FRONTEND_URLS"])
+    def test_rejected_in_production(self, name):
+        env = {**PROD, "FRONTEND_URL": ""}
+        env[name] = "*" if name == "FRONTEND_URL" else "https://wheredid.pages.dev,*"
+        with pytest.raises(ConfigError, match=r"must not be '\*' in production"):
+            load_settings(env)
+
+    def test_allowed_in_development(self):
+        assert "*" in load_settings({"FRONTEND_URL": "*"}).cors_origins
+
+
+def test_render_defaults_to_production():
+    s = load_settings({"RENDER": "true", "MONGODB_URL": "mongodb+srv://x", "FRONTEND_URL": "https://a.dev"})
+    assert s.is_production

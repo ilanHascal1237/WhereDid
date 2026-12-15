@@ -176,3 +176,23 @@ class TestCors:
             "Access-Control-Request-Method": "POST",
         })
         assert "access-control-allow-origin" not in resp.headers
+
+
+class TestPlayerSearch:
+    def test_search_skips_inactive_players(self):
+        coll = MagicMock()
+        coll.find.return_value.limit.return_value = []
+        with patch("app.routes.players.get_players_collection", return_value=coll):
+            assert client.get("/players/search", params={"q": "jam"}).status_code == 200
+        assert coll.find.call_args.args[0]["active"] == {"$ne": False}
+
+
+class TestRequestLog:
+    def test_request_log_includes_client_ip_from_configured_header(self, monkeypatch, caplog):
+        from app import config
+        monkeypatch.setenv("CLIENT_IP_HEADER", "CF-Connecting-IP")
+        config.reset_settings()
+        with caplog.at_level("INFO", logger="wheredid"):
+            client.get("/", headers={"CF-Connecting-IP": "198.51.100.7"})
+        records = [r for r in caplog.records if getattr(r, "path", None) == "/"]
+        assert records and records[-1].client_ip == "198.51.100.7"

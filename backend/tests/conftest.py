@@ -15,6 +15,8 @@ os.environ["TRUST_PROXY_HEADERS"] = "false"
 os.environ["GAME_TZ"] = "America/New_York"
 os.environ["GUESS_RATE_LIMIT_PER_MINUTE"] = "30"
 os.environ["LOG_FORMAT"] = "text"
+os.environ.pop("CLIENT_IP_HEADER", None)
+os.environ.pop("TRUSTED_PROXY_HOPS", None)
 os.environ.pop("CORS_ORIGINS", None)
 os.environ.pop("FRONTEND_URLS", None)
 os.environ["FRONTEND_URL"] = "https://wheredid.example"

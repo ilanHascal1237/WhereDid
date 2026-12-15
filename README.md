@@ -53,7 +53,7 @@ Player data comes from ESPN's public site API (`site.api.espn.com`). No API key 
 
 - Every NBA and NFL team roster is fetched (practice squads are skipped). Players without a college on record are excluded.
 - Each college is enriched with its colors and conference from ESPN's college football / men's basketball team endpoints. NBA players get the basketball conference and NFL players the football conference.
-- Players are upserted into MongoDB keyed by ESPN id (about 2,600 players from about 260 colleges).
+- Players are upserted into MongoDB keyed by ESPN id (about 2,600 players from about 260 colleges). Players who drop off every roster (retired, released) are flagged inactive after a complete sync and no longer picked, but kept so past daily challenges still resolve.
 - Each player gets a 0-100 `popularity` score and a `tier` (star / starter / role / deep) from depth-chart starter status, salary, experience and position, plus a hand-curated list of household names in `backend/app/data/stars.json`. Modes draw from tiers instead of using seasons played. See [docs/gameplay.md](docs/gameplay.md).
 
 The backend syncs automatically on startup when the database is empty or the data is more than 7 days old. This runs in the background and takes about 15 seconds. To sync manually:
@@ -80,7 +80,7 @@ Set `AUTO_SYNC=false` in `backend/.env` to turn off the startup sync. `scripts/s
 ### Prerequisites
 
 - Node.js 18+ (for frontend)
-- Python 3.10+ (for backend)
+- Python 3.12 (for backend; matches CI, Docker and `backend/.python-version`)
 - MongoDB 5.0+ (local or Atlas)
 
 ### Backend Setup
@@ -100,7 +100,7 @@ cd frontend
 npm install
 ```
 
-Optionally create `frontend/.env.local` with `VITE_API_URL=http://127.0.0.1:8000` to point the app at a different API.
+Optionally create `frontend/.env.local` with `VITE_API_URL=http://127.0.0.1:8000` to point the app at a different API. See [frontend/.env.example](frontend/.env.example). Backend settings are documented in [backend/.env.example](backend/.env.example).
 
 ### Running the Project
 
@@ -119,9 +119,11 @@ Optionally create `frontend/.env.local` with `VITE_API_URL=http://127.0.0.1:8000
 ### Build for Production
 
 ```bash
-cd frontend && npm run build
-cd backend && gunicorn -w 4 -k uvicorn.workers.UvicornWorker main:app
+cd frontend && npm run build        # static site in frontend/dist
+cd backend && python main.py        # or: docker build -t wheredid-api backend
 ```
+
+Run the API with **exactly one worker**. The ESPN sync loop and the rate-limit table live in the process, so several workers (for example `gunicorn -w 4`) would each run their own sync and keep separate rate limits. `python main.py` and the Docker image both start a single uvicorn worker on `$PORT`. Production deploys are covered in [docs/deploy.md](docs/deploy.md).
 
 ### API Overview
 
@@ -171,14 +173,15 @@ Architecture, state machine and sequence diagrams (Mermaid) live in [docs/](docs
 - [docs/state-diagrams.md](docs/state-diagrams.md)
 - [docs/sequence-diagrams.md](docs/sequence-diagrams.md)
 - [docs/gameplay.md](docs/gameplay.md): popularity score, tiers per mode, proposed UX changes
-- [docs/hosting.md](docs/hosting.md): hosting plan (Cloudflare Pages + Railway + MongoDB Atlas)
-- [docs/deploy.md](docs/deploy.md): step-by-step deploy runbook and post-deploy smoke test
+- [docs/hosting.md](docs/hosting.md): hosting plan ($0: Cloudflare Pages + Render free + MongoDB Atlas M0)
+- [docs/deploy.md](docs/deploy.md): step-by-step deploy runbook, keep-alive, and post-deploy smoke test
+- [docs/design-system.md](docs/design-system.md): colors, type, spacing and components used by the frontend
 
 ## CI and Deployment
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.11 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20.
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.12 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20.
 
-Production runs the backend on Railway (configured by [railway.json](railway.json)) and the frontend on Cloudflare Pages, with data in MongoDB Atlas. See [docs/deploy.md](docs/deploy.md).
+Production runs the backend on Render's free tier (configured by [render.yaml](render.yaml), building `backend/Dockerfile`) and the frontend on Cloudflare Pages at <https://wheredid.pages.dev>, with data in MongoDB Atlas M0. An UptimeRobot monitor on `/health` keeps the free Render service awake. See [docs/deploy.md](docs/deploy.md).
 
 ## Contributing
 

@@ -9,6 +9,7 @@ See backend/.env.example for the full list with descriptions.
 """
 
 import os
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Mapping, Optional
@@ -47,6 +48,8 @@ class Settings:
     log_level: str = "INFO"
     log_format: str = "text"
     trust_proxy_headers: bool = False
+    client_ip_header: Optional[str] = None
+    trusted_proxy_hops: int = 1
     guess_rate_limit_per_minute: int = 30
     espn_timeout_seconds: float = 10.0
 
@@ -112,6 +115,11 @@ def _origins(env: Mapping, production: bool) -> tuple:
             configured.append(origin)
 
     if production:
+        if "*" in configured:
+            raise ConfigError(
+                "FRONTEND_URL/CORS_ORIGINS must not be '*' in production: list the deployed "
+                "site's origin(s) instead, e.g. FRONTEND_URL=https://wheredid.pages.dev"
+            )
         if not configured:
             raise ConfigError(
                 "Set FRONTEND_URL to the deployed site's URL (comma-separate several), "
@@ -121,6 +129,16 @@ def _origins(env: Mapping, production: bool) -> tuple:
     return tuple(dict.fromkeys(list(DEV_ORIGINS) + configured))
 
 
+_HEADER_NAME_RE = re.compile(r"[A-Za-z0-9-]+")
+
+
+def _header_name(env: Mapping, name: str) -> Optional[str]:
+    value = _str(env, name, None)
+    if value is not None and not _HEADER_NAME_RE.fullmatch(value):
+        raise ConfigError(f"{name} must be an HTTP header name like CF-Connecting-IP, got {value!r}")
+    return value.lower() if value else None
+
+
 def load_settings(env: Optional[Mapping] = None) -> Settings:
     """Build Settings from a mapping (os.environ by default).
 
@@ -128,9 +146,12 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
     """
     env = os.environ if env is None else env
 
-    # On Railway, default to production even if APP_ENV wasn't set
-    on_railway = bool(env.get("RAILWAY_ENVIRONMENT") or env.get("RAILWAY_ENVIRONMENT_NAME"))
-    app_env = _str(env, "APP_ENV", "production" if on_railway else "development").lower()
+    # On a hosting platform (Render sets RENDER=true; Railway sets
+    # RAILWAY_ENVIRONMENT), default to production even if APP_ENV wasn't set
+    on_platform = bool(
+        env.get("RENDER") or env.get("RAILWAY_ENVIRONMENT") or env.get("RAILWAY_ENVIRONMENT_NAME")
+    )
+    app_env = _str(env, "APP_ENV", "production" if on_platform else "development").lower()
     if app_env not in ("development", "production", "test"):
         raise ConfigError(f"APP_ENV must be development, production or test, got {app_env!r}")
     production = app_env == "production"
@@ -169,6 +190,8 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
         log_level=log_level,
         log_format=log_format,
         trust_proxy_headers=_bool(env, "TRUST_PROXY_HEADERS", False),
+        client_ip_header=_header_name(env, "CLIENT_IP_HEADER"),
+        trusted_proxy_hops=_number(env, "TRUSTED_PROXY_HOPS", Settings.trusted_proxy_hops, minimum=1),
         guess_rate_limit_per_minute=_number(
             env, "GUESS_RATE_LIMIT_PER_MINUTE", Settings.guess_rate_limit_per_minute
         ),

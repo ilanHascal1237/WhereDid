@@ -105,3 +105,33 @@ def ensure_indexes() -> None:
             if not MongoDB.ping():
                 raise
             logger.error("Could not create index %s on %s: %s", keys, coll.name, exc)
+
+
+_indexes_ready = False
+
+
+def ensure_indexes_once() -> bool:
+    """Create the indexes if that hasn't succeeded yet in this process.
+
+    Called on every pass of the background loop, so indexes that couldn't be
+    built at boot (Mongo unreachable) are retried until they exist; after
+    the first success it's a no-op. Returns True once indexes are in place.
+    Never raises.
+    """
+    global _indexes_ready
+    if _indexes_ready:
+        return True
+    try:
+        ensure_indexes()
+    except PyMongoError:
+        logger.exception("Could not create MongoDB indexes (database unreachable?); will retry")
+        return False
+    _indexes_ready = True
+    logger.info("MongoDB indexes ensured")
+    return True
+
+
+def reset_indexes_ready() -> None:
+    """Forget that indexes were created (tests)."""
+    global _indexes_ready
+    _indexes_ready = False

@@ -10,4 +10,4 @@
 
 ## Deploy notes
 
-<!-- New env vars, data migrations, or anything to do on Railway / Cloudflare Pages / Atlas. Write "None" if nothing. -->
+<!-- New env vars, data migrations, or anything to do on Render / Cloudflare Pages / Atlas. Write "None" if nothing. -->

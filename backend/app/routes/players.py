@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from app.db import get_players_collection
-from app.services import public_player
+from app.services import ACTIVE_ONLY, public_player
 from bson.objectid import ObjectId
 
 router = APIRouter(prefix="/players", tags=["players"])
@@ -18,7 +18,7 @@ def search_players(q: str):
     players_collection = get_players_collection()
     # Only return minimal public fields (id + name). Do not expose team/position/league/jersey/height/weight.
     results = list(players_collection.find(
-        {"name": {"$regex": re.escape(q), "$options": "i"}},
+        {"name": {"$regex": re.escape(q), "$options": "i"}, **ACTIVE_ONLY},
         {"_id": 1, "name": 1}
     ).limit(10))
 
@@ -42,6 +42,8 @@ def get_colleges(q: Optional[str] = None):
     if q is not None and len(q) > MAX_QUERY_LENGTH:
         raise HTTPException(status_code=400, detail=f"Query too long (max {MAX_QUERY_LENGTH} characters)")
     players_collection = get_players_collection()
+    # Inactive (retired) players are included on purpose: a past daily's
+    # answer may be a college that only retired players attended.
     query = {"college": {"$ne": None}}
     if q:
         # case-insensitive substring match

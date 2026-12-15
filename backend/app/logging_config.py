@@ -1,6 +1,6 @@
 """Logging setup: one JSON object per line in production, plain text locally.
 
-Railway (and most log viewers) can filter on JSON fields, so in production
+Render (and most log viewers) can filter on JSON fields, so in production
 each record carries `level`, `logger`, `message` and any `extra={...}` fields
 passed to the logging call.
 """

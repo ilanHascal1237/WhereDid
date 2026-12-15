@@ -1,10 +1,11 @@
 """In-memory, per-IP fixed-window rate limiting.
 
-Good enough for the single Railway instance in docs/hosting.md: state lives
+Good enough for the single Render instance in docs/hosting.md: state lives
 in this process, so it resets on deploy and isn't shared between replicas.
 If the API ever runs more than one instance, move this to Redis or the edge.
 """
 
+import ipaddress
 import math
 import threading
 import time
@@ -53,20 +54,44 @@ class RateLimiter:
             self._hits.clear()
 
 
-def client_ip(request: Request) -> str:
-    """Best-effort client IP.
+def _valid_ip(value: str):
+    """Normalized IP string, or None if `value` isn't an IP address."""
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return None
 
-    Behind Railway's proxy every request comes from the proxy's address, so
-    with TRUST_PROXY_HEADERS=true the rightmost X-Forwarded-For entry (the
-    one the proxy itself appended, which a client can't forge) is used.
-    Leave it off when the app is reachable without a proxy in front, or any
-    client could pick its own rate-limit key.
+
+def client_ip(request: Request) -> str:
+    """Best-effort client IP, used as the rate-limit key and in request logs.
+
+    In order:
+    1. CLIENT_IP_HEADER, if set and the request carries a valid IP in it.
+       On Render use CF-Connecting-IP: Render's edge is Cloudflare, which
+       sets it to the connecting client's address and rejects requests
+       that try to supply their own (see docs/deploy.md).
+    2. With TRUST_PROXY_HEADERS=true, the X-Forwarded-For entry
+       TRUSTED_PROXY_HOPS from the right (default 1 = rightmost). Proxies
+       append to the header, so entries left of your own proxies are
+       client-controlled; the leftmost entry is never trusted by default.
+       If the header has fewer entries than expected, it's ignored.
+    3. The TCP peer address.
+
+    Leave both off when the app is reachable without a proxy in front, or
+    any client could pick its own rate-limit key.
     """
-    if get_settings().trust_proxy_headers:
+    settings = get_settings()
+    if settings.client_ip_header:
+        ip = _valid_ip(request.headers.get(settings.client_ip_header, ""))
+        if ip:
+            return ip
+    if settings.trust_proxy_headers:
         forwarded = request.headers.get("x-forwarded-for", "")
         hops = [h.strip() for h in forwarded.split(",") if h.strip()]
-        if hops:
-            return hops[-1]
+        if len(hops) >= settings.trusted_proxy_hops:
+            ip = _valid_ip(hops[-settings.trusted_proxy_hops])
+            if ip:
+                return ip
     return request.client.host if request.client else "unknown"
 
 
