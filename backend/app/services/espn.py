@@ -20,7 +20,7 @@ from typing import Callable, Optional
 from pymongo import UpdateOne
 
 from app.config import get_settings
-from app.db import ensure_indexes, get_players_collection
+from app.db import ensure_indexes, ensure_indexes_once, get_players_collection
 from app.services import invalidate_college_cache
 from app.services.popularity import fetch_depth_ranks, popularity_fields
 
@@ -429,15 +429,24 @@ def sync_if_needed() -> bool:
         return False
 
 
-def sync_loop(stop: threading.Event, interval: timedelta) -> None:
-    """Check staleness now and then every `interval` until `stop` is set.
+def sync_loop(stop: threading.Event, interval: timedelta, sync: bool = True) -> None:
+    """Background maintenance loop, run in a thread from main.py.
+
+    Each pass first makes sure the MongoDB indexes exist (retried until it
+    succeeds, so the unique (kind, date) index on daily_challenges is
+    created even if Mongo was down at boot), then, when `sync` is true,
+    syncs ESPN data if it is missing or stale. Repeats every `interval`
+    until `stop` is set; after a failure it retries after
+    SYNC_RETRY_AFTER_ERROR instead. With `sync` false the loop ends once
+    the indexes exist.
 
     This is what keeps an always-on container's rosters fresh: without it
     the sync would only ever run at process start.
     """
     while not stop.is_set():
-        ok = sync_if_needed()
-        if interval.total_seconds() <= 0:
+        indexes_ok = ensure_indexes_once()
+        ok = sync_if_needed() if sync else True
+        if interval.total_seconds() <= 0 or (indexes_ok and not sync):
             return
-        wait = interval if ok else min(interval, SYNC_RETRY_AFTER_ERROR)
+        wait = interval if ok and indexes_ok else min(interval, SYNC_RETRY_AFTER_ERROR)
         stop.wait(wait.total_seconds())

@@ -39,16 +39,12 @@ def _background_startup(stop: threading.Event) -> None:
     """Create indexes, then (if AUTO_SYNC) keep the ESPN data fresh.
 
     Runs in a thread so the API is available immediately, even when Mongo is
-    slow or down at boot. The sync loop checks staleness at start and then
-    every SYNC_CHECK_INTERVAL_HOURS, so an always-on container picks up the
+    slow or down at boot. Index creation is retried on every pass until it
+    succeeds; the sync loop checks staleness at start and then every
+    SYNC_CHECK_INTERVAL_HOURS, so an always-on container picks up the
     weekly roster refresh without a restart.
     """
-    try:
-        ensure_indexes()
-    except PyMongoError:
-        logger.exception("Could not create MongoDB indexes at startup (database unreachable?)")
-    if settings.auto_sync:
-        espn.sync_loop(stop, timedelta(hours=settings.sync_check_interval_hours))
+    espn.sync_loop(stop, timedelta(hours=settings.sync_check_interval_hours), sync=settings.auto_sync)
 
 
 @asynccontextmanager

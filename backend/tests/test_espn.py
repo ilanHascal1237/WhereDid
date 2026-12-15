@@ -162,6 +162,12 @@ class TestSyncIfNeeded:
 
 
 class TestSyncLoop:
+    @pytest.fixture(autouse=True)
+    def _indexes_ok(self):
+        with patch("app.services.espn.ensure_indexes_once", return_value=True) as ensure:
+            self.ensure = ensure
+            yield
+
     def test_zero_interval_runs_once(self):
         with patch("app.services.espn.sync_if_needed", return_value=True) as check:
             espn.sync_loop(threading.Event(), timedelta(0))
@@ -330,3 +336,44 @@ class TestDepthChartFailure:
             athletes = espn.fetch_roster("NBA", "1")
         assert athletes[0]["_depth_unknown"] is True
         assert "_depth_rank" not in athletes[0]
+
+
+class TestIndexRetry:
+    """Index creation that fails at boot is retried on each loop pass."""
+
+    @pytest.fixture(autouse=True)
+    def _fresh(self):
+        from app import db
+        db.reset_indexes_ready()
+        yield
+        db.reset_indexes_ready()
+
+    def test_ensure_indexes_once_retries_until_success(self):
+        from pymongo.errors import ServerSelectionTimeoutError
+        from app import db
+        calls = [ServerSelectionTimeoutError("down"), None]
+        with patch("app.db.ensure_indexes", side_effect=calls) as ensure:
+            assert db.ensure_indexes_once() is False
+            assert db.ensure_indexes_once() is True
+            assert db.ensure_indexes_once() is True  # no-op once created
+        assert ensure.call_count == 2
+
+    def test_loop_retries_indexes_each_pass_and_waits_less(self):
+        stop = MagicMock()
+        stop.is_set.side_effect = [False, False, True]
+        with patch("app.services.espn.ensure_indexes_once", side_effect=[False, True]) as ensure, \
+             patch("app.services.espn.sync_if_needed", return_value=True):
+            espn.sync_loop(stop, timedelta(hours=6))
+        assert ensure.call_count == 2
+        waits = [c.args[0] for c in stop.wait.call_args_list]
+        assert waits == [espn.SYNC_RETRY_AFTER_ERROR.total_seconds(), timedelta(hours=6).total_seconds()]
+
+    def test_without_auto_sync_loop_retries_indexes_then_ends(self):
+        stop = MagicMock()
+        stop.is_set.return_value = False
+        with patch("app.services.espn.ensure_indexes_once", side_effect=[False, False, True]) as ensure, \
+             patch("app.services.espn.sync_if_needed") as sync:
+            espn.sync_loop(stop, timedelta(hours=6), sync=False)
+        assert ensure.call_count == 3
+        sync.assert_not_called()
+        assert stop.wait.call_count == 2
