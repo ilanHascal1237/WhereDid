@@ -18,6 +18,7 @@ from pymongo import UpdateOne
 
 from app.db import get_players_collection
 from app.services import invalidate_college_cache
+from app.observability import traced  # observability
 
 BASE_URL = "https://site.api.espn.com/apis/site/v2/sports"
 
@@ -99,6 +100,7 @@ def _parse_conference(standing_summary: Optional[str]) -> Optional[str]:
     return conference.split(" - ")[0].strip() or None
 
 
+@traced("espn.fetch_team_ids", root=False)  # observability
 def fetch_team_ids(league: str) -> list:
     data = _get_json(f"{BASE_URL}/{LEAGUES[league]}/teams") or {}
     teams = data.get("sports", [{}])[0].get("leagues", [{}])[0].get("teams", [])
@@ -182,6 +184,7 @@ def _build_player(athlete: dict, league: str, college_info: dict) -> dict:
     }
 
 
+@traced("espn.sync_players")  # observability
 def sync_players(leagues: Optional[list] = None, log=print) -> int:
     """Fetch rosters from ESPN and upsert players. Returns players written."""
     leagues = leagues or list(LEAGUES)

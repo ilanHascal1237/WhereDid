@@ -9,11 +9,14 @@ import threading
 from app.db import MongoDB
 from app.routes import game, players
 from app.services import espn, DataNotReadyError
+from app.observability import setup_observability, install_observability  # observability
 
 load_dotenv()
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+setup_observability()  # observability: before connect so Mongo calls are traced
 
 # Connect to MongoDB on startup
 MongoDB.connect_db()
@@ -21,7 +24,7 @@ MongoDB.connect_db()
 
 def _sync_in_background():
     try:
-        espn.sync_players()
+        espn.sync_players(log=logging.getLogger("app.services.espn").info)  # observability: sync progress into logs
     except Exception:
         logging.exception("ESPN player sync failed")
 
@@ -52,6 +55,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+install_observability(app)  # observability: request middleware + /admin and /events routes
 
 
 @app.exception_handler(DataNotReadyError)

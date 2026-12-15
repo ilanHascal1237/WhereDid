@@ -2,6 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from app.services import GameService, MascotService, difficulty_rules, public_college, public_player
 from app.models import GuessResponse, GameGuess, MascotGuess
+from app.analytics import hooks as analytics  # analytics
 
 router = APIRouter(prefix="/game", tags=["game"])
 
@@ -52,6 +53,7 @@ async def get_hints(player_id: str, difficulty: str):
 async def submit_guess(guess: GameGuess):
     """Submit a guess (body: GameGuess). The client should send the guessed_college."""
     is_correct, player = GameService.check_guess(guess.player_id, guess.guessed_college)
+    analytics.record_guess(guess, is_correct, player)  # analytics
 
     if player is None:
         raise HTTPException(status_code=404, detail="Player not found")
@@ -84,6 +86,7 @@ async def submit_mascot_guess(guess: MascotGuess):
     is_correct, college = MascotService.check_guess(
         guess.college_id, guess.guessed_college, guess.difficulty
     )
+    analytics.record_mascot_guess(guess, is_correct, college)  # analytics
     if college is None:
         raise HTTPException(status_code=404, detail="College not found")
     return {"correct": is_correct, "college": public_college(college, reveal=True)}
