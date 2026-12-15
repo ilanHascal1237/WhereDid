@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import CollegeInput from './CollegeInput'
-import { loadJSON, saveJSON } from '../services/storage'
+import HintList from './HintList'
+import StatusMessage from './StatusMessage'
+import LoadingState from './LoadingState'
+import ErrorState from './ErrorState'
+import { loadBestScore, saveBestScore } from '../services/stats'
+import { ApiErrorInfo, describeError } from '../services/errors'
 import './GameBoard.css'
 
 export const STARTING_LIVES = 3
@@ -23,6 +28,8 @@ interface StreakGameProps {
   bestScoreKey: string
   // Difficulty / league pickers shown before a run starts
   settings: React.ReactNode
+  // Shown while a round loads, e.g. "Finding a player…"
+  loadingLabel?: string
   fetchRound: (seenIds: string[]) => Promise<StreakRound>
   // guess is null when the user skips
   checkGuess: (roundId: string, guess: string | null) => Promise<StreakResult>
@@ -37,6 +44,7 @@ type Phase = 'idle' | 'loading' | 'playing' | 'feedback' | 'over'
 const StreakGame: React.FC<StreakGameProps> = ({
   bestScoreKey,
   settings,
+  loadingLabel = 'Loading the next round…',
   fetchRound,
   checkGuess,
 }) => {
@@ -44,19 +52,22 @@ const StreakGame: React.FC<StreakGameProps> = ({
   const [round, setRound] = useState<StreakRound | null>(null)
   const [result, setResult] = useState<StreakResult | null>(null)
   const [score, setScore] = useState(0)
+  const [combo, setCombo] = useState(0)
   const [lives, setLives] = useState(STARTING_LIVES)
   const [seenIds, setSeenIds] = useState<string[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ApiErrorInfo | null>(null)
+  const [guessError, setGuessError] = useState<string | null>(null)
   const [best, setBest] = useState(0)
+  // Best score when this run started, to tell "new best" from "tied".
+  const [bestAtStart, setBestAtStart] = useState(0)
   const nextButton = useRef<HTMLButtonElement>(null)
-
-  const storageKey = `wheredid:best:${bestScoreKey}`
 
   // Settings changed: show their best score and go back to the start screen
   useEffect(() => {
-    setBest(loadJSON<number>(storageKey, 0))
+    setBest(loadBestScore(bestScoreKey))
     setPhase('idle')
-  }, [storageKey])
+    setError(null)
+  }, [bestScoreKey])
 
   useEffect(() => {
     if (phase === 'feedback') nextButton.current?.focus()
@@ -66,41 +77,50 @@ const StreakGame: React.FC<StreakGameProps> = ({
     try {
       setPhase('loading')
       setError(null)
+      setGuessError(null)
       const next = await fetchRound(seen)
       setRound(next)
       setSeenIds([...seen, next.id])
       setResult(null)
       setPhase('playing')
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Failed to load the next round.')
+    } catch (err) {
+      setError(describeError(err, 'Failed to load the next round.'))
       console.error(err)
     }
   }
 
   const start = () => {
     setScore(0)
+    setCombo(0)
     setLives(STARTING_LIVES)
+    setBestAtStart(best)
     loadRound([])
   }
 
-  const handleGuess = async (guess: string | null) => {
-    if (!round || phase !== 'playing') return
+  const handleGuess = async (guess: string | null): Promise<boolean> => {
+    if (!round || phase !== 'playing') return false
+    setGuessError(null)
     try {
       const res = await checkGuess(round.id, guess)
       setResult(res)
       if (res.correct) {
         const nextScore = score + 1
         setScore(nextScore)
+        setCombo((c) => c + 1)
         if (nextScore > best) {
           setBest(nextScore)
-          saveJSON(storageKey, nextScore)
+          saveBestScore(bestScoreKey, nextScore)
         }
       } else {
+        setCombo(0)
         setLives((l) => l - 1)
       }
       setPhase('feedback')
+      return true
     } catch (err) {
       console.error('Error submitting guess:', err)
+      setGuessError(`${describeError(err, "Couldn't check that guess.").message} Try again.`)
+      return false
     }
   }
 
@@ -109,43 +129,54 @@ const StreakGame: React.FC<StreakGameProps> = ({
     else loadRound(seenIds)
   }
 
+  const livesLeft = Math.max(lives, 0)
   const scoreboard = (
     <div className="scoreboard">
-      <span>Score: <strong>{score}</strong></span>
-      <span aria-label={`${lives} lives left`}>
-        {'❤️'.repeat(Math.max(lives, 0))}
-        {'🤍'.repeat(STARTING_LIVES - Math.max(lives, 0))}
+      <span>
+        Score{' '}
+        <strong key={score} className={score > 0 ? 'bump' : undefined}>
+          {score}
+        </strong>
       </span>
-      <span>Best: <strong>{best}</strong></span>
+      <span className="lives" role="img" aria-label={`${livesLeft} of ${STARTING_LIVES} lives left`}>
+        {Array.from({ length: STARTING_LIVES }, (_, i) => (
+          <i key={i} className={i < livesLeft ? undefined : 'lost'} />
+        ))}
+      </span>
+      <span>
+        Best <strong>{best}</strong>
+      </span>
     </div>
   )
 
   if (error) {
     return (
       <div className="game-board">
-        <div className="status-message lost">
-          <p>{error}</p>
-          <button onClick={() => loadRound(seenIds)}>Try Again</button>
-        </div>
+        {phase !== 'idle' && scoreboard}
+        <ErrorState error={error} onRetry={() => loadRound(seenIds)} />
       </div>
     )
   }
 
   if (phase === 'idle' || phase === 'over') {
+    const newBest = phase === 'over' && score > 0 && score > bestAtStart
     return (
       <div className="game-board">
         {settings}
         {phase === 'over' && (
-          <div className="status-message lost">
-            <h2>Game Over</h2>
+          <StatusMessage variant={newBest ? 'won' : 'lost'} title={newBest ? 'New best!' : 'Game over'}>
             <p>
               You scored <strong>{score}</strong>
-              {score > 0 && score >= best ? ' — a new best!' : ` (best: ${best})`}
+              {newBest ? (
+                <span className="new-best"> · previous best {bestAtStart}</span>
+              ) : (
+                ` · best ${best}`
+              )}
             </p>
-          </div>
+          </StatusMessage>
         )}
-        <button className="guess-button start-button" onClick={start}>
-          {phase === 'over' ? 'Play Again' : 'Start'}
+        <button type="button" className="start-button" onClick={start}>
+          {phase === 'over' ? 'Play again' : 'Start'}
         </button>
         {phase === 'idle' && best > 0 && <p className="guesses-left">Best score: {best}</p>}
       </div>
@@ -156,7 +187,7 @@ const StreakGame: React.FC<StreakGameProps> = ({
     return (
       <div className="game-board">
         {scoreboard}
-        <p className="guesses-left">Loading...</p>
+        <LoadingState label={loadingLabel} />
       </div>
     )
   }
@@ -164,40 +195,46 @@ const StreakGame: React.FC<StreakGameProps> = ({
   return (
     <div className="game-board">
       {scoreboard}
+      {combo >= 2 && phase === 'playing' && <p className="combo">{combo} in a row</p>}
       {round.prompt}
 
       {round.hints.length > 0 && (
-        <div className="hints-section">
-          <div className="hints-list">
-            {round.hints.map((hint, index) => (
-              <div key={index} className="hint-item">
-                {hint}
-              </div>
-            ))}
-          </div>
-        </div>
+        <section className="hints-section" aria-label="Hints">
+          <HintList hints={round.hints} />
+        </section>
       )}
 
       {phase === 'feedback' && result && (
-        <div className={`status-message ${result.correct ? 'won' : 'lost'}`}>
-          <h2>{result.correct ? '✅ Correct!' : '❌ Not quite'}</h2>
-          {result.logo && <img className="college-logo" src={result.logo} alt="" />}
+        <StatusMessage
+          variant={result.correct ? 'won' : 'lost'}
+          title={result.correct ? 'Correct!' : 'Not quite'}
+          logo={result.logo}
+          actions={
+            <button type="button" ref={nextButton} onClick={handleNext}>
+              {lives > 0 ? 'Next' : 'See results'}
+            </button>
+          }
+        >
           <p>{result.answer}</p>
-          <button ref={nextButton} onClick={handleNext}>
-            {lives > 0 ? 'Next' : 'See Results'}
-          </button>
-        </div>
+        </StatusMessage>
       )}
 
       {phase === 'playing' && (
-        <CollegeInput
-          onSubmit={handleGuess}
-          extraAction={
-            <button type="button" className="skip-button" onClick={() => handleGuess(null)}>
-              Skip
-            </button>
-          }
-        />
+        <>
+          <CollegeInput
+            onSubmit={handleGuess}
+            extraAction={
+              <button type="button" className="skip-button" onClick={() => handleGuess(null)}>
+                Skip
+              </button>
+            }
+          />
+          {guessError && (
+            <p className="inline-error" role="alert">
+              {guessError}
+            </p>
+          )}
+        </>
       )}
     </div>
   )

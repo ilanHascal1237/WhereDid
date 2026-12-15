@@ -9,10 +9,17 @@ import {
   MascotCollege,
 } from '../types'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+// Set VITE_API_URL (see .env.example) when the frontend is deployed apart
+// from the API. Trailing slashes are trimmed so paths join cleanly.
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(
+  /\/+$/,
+  ''
+)
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  // Fail fast instead of leaving players on a spinner if the API hangs.
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -51,7 +58,7 @@ export const gameService = {
     playerId: string,
     guessedCollege: string,
     difficulty: string
-  ): Promise<{ correct: boolean; message: string; player?: Player }> => {
+  ): Promise<{ correct: boolean; message: string; player?: Player; close?: boolean }> => {
     const response = await api.post('/game/guess', {
       player_id: playerId,
       guessed_college: guessedCollege,
