@@ -412,7 +412,7 @@
   font-size: var(--text-md);
 }
 
-.mascot-name {
+.player-name.mascot-name {
   font-size: var(--text-2xl);
   font-weight: var(--weight-black);
   line-height: var(--leading-none);
@@ -644,6 +644,10 @@
 
   .player-name {
     font-size: var(--text-lg);
+  }
+
+  .player-name.mascot-name {
+    font-size: var(--text-2xl-sm);
   }
 
   .guess-button {
