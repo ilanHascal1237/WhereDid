@@ -34,7 +34,7 @@ See `docs/deploy.md` for the step-by-step runbook.
 
 ## Code follow-ups
 
-- [ ] **Remove the tokenless guess path** one release after the round-token frontend is live (see `docs/round-tokens.md`, Compatibility).
+- [ ] **Remove the tokenless guess path and the `used` query param** on `/game/daily-challenge` one release after the round-token frontend is live (see `docs/round-tokens.md`, Compatibility). `used` exists only to migrate old saved games, and today it lets a script reach the answer in two requests.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
 - [ ] **Draft year on revealed players**, to fill the "Class of" slot on the ticket stub. Needs the per-athlete ESPN endpoint for star-tier players only (see `docs/gameplay.md`).
 - [ ] **Remaining gameplay UX ideas** from `docs/gameplay.md`:
@@ -45,10 +45,28 @@ See `docs/deploy.md` for the step-by-step runbook.
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
 
+## Security follow-ups
+
+The threat model, findings and the full owner checklist are in `docs/security.md`.
+
+- [ ] **[YOU] Owner security checklist** from `docs/security.md`:
+  - 2FA on GitHub, Render, Cloudflare and Atlas
+  - GitHub secret scanning with push protection, and Dependabot alerts
+  - read-only Actions permissions by default
+  - an Atlas user limited to `wheredid`
+  - an `ADMIN_TOKEN` of at least 32 characters (production refuses to start otherwise)
+- [ ] **After the first deploy:** confirm a spoofed `CF-Connecting-IP` is rejected or overwritten by Render's edge, since every per-client limit trusts it. Also confirm `/docs` returns 404 and the site loads with no CSP errors in devtools.
+- [ ] **Narrow the CSP `connect-src`** in `frontend/public/_headers` from `https://*.onrender.com` to the exact API URL once it's known.
+- [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned.
+- [ ] **Major upgrades of dev tooling** (vite, vitest, eslint, esbuild) to clear their remaining npm advisories. These are dev-only, so the site isn't exposed.
+- [ ] **Database backups:** Atlas M0 has none. Add a scheduled `mongodump`, e.g. a weekly GitHub Action to a private artifact, or accept that the data can be rebuilt from ESPN. Only the analytics and daily-pick history can't be rebuilt.
+
 ## Accepted trade-offs (don't "fix" without a decision)
 
 - **Hints are hidden only in the UI.** The API still sends them, so they can be read in developer tools.
 - **A player can reach the answer** by starting a round and using up the guesses. Round tokens stop direct lookup, not this.
+- **Anyone can lock the admin view (not the game) for a few minutes** by sending bad tokens. That's the price of the global cap that stops password guessing from many IPs.
+- **Rate limits live in memory** and reset when the server restarts. A large botnet can still overwhelm a free instance; that needs a paid edge or WAF.
 - **Admin logs and traces live in memory** and reset when the free Render instance restarts. Game analytics are kept in Atlas for 90 days.
 
 ## Later, maybe
