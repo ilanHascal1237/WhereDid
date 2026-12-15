@@ -8,7 +8,10 @@ services:
     plan: free
     region: virginia  # same AWS region as the Atlas cluster (us-east-1)
     branch: main
-    autoDeployTrigger: commit
+    # Deploy a new main commit only after all its GitHub checks pass (CI and
+    # CodeQL run on every push to main). Render skips the deploy if any check
+    # fails or none are found. See https://render.com/docs/deploys
+    autoDeployTrigger: checksPass
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
