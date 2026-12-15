@@ -23,6 +23,16 @@ const isTouch = () =>
 
 const normalize = (s: string) => s.trim().toLowerCase()
 
+/** Colleges containing `q` (already normalized), prefix matches first. */
+function matchColleges(colleges: string[], q: string): string[] {
+  if (!q) return []
+  const matches = colleges.filter((c) => c.toLowerCase().includes(q))
+  matches.sort(
+    (a, b) => Number(!a.toLowerCase().startsWith(q)) - Number(!b.toLowerCase().startsWith(q))
+  )
+  return matches.slice(0, isTouch() ? 5 : 8)
+}
+
 /** Wrap the matched part of a suggestion in <mark>. */
 function highlight(text: string, query: string) {
   const i = text.toLowerCase().indexOf(query)
@@ -75,6 +85,12 @@ const CollegeInput: React.FC<CollegeInputProps> = ({
       .getAllColleges()
       .then((colleges) => {
         allColleges.current = colleges
+        // Typed before the list arrived (slow connection): show matches now
+        // rather than only after the next keystroke.
+        const input = inputRef.current
+        if (input && input.value && document.activeElement === input) {
+          setSuggestions(matchColleges(colleges, normalize(input.value)))
+        }
       })
       .catch((err) => console.error('Error loading college list', err))
   }, [])
@@ -122,18 +138,7 @@ const CollegeInput: React.FC<CollegeInputProps> = ({
     setInputValue(value)
     setNotice(null)
     setActive(-1)
-    const q = normalize(value)
-    if (!q) {
-      setSuggestions([])
-      return
-    }
-    // Prefix matches first, then anywhere-in-name matches.
-    const matches = allColleges.current.filter((c) => c.toLowerCase().includes(q))
-    matches.sort(
-      (a, b) =>
-        Number(!a.toLowerCase().startsWith(q)) - Number(!b.toLowerCase().startsWith(q))
-    )
-    setSuggestions(matches.slice(0, isTouch() ? 5 : 8))
+    setSuggestions(matchColleges(allColleges.current, normalize(value)))
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -198,7 +203,10 @@ const CollegeInput: React.FC<CollegeInputProps> = ({
               onMouseDown={(e) => e.preventDefault()} /* prevent input blur */
               onClick={() => handleSuggestionClick(s)}
             >
-              {highlight(s, query)}
+              {/* One child: on touch screens the row is a flex box, which
+                  would split the <mark> and the rest into separate items and
+                  make the accessible name "Gonz aga". */}
+              <span>{highlight(s, query)}</span>
             </li>
           ))}
         </ul>

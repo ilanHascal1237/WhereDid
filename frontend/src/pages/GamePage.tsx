@@ -95,23 +95,31 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   // From the latest challenge response (newer API only); drive the countdown.
   const [reset, setReset] = useState<{ at?: string; timeZone?: string }>({})
   const rolloverTimer = useRef<number | undefined>(undefined)
+  // Id of the latest challenge load. Only that one may update the board, so
+  // a slower, older load (e.g. the first load still running when the player
+  // picks another difficulty) can't replace the newer round.
+  const loadSeq = useRef(0)
 
   /**
    * Load today's challenge at the given difficulty. Difficulty changes the
    * number of hints and guesses but not the player. `quiet` keeps the
    * current screen (no spinner, no error page) while it loads. Resolves to
-   * the server's challenge date, or null if the request failed.
+   * the server's challenge date, or null if the request failed or a newer
+   * load replaced it.
    */
   const loadDailyChallenge = useCallback(async (
     difficulty: Difficulty,
     { quiet = false }: { quiet?: boolean } = {}
   ): Promise<string | null> => {
+    const seq = ++loadSeq.current
+    const stale = () => seq !== loadSeq.current
     try {
       if (!quiet) {
         setLoading(true)
         setError(null)
       }
       const challenge = await gameService.getTodaysChallenge(difficulty)
+      if (stale()) return null
       setReset({ at: challenge.nextResetAt, timeZone: challenge.timeZone })
       // Already played this server-date (e.g. the local-date cache missed
       // because of a timezone mismatch, or the countdown fired before the
@@ -129,10 +137,12 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           })
           if (resumed.date === challenge.date) roundToken = resumed.roundToken
         }
+        if (stale()) return null
         setGameState({ ...restoreSavedGame(existing, challenge.date), date: challenge.date, roundToken })
         return challenge.date
       }
       const hints = await gameService.getHints(challenge.player.id, challenge.difficulty)
+      if (stale()) return null
       // Hints opened before any guess (so the day isn't locked) survive a
       // reload, as long as it's the same player at the same difficulty.
       const keptHints =
@@ -164,11 +174,14 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       trackDailyStart(challenge.date, challenge.difficulty, challenge.player.league) // analytics
       return challenge.date
     } catch (err) {
+      if (stale()) return null
       console.error(err)
       if (!quiet) setError(describeError(err, "Failed to load today's challenge."))
       return null
     } finally {
-      if (!quiet) setLoading(false)
+      // Only the latest load ends the spinner (even one an older load
+      // started); a superseded one leaves it to the newer load.
+      if (!stale()) setLoading(false)
     }
   }, [])
 

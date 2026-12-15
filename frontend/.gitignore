@@ -2,3 +2,9 @@ node_modules/
 dist/
 .env.local
 .env.*.local
+
+# Playwright e2e
+dist-e2e/
+playwright-report/
+test-results/
+blob-report/

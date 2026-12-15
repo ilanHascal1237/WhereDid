@@ -10,3 +10,4 @@ Diagrams reflect the current code, not a target design — update them alongside
 - [hosting.md](hosting.md) — hosting proposal for ~1K users: options compared, recommended setup, deployment checklist (a plan, not the current deployment)
 - [round-tokens.md](round-tokens.md) — signed round tokens that keep the answer hidden until a round is over
 - [security.md](security.md) — threat model, controls, attack-pass findings, residual risks and the owner's security checklist
+- [testing.md](testing.md) — unit tests and the Playwright end-to-end suite: running it, seed data, debugging with the trace viewer
