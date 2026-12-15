@@ -1,5 +1,6 @@
 from datetime import datetime
 from app.db import get_daily_challenges_collection, get_players_collection
+from app.services import popularity
 from bson.objectid import ObjectId
 import hashlib
 import random
@@ -58,6 +59,7 @@ def public_player(player: dict, reveal: bool = False) -> dict:
     if reveal:
         payload["college"] = player.get("college")
         payload["collegeLogo"] = player.get("college_logo")
+    payload.update(popularity.public_fame_fields(player, reveal))
     return payload
 
 
@@ -135,6 +137,19 @@ class GameService:
         }
         league_query = {**base_query, "league": LEAGUES[seed % len(LEAGUES)]}
 
+        # Prefer a popularity-weighted pick from the star tier, skipping
+        # recent daily players. None = league not scored yet; use the
+        # experience rules below.
+        recent = popularity.recent_daily_player_ids(get_daily_challenges_collection(), date)
+        player = popularity.pick_daily_player(
+            players_collection,
+            {k: v for k, v in league_query.items() if k != "experience"},
+            seed,
+            recent,
+        )
+        if player:
+            return player
+
         # Fall back to broader pools (e.g. only one league synced)
         for query in (league_query, base_query, {"college": {"$ne": None}}):
             count = players_collection.count_documents(query)
@@ -168,6 +183,12 @@ class GameService:
             match["_id"] = {"$nin": exclude_oids}
 
         players_collection = get_players_collection()
+        # Popularity-tiered, fame-weighted pick; None = no scored players yet,
+        # so fall back to the experience rules below.
+        player = popularity.sample_player(players_collection, match, difficulty, exclude_oids)
+        if player:
+            return player
+
         result = list(players_collection.aggregate([{"$match": match}, {"$sample": {"size": 1}}]))
         if not result and exclude_oids:
             # Pool exhausted for this run; allow repeats
