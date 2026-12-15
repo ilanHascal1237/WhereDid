@@ -51,13 +51,15 @@ const MascotPage: React.FC = () => {
                 </div>
               ),
               hints: round.hints,
+              token: round.roundToken,
             }
           }}
-          checkGuess={async (collegeId, guess) => {
+          checkGuess={async (round, guess) => {
             const { correct, college } = await gameService.submitMascotGuess(
-              collegeId,
+              round.id,
               guess || '',
-              difficulty
+              difficulty,
+              round.token
             )
             return {
               correct: correct && !!guess,

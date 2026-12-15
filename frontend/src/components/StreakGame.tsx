@@ -14,6 +14,8 @@ export interface StreakRound {
   id: string
   prompt: React.ReactNode
   hints: string[]
+  // Signed round token from the API (absent on an older backend)
+  token?: string
 }
 
 export interface StreakResult {
@@ -32,7 +34,7 @@ interface StreakGameProps {
   loadingLabel?: string
   fetchRound: (seenIds: string[]) => Promise<StreakRound>
   // guess is null when the user skips
-  checkGuess: (roundId: string, guess: string | null) => Promise<StreakResult>
+  checkGuess: (round: StreakRound, guess: string | null) => Promise<StreakResult>
 }
 
 type Phase = 'idle' | 'loading' | 'playing' | 'feedback' | 'over'
@@ -101,7 +103,7 @@ const StreakGame: React.FC<StreakGameProps> = ({
     if (!round || phase !== 'playing') return false
     setGuessError(null)
     try {
-      const res = await checkGuess(round.id, guess)
+      const res = await checkGuess(round, guess)
       setResult(res)
       if (res.correct) {
         const nextScore = score + 1

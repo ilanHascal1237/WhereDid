@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { gameService } from '../services/gameService'
 import { Difficulty, GameState, GuessOutcome } from '../types'
+import { roundStatus } from '../services/daily'
 import GameBoard, { outcomesFor } from '../components/GameBoard'
 import OptionPicker, { DIFFICULTY_OPTIONS } from '../components/OptionPicker'
 import LoadingState from '../components/LoadingState'
@@ -97,7 +98,16 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       // server rolled over)? Resume it instead of handing out a fresh board.
       const existing = loadJSON<GameState | null>(dailyKey(challenge.date), null)
       if (isLocked(existing)) {
-        setGameState({ ...existing, date: challenge.date })
+        let roundToken = existing.roundToken
+        if (existing.gameStatus === 'playing' && !roundToken && challenge.roundToken) {
+          // Game started before round tokens existed: get one with the
+          // guesses already spent, at the game's own difficulty.
+          const resumed = await gameService.getTodaysChallenge(existing.difficulty, {
+            used: existing.guesses.length,
+          })
+          if (resumed.date === challenge.date) roundToken = resumed.roundToken
+        }
+        setGameState({ ...existing, date: challenge.date, roundToken })
         return
       }
       const hints = await gameService.getHints(challenge.player.id, difficulty)
@@ -110,6 +120,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         guessOutcomes: [],
         gameStatus: 'playing',
         hints,
+        roundToken: challenge.roundToken ?? null,
         // Server's canonical date for this challenge — the source of truth
         // for the storage key and streak logic below, not the client's guess.
         date: challenge.date,
@@ -123,7 +134,10 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   }, [])
 
   useEffect(() => {
-    if (!initial.saved) loadDailyChallenge(loadJSON<Difficulty>('wheredid:difficulty', 'medium'))
+    const saved = initial.saved
+    if (!saved) loadDailyChallenge(loadJSON<Difficulty>('wheredid:difficulty', 'medium'))
+    // A game in progress saved before round tokens existed needs one.
+    else if (saved.gameStatus === 'playing' && !saved.roundToken) loadDailyChallenge(saved.difficulty)
   }, [initial, loadDailyChallenge])
 
   // Persist progress so a refresh doesn't reset today's game. Keyed by the
@@ -162,40 +176,30 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       const result = await gameService.submitGuess(
         gameState.currentPlayer.id,
         guessedCollege,
-        gameState.difficulty
+        gameState.difficulty,
+        gameState.roundToken
       )
       const outcome: GuessOutcome = result.correct ? 'correct' : result.close ? 'close' : 'wrong'
       const guesses = [...gameState.guesses, guessedCollege]
       const guessOutcomes = [...outcomesFor(gameState), outcome]
+      const status = roundStatus(result, guesses.length, gameState.maxGuesses)
 
-      if (result.correct) {
-        // Update currentPlayer with returned player (includes college) so UI can reveal it
-        const next: GameState = {
-          ...gameState,
-          currentPlayer: result.player || gameState.currentPlayer,
-          guesses,
-          guessOutcomes,
-          gameStatus: 'won',
-        }
-        setGameState(next)
-        finish(next, true)
-        return true
+      let next: GameState = {
+        ...gameState,
+        // Includes the college once the round is over (or on a correct guess)
+        currentPlayer: result.player || gameState.currentPlayer,
+        guesses,
+        guessOutcomes,
+        gameStatus: status,
+        roundToken: result.roundToken ?? gameState.roundToken,
       }
-
-      if (guesses.length >= gameState.maxGuesses) {
-        const answer = await gameService.revealAnswer(gameState.currentPlayer.id)
-        const next: GameState = {
-          ...gameState,
-          guesses,
-          guessOutcomes,
-          currentPlayer: answer,
-          gameStatus: 'lost',
-        }
-        setGameState(next)
-        finish(next, false)
-      } else {
-        setGameState((prev) => ({ ...prev, guesses, guessOutcomes }))
+      if (status === 'lost' && !next.currentPlayer?.college && next.currentPlayer) {
+        // Older backend: the loss doesn't carry the answer.
+        const answer = await gameService.revealAnswer(next.currentPlayer.id, next.roundToken)
+        next = { ...next, currentPlayer: answer }
       }
+      setGameState(next)
+      if (status !== 'playing') finish(next, status === 'won')
       return true
     } catch (err) {
       console.error('Error submitting guess:', err)
