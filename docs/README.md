@@ -6,3 +6,4 @@ Diagrams reflect the current code, not a target design — update them alongside
 - [state-diagrams.md](state-diagrams.md) — Daily mode and Endless/Mascot (`StreakGame`) state machines
 - [sequence-diagrams.md](sequence-diagrams.md) — daily guess flow, endless/mascot round flow, ESPN background sync
 - [hosting.md](hosting.md) — hosting proposal for ~1K users: options compared, recommended setup, deployment checklist (a plan, not the current deployment)
+- [round-tokens.md](round-tokens.md) — signed round tokens that keep the answer hidden until a round is over
