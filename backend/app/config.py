@@ -1,0 +1,188 @@
+"""Runtime configuration, read once from environment variables.
+
+Every setting has a local-development default except the ones listed in
+REQUIRED_IN_PRODUCTION, which must be set explicitly when APP_ENV=production
+so a misconfigured deploy fails at startup instead of quietly connecting to
+localhost or rejecting every browser request with a CORS error.
+
+See backend/.env.example for the full list with descriptions.
+"""
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Mapping, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+# Origins the Vite dev server and local API docs run on. Only allowed outside
+# production so a deployed API doesn't accept requests from any localhost page.
+DEV_ORIGINS = (
+    "http://localhost",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8000",
+)
+
+REQUIRED_IN_PRODUCTION = ("MONGODB_URL",)
+
+_TRUE = {"1", "true", "yes", "on"}
+_FALSE = {"0", "false", "no", "off"}
+
+
+class ConfigError(RuntimeError):
+    """Raised when an environment variable is missing or malformed."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_env: str = "development"
+    mongodb_url: str = "mongodb://localhost:27017"
+    database_name: str = "wheredid"
+    mongo_timeout_ms: int = 5000
+    cors_origins: tuple = DEV_ORIGINS
+    auto_sync: bool = True
+    sync_check_interval_hours: float = 6.0
+    game_tz: str = "America/New_York"
+    port: int = 8000
+    log_level: str = "INFO"
+    log_format: str = "text"
+    trust_proxy_headers: bool = False
+    guess_rate_limit_per_minute: int = 30
+    espn_timeout_seconds: float = 10.0
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.game_tz)
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+
+def _bool(env: Mapping, name: str, default: bool) -> bool:
+    raw = env.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    value = raw.strip().lower()
+    if value in _TRUE:
+        return True
+    if value in _FALSE:
+        return False
+    raise ConfigError(f"{name} must be true or false, got {raw!r}")
+
+
+def _number(env: Mapping, name: str, default, cast=int, minimum=0):
+    raw = env.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = cast(raw.strip())
+    except ValueError:
+        raise ConfigError(f"{name} must be a number, got {raw!r}") from None
+    if value < minimum:
+        raise ConfigError(f"{name} must be >= {minimum}, got {raw!r}")
+    return value
+
+
+def _str(env: Mapping, name: str, default: Optional[str]) -> Optional[str]:
+    raw = env.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip()
+
+
+def _origins(env: Mapping, production: bool) -> tuple:
+    """Allowed browser origins, deduplicated.
+
+    Read from FRONTEND_URL, FRONTEND_URLS and CORS_ORIGINS; each may hold a
+    comma-separated list, so the pages.dev URL and a custom domain can both
+    be allowed (e.g. FRONTEND_URL=https://wheredid.pages.dev,https://wheredid.com).
+    """
+    configured = []
+    raw_values = []
+    for name in ("FRONTEND_URL", "FRONTEND_URLS", "CORS_ORIGINS"):
+        raw_values += (env.get(name) or "").split(",")
+    for raw in raw_values:
+        origin = raw.strip().rstrip("/")
+        if not origin:
+            continue
+        if origin != "*" and not origin.startswith(("http://", "https://")):
+            raise ConfigError(f"CORS origin must start with http:// or https://, got {origin!r}")
+        if origin not in configured:
+            configured.append(origin)
+
+    if production:
+        if not configured:
+            raise ConfigError(
+                "Set FRONTEND_URL to the deployed site's URL (comma-separate several), "
+                "e.g. https://wheredid.pages.dev"
+            )
+        return tuple(configured)
+    return tuple(dict.fromkeys(list(DEV_ORIGINS) + configured))
+
+
+def load_settings(env: Optional[Mapping] = None) -> Settings:
+    """Build Settings from a mapping (os.environ by default).
+
+    Raises ConfigError with a readable message on any bad value.
+    """
+    env = os.environ if env is None else env
+
+    # On Railway, default to production even if APP_ENV wasn't set
+    on_railway = bool(env.get("RAILWAY_ENVIRONMENT") or env.get("RAILWAY_ENVIRONMENT_NAME"))
+    app_env = _str(env, "APP_ENV", "production" if on_railway else "development").lower()
+    if app_env not in ("development", "production", "test"):
+        raise ConfigError(f"APP_ENV must be development, production or test, got {app_env!r}")
+    production = app_env == "production"
+
+    if production:
+        missing = [name for name in REQUIRED_IN_PRODUCTION if not _str(env, name, None)]
+        if missing:
+            raise ConfigError(f"Missing required environment variable(s): {', '.join(missing)}")
+
+    game_tz = _str(env, "GAME_TZ", "America/New_York")
+    try:
+        ZoneInfo(game_tz)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ConfigError(f"GAME_TZ must be an IANA time zone like America/New_York, got {game_tz!r}") from None
+
+    log_format = (_str(env, "LOG_FORMAT", "json" if production else "text")).lower()
+    if log_format not in ("json", "text"):
+        raise ConfigError(f"LOG_FORMAT must be json or text, got {log_format!r}")
+
+    log_level = _str(env, "LOG_LEVEL", "INFO").upper()
+    if log_level not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+        raise ConfigError(f"LOG_LEVEL must be DEBUG, INFO, WARNING or ERROR, got {log_level!r}")
+
+    return Settings(
+        app_env=app_env,
+        mongodb_url=_str(env, "MONGODB_URL", Settings.mongodb_url),
+        database_name=_str(env, "DATABASE_NAME", Settings.database_name),
+        mongo_timeout_ms=_number(env, "MONGO_TIMEOUT_MS", Settings.mongo_timeout_ms, minimum=100),
+        cors_origins=_origins(env, production),
+        auto_sync=_bool(env, "AUTO_SYNC", True),
+        sync_check_interval_hours=_number(
+            env, "SYNC_CHECK_INTERVAL_HOURS", Settings.sync_check_interval_hours, cast=float
+        ),
+        game_tz=game_tz,
+        port=_number(env, "PORT", Settings.port, minimum=1),
+        log_level=log_level,
+        log_format=log_format,
+        trust_proxy_headers=_bool(env, "TRUST_PROXY_HEADERS", False),
+        guess_rate_limit_per_minute=_number(
+            env, "GUESS_RATE_LIMIT_PER_MINUTE", Settings.guess_rate_limit_per_minute
+        ),
+        espn_timeout_seconds=_number(
+            env, "ESPN_TIMEOUT_SECONDS", Settings.espn_timeout_seconds, cast=float, minimum=1
+        ),
+    )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Process-wide settings. Call reset_settings() in tests after patching env."""
+    return load_settings()
+
+
+def reset_settings() -> None:
+    get_settings.cache_clear()
