@@ -8,10 +8,9 @@ _Last updated: 2026-12-15._
 
 ## Next up
 
-The API is live at https://wheredid-api.onrender.com. The frontend at https://wheredid.pages.dev is deployed but **not working yet**: its build had no `VITE_API_URL`, so the bundle calls `127.0.0.1:8000`. Both deploy from `main`. **Anything merged into `main` deploys.**
+The API is live at https://wheredid-api.onrender.com and the site at https://wheredid.pages.dev. `VITE_API_URL` and `NODE_VERSION=20` are set in Pages for Production and Preview, and both sites were verified loading the daily on 2026-12-15. Both deploy from `main`. **Anything merged into `main` deploys.**
 
-- [ ] **[YOU] Cloudflare Pages: set `VITE_API_URL=https://wheredid-api.onrender.com` (no trailing slash) and `NODE_VERSION=20`** for **both** Production and Preview, then retry the latest production deployment. Check that the live bundle contains the Render URL and that today's daily loads. **Do this before the post-launch PR merges:** that PR makes a production-mode build fail without `VITE_API_URL`, and Pages builds preview branches like `maxbranch` that way too.
-- [ ] **Merge the post-launch PR** (`maxbranch` into `main`: HEAD on `/` and `/health`, `checksPass` deploys, the `VITE_API_URL` build check, the backup script and docs, `docs/data-migration.md`). It isn't open yet. Once it merges, check that Render redeployed (`curl -sI .../health` gives 200, not 405) and that the Pages build succeeded.
+- [ ] **Merge the post-launch PR #19** (`maxbranch` into `main`: HEAD on `/` and `/health`, `checksPass` deploys, the `VITE_API_URL` build check, the backup script and docs, `docs/data-migration.md`). Once it merges, check that Render redeployed (`curl -sI .../health` gives 200, not 405) and that the Pages build succeeded.
 - [ ] **[YOU] Copy `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` from Render** (service > Environment) into the Keychain as `wheredid-round-token-secret` and `wheredid-analytics-salt`. Today they exist only in Render, and a host change needs them (see `docs/data-migration.md`).
 - [ ] **[YOU] Database backups:** M0 has none. The script is ready (`backend/scripts/backup_db.sh`); the remaining setup is in `docs/backups.md`:
   - create a read-only Atlas user `wheredid-backup` (read@wheredid)
@@ -43,9 +42,23 @@ Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest
 
 ## Deployment
 
-Atlas, Render and Pages were set up on 2026-12-15; see `docs/deploy.md`. Pages still needs `VITE_API_URL`, and UptimeRobot is still to do (both under Next up). For plan, host, database or domain changes, see `docs/data-migration.md`.
+Atlas, Render and Pages were set up on 2026-12-15; see `docs/deploy.md`. UptimeRobot is still to do (under Next up). For plan, host, database or domain changes, see `docs/data-migration.md`.
 
-- [ ] **[YOU] Install the GitHub CLI** (`brew install gh`, then `gh auth login`) so PRs and CI status can be handled from the terminal.
+- [ ] **[YOU] Upgrade Render to Starter (~$7/month) once there are real users.** The free instance depends on the UptimeRobot keep-alive, restarts often (wiping rate limits, admin logs and traces), and has 0.1 CPU for the morning burst. Starter never sleeps and has 0.5 CPU. Change `plan: free` to `plan: starter` in `render.yaml` in the same PR. See "When to scale up" in `docs/hosting.md`.
+
+## Scaling (only when traffic calls for it)
+
+The architecture review (2026-12-15, "When to scale up" in `docs/hosting.md`) found the stack right for 1K daily players and able to reach 50–100K without a redesign. Start each item only when its trigger appears.
+
+- [ ] **Size the analytics caps to traffic.** Trigger: daily players pass about 2K, or the admin view shows events dropped. `ANALYTICS_MAX_EVENTS_PER_DAY` (50K default) is reached at roughly 2–5K daily players. On M0 the real limit is storage (`ANALYTICS_MAX_STORED_EVENTS`, 1M, about 200 MB), so sample guess events, shorten `ANALYTICS_GUESS_TTL_DAYS`, or move to Atlas Flex before raising the caps.
+- [ ] **Phase 1: in-memory player and daily cache.** Trigger: about 5–10K daily players, or Atlas M0 nearing about 100 ops/s. Hold active players and colleges in memory, refreshed after each sync and on a TTL, and cache each date's daily pick. Today each daily-challenge request does 2 uncached reads (`GameService.get_daily_challenge`).
+- [ ] **Phase 2: prepare for several instances.** Trigger: about 25K daily players, or Starter CPU steadily above 70%.
+  - move the ESPN sync to a Render Cron Job (`scripts/sync_players.py`) and set `AUTO_SYNC=false` on web instances
+  - move rate limiting to Cloudflare WAF rules on a custom API domain (Redis only if per-player limits are still needed)
+  - replace sync-triggered cache invalidation (`invalidate_college_cache`) with a TTL or version check
+  - decide whether admin logs and traces stay per instance or go out through `app/observability/otel.py`
+  - then drop the one-worker rule (Dockerfile `CMD`, README) and run 2–3 instances
+- [ ] **[YOU] Atlas Flex, then M10.** Flex (~$8–30/month) when M0's ops/s or 512 MB becomes the limit; M10 (~$57/month) when backups and an SLA matter.
 
 ## Code follow-ups
 
