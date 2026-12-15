@@ -1,0 +1,24 @@
+# Cloudflare Pages response headers (https://developers.cloudflare.com/pages/configuration/headers/).
+# Vite copies this file into dist/ unchanged. See docs/security.md.
+#
+# Content-Security-Policy notes:
+# - script-src: the built app's own module scripts plus ONE inline script, the
+#   theme-before-paint snippet in index.html, allowed by its sha256 hash. If
+#   you edit that snippet, the hash must change too:
+#   frontend/src/security/headers.test.ts fails and prints the new value.
+# - connect-src: the API. VITE_API_URL is baked in at build time, so this
+#   allows any Render service (https://*.onrender.com). For a tighter policy,
+#   or if the API moves to a custom domain such as https://api.wheredid.app,
+#   put that exact origin here instead.
+# - style-src / font-src: Google Fonts (stylesheet from fonts.googleapis.com,
+#   font files from fonts.gstatic.com).
+# - img-src: ESPN's CDN for headshots and college logos (a.espncdn.com, the
+#   only host in the synced data) and data: for the inline SVG favicon.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-Y3a9DWCkhKhjVC/1OeV6gFQtCCF0BPSS4GYlLr/mcmg='; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://a.espncdn.com; connect-src 'self' https://*.onrender.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin
