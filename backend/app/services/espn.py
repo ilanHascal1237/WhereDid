@@ -22,6 +22,7 @@ from pymongo import UpdateOne
 from app.config import get_settings
 from app.db import ensure_indexes, get_players_collection
 from app.services import invalidate_college_cache
+from app.services.popularity import fetch_depth_ranks, popularity_fields
 
 logger = logging.getLogger(__name__)
 
@@ -162,8 +163,12 @@ def fetch_roster(league: str, team_id: str) -> list:
         else:
             athletes.append(entry)
 
+    # Depth chart rank feeds the popularity score (starter vs backup)
+    ranks = fetch_depth_ranks(_get_json, BASE_URL, LEAGUES[league], team_id)
     for a in athletes:
         a["_team_name"] = team_name
+        if str(a.get("id")) in ranks:
+            a["_depth_rank"] = ranks[str(a.get("id"))]
     return athletes
 
 
@@ -201,7 +206,7 @@ def _build_player(athlete: dict, league: str, college_info: dict) -> dict:
         college_info.get("display_name"),
     }
 
-    return {
+    player = {
         "espn_id": athlete["id"],
         "source": "espn",
         "name": athlete.get("displayName") or athlete.get("fullName"),
@@ -220,6 +225,8 @@ def _build_player(athlete: dict, league: str, college_info: dict) -> dict:
         "college_logo": ((college.get("logos") or [{}])[0]).get("href"),
         "updated_at": datetime.now(timezone.utc),
     }
+    player.update(popularity_fields(athlete, league))
+    return player
 
 
 def sync_players(leagues: Optional[list] = None, log: Optional[Callable[[str], None]] = None) -> int:

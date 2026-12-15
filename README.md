@@ -35,7 +35,7 @@ Every mode has Easy, Medium and Hard:
 | Mode | Easy | Medium | Hard |
 | --- | --- | --- | --- |
 | Daily | 3 hints, 6 guesses | 2 hints, 4 guesses | 1 hint, 3 guesses |
-| Endless | Veterans (8+ seasons), 3 hints | 4+ seasons, 2 hints | Anyone, 1 hint |
+| Endless | Stars only, 3 hints | Stars + starters, 2 hints | Anyone but deep reserves, 1 hint |
 | Mascot | Big programs, conference + colors | 5+ pros, conference | Any school, mascot only |
 
 Player hints are about the college: colors, then conference, then mascot.
@@ -54,6 +54,7 @@ Player data comes from ESPN's public site API (`site.api.espn.com`). No API key 
 - Every NBA and NFL team roster is fetched (practice squads are skipped). Players without a college on record are excluded.
 - Each college is enriched with its colors and conference from ESPN's college football / men's basketball team endpoints. NBA players get the basketball conference and NFL players the football conference.
 - Players are upserted into MongoDB keyed by ESPN id (about 2,600 players from about 260 colleges).
+- Each player gets a 0-100 `popularity` score and a `tier` (star / starter / role / deep) from depth-chart starter status, salary, experience and position, plus a hand-curated list of household names in `backend/app/data/stars.json`. Modes draw from tiers instead of using seasons played. See [docs/gameplay.md](docs/gameplay.md).
 
 The backend syncs automatically on startup when the database is empty or the data is more than 7 days old. This runs in the background and takes about 15 seconds. To sync manually:
 
@@ -137,7 +138,7 @@ cd backend && gunicorn -w 4 -k uvicorn.workers.UvicornWorker main:app
 
 ## Game Rules
 
-1. Each day a random established NBA or NFL player is chosen as the daily mystery player.
+1. Each day a star NBA or NFL player is chosen as the daily mystery player (no repeats within 120 days). See [docs/gameplay.md](docs/gameplay.md) for how fame is scored.
 2. You get a limited number of guesses (based on difficulty) to name the college they attended.
 3. Hints are about the college: colors, conference and mascot. Harder modes show fewer.
 4. Common variants are accepted: "University of Michigan", "Michigan" and "MICH" all count.
@@ -169,6 +170,7 @@ Architecture, state machine and sequence diagrams (Mermaid) live in [docs/](docs
 - [docs/architecture.md](docs/architecture.md)
 - [docs/state-diagrams.md](docs/state-diagrams.md)
 - [docs/sequence-diagrams.md](docs/sequence-diagrams.md)
+- [docs/gameplay.md](docs/gameplay.md): popularity score, tiers per mode, proposed UX changes
 - [docs/hosting.md](docs/hosting.md): hosting plan (Cloudflare Pages + Railway + MongoDB Atlas)
 - [docs/deploy.md](docs/deploy.md): step-by-step deploy runbook and post-deploy smoke test
 

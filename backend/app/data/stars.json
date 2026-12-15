@@ -1,0 +1,34 @@
+{
+  "_comment": "Hand-curated household names. Matched by name (case, punctuation and Jr./III ignored) within the league. A listed player is always scored at least 90 and placed in the star tier. Names that are not on a current roster (retired, no college, practice squad) are simply ignored, so it is safe to leave old names in.",
+  "NBA": [
+    "Stephen Curry", "Kevin Durant", "Anthony Edwards", "Ja Morant", "Zion Williamson",
+    "Jayson Tatum", "Jaylen Brown", "Devin Booker", "Damian Lillard", "Anthony Davis",
+    "Joel Embiid", "Kyrie Irving", "James Harden", "Trae Young", "Shai Gilgeous-Alexander",
+    "Jalen Brunson", "Tyrese Haliburton", "Paul George", "Kawhi Leonard", "Jimmy Butler",
+    "De'Aaron Fox", "Donovan Mitchell", "Bam Adebayo", "Karl-Anthony Towns", "Cade Cunningham",
+    "Paolo Banchero", "Cooper Flagg", "Chet Holmgren", "Scottie Barnes", "Evan Mobley",
+    "Tyrese Maxey", "Klay Thompson", "Draymond Green", "Bronny James", "DeMar DeRozan",
+    "Russell Westbrook", "Chris Paul", "Zach LaVine", "Bradley Beal", "Jrue Holiday",
+    "Austin Reaves", "Jamal Murray", "Lonzo Ball", "Michael Porter Jr.", "Desmond Bane",
+    "Brandon Miller", "Dylan Harper", "Ace Bailey", "VJ Edgecombe", "Stephon Castle",
+    "Jalen Williams", "Franz Wagner", "Jaren Jackson Jr.", "Kristaps Porzingis"
+  ],
+  "NFL": [
+    "Patrick Mahomes", "Josh Allen", "Lamar Jackson", "Joe Burrow", "Jalen Hurts",
+    "Justin Herbert", "Dak Prescott", "Aaron Rodgers", "Russell Wilson", "Kirk Cousins",
+    "Matthew Stafford", "Jared Goff", "Trevor Lawrence", "C.J. Stroud", "Caleb Williams",
+    "Jayden Daniels", "Brock Purdy", "Baker Mayfield", "Kyler Murray", "Tua Tagovailoa",
+    "Jordan Love", "Drake Maye", "Bo Nix", "Cam Ward", "Shedeur Sanders", "Travis Hunter",
+    "Travis Kelce", "George Kittle", "Mark Andrews", "Brock Bowers", "Sam LaPorta",
+    "Trey McBride", "Justin Jefferson", "Ja'Marr Chase", "CeeDee Lamb", "Tyreek Hill",
+    "Davante Adams", "A.J. Brown", "Stefon Diggs", "Cooper Kupp", "Puka Nacua",
+    "Amon-Ra St. Brown", "Mike Evans", "DK Metcalf", "Garrett Wilson", "Malik Nabers",
+    "Marvin Harrison Jr.", "Brian Thomas Jr.", "DeVonta Smith", "Jaylen Waddle", "Nico Collins",
+    "Christian McCaffrey", "Saquon Barkley", "Derrick Henry", "Bijan Robinson", "Jahmyr Gibbs",
+    "Jonathan Taylor", "Josh Jacobs", "Ashton Jeanty", "De'Von Achane", "Breece Hall",
+    "Micah Parsons", "T.J. Watt", "Myles Garrett", "Nick Bosa", "Maxx Crosby",
+    "Aaron Donald", "Chris Jones", "Fred Warner", "Sauce Gardner", "Jalen Ramsey",
+    "Derwin James Jr.", "Kyle Hamilton", "Aidan Hutchinson", "Will Anderson Jr.", "Von Miller",
+    "Khalil Mack", "Justin Tucker", "Jaxon Smith-Njigba", "Ladd McConkey"
+  ]
+}
