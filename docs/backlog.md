@@ -8,16 +8,15 @@ _Last updated: 2026-12-15._
 
 ## Next up
 
-The API is live at https://wheredid-api.onrender.com and the site at https://wheredid.pages.dev. `VITE_API_URL` and `NODE_VERSION=20` are set in Pages for Production and Preview, and both sites were verified loading the daily on 2026-12-15. Both deploy from `main`. **Anything merged into `main` deploys.**
+The API is live at https://wheredid-api.onrender.com and the site at https://wheredid.pages.dev. `VITE_API_URL` and `NODE_VERSION=20` are set in Pages for Production and Preview, and both sites were verified loading the daily on 2026-12-15. Both deploy from `main`. **Anything merged into `main` deploys.** The post-launch PR #19 merged on 2026-12-15: `HEAD /health` returns 200 and Pages built the merge commit.
 
-- [ ] **Merge the post-launch PR #19** (`maxbranch` into `main`: HEAD on `/` and `/health`, `checksPass` deploys, the `VITE_API_URL` build check, the backup script and docs, `docs/data-migration.md`). Once it merges, check that Render redeployed (`curl -sI .../health` gives 200, not 405) and that the Pages build succeeded.
+- [ ] **[YOU] Confirm Render waits for checks.** The #19 merge deployed about 40 seconds after merging, before CodeQL, npm audit and the frontend job had finished. That's probably because the commit that adds `autoDeployTrigger: checksPass` was itself deployed under the old rule. In Render > `wheredid-api` > **Settings > Build & Deploy**, Auto-Deploy should say **After CI checks pass**. On the next merge, check that the deploy starts only after every check on the merge commit is green.
 - [ ] **[YOU] Copy `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` from Render** (service > Environment) into the Keychain as `wheredid-round-token-secret` and `wheredid-analytics-salt`. Today they exist only in Render, and a host change needs them (see `docs/data-migration.md`).
-- [ ] **[YOU] Database backups:** M0 has none. The script is ready (`backend/scripts/backup_db.sh`); the remaining setup is in `docs/backups.md`:
-  - create a read-only Atlas user `wheredid-backup` (read@wheredid)
-  - install `mongodb-database-tools`
-  - store the URI in the Keychain
+- [ ] **[YOU] Database backups:** M0 has none. The Atlas user `wheredid-backup` (read@wheredid) was created on 2026-12-15, and `mongodump` 100.9.4 is installed. Still to do, following `docs/backups.md`:
+  - store the URI in the Keychain (`wheredid-mongodb-backup`)
+  - run a first backup, and test-restore it into a scratch database
   - optionally schedule it weekly with launchd
-- [ ] **[YOU] UptimeRobot isn't set up yet.** Add a monitor on `/health` every 5 minutes (Keyword `healthy` works now; a plain HTTP(s) monitor, which sends HEAD, works once the post-launch PR is deployed), plus one on `/ready` every 15–30 minutes with alerts on. Until then, the free Render instance sleeps after 15 idle minutes and the weekly ESPN sync can be missed. See `docs/deploy.md`, step 3.
+- [ ] **[YOU] UptimeRobot isn't set up yet.** Add a monitor on `/health` every 5 minutes (a plain HTTP(s) monitor works now that `/health` answers HEAD; a Keyword monitor for `healthy` works too), plus one on `/ready` every 15–30 minutes with alerts on. Until then, the free Render instance sleeps after 15 idle minutes and the weekly ESPN sync can be missed. See `docs/deploy.md`, step 3.
 - [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
 
 ## CI/CD: strengthen the pipeline end to end
@@ -96,7 +95,6 @@ The threat model, findings and the full owner checklist are in `docs/security.md
   - read-only Actions permissions by default
   - an Atlas user limited to `wheredid`
   - an `ADMIN_TOKEN` of at least 32 characters (production refuses to start otherwise)
-- [x] ~~Confirm a spoofed `CF-Connecting-IP` is rejected~~: verified on 2026-12-15 (real IP in `CF-Connecting-IP`, spoofed `X-Forwarded-For` ignored, spoofed `CF-Connecting-IP` gets a 403). Delete this line next time the backlog is tidied.
 - [ ] **Confirm `/docs` returns 404 in production** and the site loads with no CSP errors in devtools.
 - [ ] **Narrow the CSP `connect-src`** in `frontend/public/_headers` from `https://*.onrender.com` to the exact API URL once it's known.
 - [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned.

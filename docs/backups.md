@@ -16,10 +16,10 @@ The archives hold no passwords or secrets. They do hold player names, college an
 
 1. **[YOU] Create a read-only Atlas user for backups.** In Atlas, go to **Database Access > Add New Database User**:
    - Username `wheredid-backup`, with a long generated password.
-   - **Specific Privileges** > `read` on database `wheredid`.
+   - **Specific Privileges** > `read` @ `wheredid`, with **Collection** left blank (blank means every collection). If Database is left empty, Atlas shows "includes role that doesn't exist: @".
 
    This user can't change anything, so a leaked backup credential can't damage production. Don't reuse `wheredid-app`.
-2. **[YOU] Install the MongoDB Database Tools**, which include `mongodump` and `mongorestore`:
+2. **[YOU] Install the MongoDB Database Tools**, which include `mongodump` and `mongorestore`. Skip this if `mongodump --version` already works. On macOS 12, Homebrew may say the `mongodb/brew` tap isn't trusted; run `brew trust --formula mongodb/brew/mongodb-database-tools` first.
    ```bash
    brew tap mongodb/brew && brew install mongodb-database-tools
    ```

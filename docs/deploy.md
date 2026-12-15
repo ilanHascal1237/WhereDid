@@ -127,7 +127,7 @@ The keep-alive also keeps the weekly ESPN sync running, because the sync loop on
    - URL `https://<your-render-url>/health`, keyword `healthy`, alert when the keyword is **not** found.
    - Interval **5 minutes**. Anything under 15 minutes keeps Render awake.
 
-   Use this type until the post-launch PR is deployed. After that, `/` and `/health` also answer HEAD, so a plain **HTTP(s)** monitor (which sends HEAD) works too.
+   Since PR #19 (2026-12-15), `/` and `/health` also answer HEAD, so a plain **HTTP(s)** monitor (which sends HEAD) works too. Either type is fine.
 
    `/health` never touches the database, so a Mongo blip won't look like an outage.
 3. **[YOU]** Optional: add a second monitor on `/ready`, at a 15–30 minute interval, with alerts on. It returns 503 when Atlas is unreachable or there are no players, so it catches the problems `/health` deliberately ignores.
@@ -147,7 +147,7 @@ Pages is configured in the dashboard, not from a file in the repo.
    | Build command | `npm run build` |
    | Build output directory | `dist` |
 
-3. **[YOU]** Environment variables. Set them for **Production** *and* **Preview**. A production build now **fails** if `VITE_API_URL` is unset or isn't an `http(s)` URL (see `frontend/vite.config.ts`), and Pages builds preview branches in production mode too:
+3. **[YOU]** Environment variables. Set them for **Production** *and* **Preview**. A production build now **fails** if `VITE_API_URL` is unset or isn't an `http(s)` URL (see `frontend/vite.config.ts`), and Pages builds preview branches in production mode too. Pick the environment with the **Production / Preview** dropdown at the top right of the project's **Settings** page, then use **Variables and secrets > Add** (type **Text**) in each:
 
    | Variable | Value |
    | --- | --- |
