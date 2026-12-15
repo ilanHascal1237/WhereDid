@@ -83,6 +83,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const [error, setError] = useState<ApiErrorInfo | null>(null)
   const [guessError, setGuessError] = useState<string | null>(null)
   const [justFinished, setJustFinished] = useState(false)
+  const [revealError, setRevealError] = useState<string | null>(null)
+  const [revealAttempt, setRevealAttempt] = useState(0)
 
   /**
    * Load today's challenge at the given difficulty. Difficulty changes the
@@ -148,6 +150,38 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
     if (gameState.currentPlayer) saveJSON(dailyKey(gameState.date || today), gameState)
   }, [gameState, today])
 
+  // A finished game without the answer (older backend, or the reveal failed
+  // and the page was reloaded): fetch only the answer. The guesses are
+  // already committed, so a failure here never hands out another guess.
+  const revealId =
+    gameState.gameStatus !== 'playing' && gameState.currentPlayer && !gameState.currentPlayer.college
+      ? gameState.currentPlayer.id
+      : null
+  const revealToken = gameState.roundToken
+  useEffect(() => {
+    if (!revealId) return
+    let cancelled = false
+    setRevealError(null)
+    gameService
+      .revealAnswer(revealId, revealToken)
+      .then((answer) => {
+        if (cancelled) return
+        setGameState((prev) =>
+          prev.currentPlayer?.id === revealId
+            ? { ...prev, currentPlayer: { ...prev.currentPlayer, ...answer } }
+            : prev
+        )
+      })
+      .catch((err) => {
+        if (cancelled) return
+        console.error('Error revealing the answer:', err)
+        setRevealError(describeError(err, "Couldn't load the answer.").message)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [revealId, revealToken, revealAttempt])
+
   const handleDifficultyChange = (difficulty: Difficulty) => {
     saveJSON('wheredid:difficulty', difficulty)
     loadDailyChallenge(difficulty)
@@ -184,7 +218,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       const guessOutcomes = [...outcomesFor(gameState), outcome]
       const status = roundStatus(result, guesses.length, gameState.maxGuesses)
 
-      let next: GameState = {
+      const next: GameState = {
         ...gameState,
         // Includes the college once the round is over (or on a correct guess)
         currentPlayer: result.player || gameState.currentPlayer,
@@ -193,11 +227,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         gameStatus: status,
         roundToken: result.roundToken ?? gameState.roundToken,
       }
-      if (status === 'lost' && !next.currentPlayer?.college && next.currentPlayer) {
-        // Older backend: the loss doesn't carry the answer.
-        const answer = await gameService.revealAnswer(next.currentPlayer.id, next.roundToken)
-        next = { ...next, currentPlayer: answer }
-      }
+      // Commit the guess before anything else; if the answer is missing
+      // (older backend) the effect below fetches it separately.
       setGameState(next)
       if (status !== 'playing') finish(next, status === 'won')
       return true
@@ -242,6 +273,18 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
 
   return (
     <div className="game-page">
+      {!loading && !error && revealId && revealError && (
+        <p className="inline-error" role="alert">
+          {revealError}{' '}
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={() => setRevealAttempt((n) => n + 1)}
+          >
+            Retry
+          </button>
+        </p>
+      )}
       {!loading && !error && dailyStats && (
         <ResultTicket
           won={gameState.gameStatus === 'won'}
