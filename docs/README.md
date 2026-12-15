@@ -1,5 +1,7 @@
 # Docs
 
+**Start with [backlog.md](backlog.md)**: everything still outstanding, including the CI/CD improvements and the go-live steps.
+
 Diagrams reflect the current code, not a target design — update them alongside the code they describe.
 
 - [architecture.md](architecture.md) — system container diagram + backend module layering
