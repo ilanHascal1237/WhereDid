@@ -180,7 +180,7 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
   - Actions are pinned to SHAs.
   - The base image is pinned by digest, and Dependabot now watches it.
   - `npm audit fix` was run (lockfile only, within the existing semver ranges), and `npm audit --omit=dev` is now clean.
-  - CI runs pip-audit and npm audit, plus CodeQL.
+  - CI runs pip-audit and npm audit, plus CodeQL (security-extended queries on application code; test code is excluded in `.github/codeql/codeql-config.yml`).
 
 **L6. CORS allowed any request header** (`allow_headers=["*"]`). Not exploitable on its own, since there are no cookies and origins are allowlisted. It now lists the four headers the app uses.
 - *Tests:* `TestCors`.
