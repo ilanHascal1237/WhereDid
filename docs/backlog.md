@@ -45,6 +45,19 @@ See `docs/deploy.md` for the step-by-step runbook.
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
 
+## Accessibility and testing follow-ups
+
+- [ ] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Each needs a palette decision, so they're tracked in `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts`; any *new* violation still fails the test. Remove entries there as they're fixed.
+  - Wrong-guess rows: cream on brick `#c1453a` (4.3:1; the "Wrong" label at 90% opacity is 3.7:1).
+  - "Correct" label on grass `#3f9d5d` (3.0:1).
+  - `.locked-note` ("Difficulty is locked…") in `--text-faint` (2.6:1 light, 3.9:1 dark).
+  - Hint rung numbers in the light theme (4.48:1).
+- [ ] **Add the admin pages to the axe scan.**
+- [ ] **Cover what e2e can't reach yet:**
+  - the copy-result fallback textarea (when the clipboard is blocked)
+  - a real 503 from an empty database (currently mocked)
+  - analytics events posted to the real API (currently recorded in the browser)
+
 ## Security follow-ups
 
 The threat model, findings and the full owner checklist are in `docs/security.md`.
