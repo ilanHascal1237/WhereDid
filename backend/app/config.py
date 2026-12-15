@@ -115,6 +115,11 @@ def _origins(env: Mapping, production: bool) -> tuple:
             configured.append(origin)
 
     if production:
+        if "*" in configured:
+            raise ConfigError(
+                "FRONTEND_URL/CORS_ORIGINS must not be '*' in production: list the deployed "
+                "site's origin(s) instead, e.g. FRONTEND_URL=https://wheredid.pages.dev"
+            )
         if not configured:
             raise ConfigError(
                 "Set FRONTEND_URL to the deployed site's URL (comma-separate several), "
@@ -141,9 +146,12 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
     """
     env = os.environ if env is None else env
 
-    # On Railway, default to production even if APP_ENV wasn't set
-    on_railway = bool(env.get("RAILWAY_ENVIRONMENT") or env.get("RAILWAY_ENVIRONMENT_NAME"))
-    app_env = _str(env, "APP_ENV", "production" if on_railway else "development").lower()
+    # On a hosting platform (Render sets RENDER=true; Railway sets
+    # RAILWAY_ENVIRONMENT), default to production even if APP_ENV wasn't set
+    on_platform = bool(
+        env.get("RENDER") or env.get("RAILWAY_ENVIRONMENT") or env.get("RAILWAY_ENVIRONMENT_NAME")
+    )
+    app_env = _str(env, "APP_ENV", "production" if on_platform else "development").lower()
     if app_env not in ("development", "production", "test"):
         raise ConfigError(f"APP_ENV must be development, production or test, got {app_env!r}")
     production = app_env == "production"

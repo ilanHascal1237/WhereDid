@@ -124,3 +124,19 @@ class TestClientIpSettings:
         with pytest.raises(ConfigError, match="CLIENT_IP_HEADER"):
             load_settings({"CLIENT_IP_HEADER": "X Real: IP"})
 
+
+class TestWildcardOrigin:
+    @pytest.mark.parametrize("name", ["FRONTEND_URL", "CORS_ORIGINS", "FRONTEND_URLS"])
+    def test_rejected_in_production(self, name):
+        env = {**PROD, "FRONTEND_URL": ""}
+        env[name] = "*" if name == "FRONTEND_URL" else "https://wheredid.pages.dev,*"
+        with pytest.raises(ConfigError, match=r"must not be '\*' in production"):
+            load_settings(env)
+
+    def test_allowed_in_development(self):
+        assert "*" in load_settings({"FRONTEND_URL": "*"}).cors_origins
+
+
+def test_render_defaults_to_production():
+    s = load_settings({"RENDER": "true", "MONGODB_URL": "mongodb+srv://x", "FRONTEND_URL": "https://a.dev"})
+    assert s.is_production
