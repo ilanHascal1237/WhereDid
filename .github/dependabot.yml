@@ -22,3 +22,10 @@ updates:
     schedule:
       interval: monthly
     target-branch: maxbranch
+
+  # Base image digest pinned in backend/Dockerfile
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+    target-branch: maxbranch
