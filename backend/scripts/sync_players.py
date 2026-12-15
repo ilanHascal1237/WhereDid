@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import logging
+
 from dotenv import load_dotenv
 from app.db import MongoDB
 from app.services.espn import LEAGUES, sync_players
@@ -21,6 +23,7 @@ from app.services.espn import LEAGUES, sync_players
 
 def main():
     load_dotenv(ROOT / ".env")
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     leagues = [arg.upper() for arg in sys.argv[1:]] or None
     for league in leagues or []:
         if league not in LEAGUES:

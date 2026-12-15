@@ -1,0 +1,549 @@
+<title>WhereDid design board</title>
+<meta name="claude:search" content="Design board for WhereDid, a daily game where you guess which college an NBA or NFL player attended. Shows the color and type system, phone mockups of the Daily, Endless and Mascot modes, three end-of-game screen directions with a copyable share card, and component states. Dark pine stadium-at-night look with cream ticket cards and gold accents.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;0,9..144,900;1,9..144,500&family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Layout: one long board on the night "field"; each section is a row of phone-width frames that wraps to one column on phones. */
+:root {
+  color-scheme: dark;
+  /* Existing WhereDid tokens (frontend/src/index.css) */
+  --field: #142b22;
+  --field-dark: #0c1c15;
+  --field-line: rgba(244, 234, 216, 0.05);
+  --cream: #f4ecd8;
+  --cream-dim: #e7dabd;
+  --ink: #1b2a21;
+  --ink-soft: rgba(27, 42, 33, 0.65);
+  --gold: #e3a430;
+  --gold-bright: #f3c05c;
+  --gold-ink: #3a2609;
+  --brick: #c1453a;
+  --brick-deep: #8f2e26;
+  --grass: #3f9d5d;
+  --grass-deep: #296b3f;
+  --shadow-deep: rgba(6, 12, 9, 0.55);
+  /* Board-only tokens */
+  --panel: #1a3529;
+  --panel-line: rgba(244, 234, 216, 0.12);
+  --muted: rgba(244, 234, 216, 0.62);
+  --board: #0a140f;
+  --bulb: #ffcf6b;
+
+  --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --font-body: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 72px;
+  --r-sm: 6px; --r-md: 10px; --r-lg: 16px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background:
+    repeating-linear-gradient(90deg, var(--field-line) 0 1px, transparent 1px 64px),
+    radial-gradient(ellipse 80% 40% at 50% -5%, rgba(227, 164, 48, 0.14), transparent),
+    linear-gradient(180deg, var(--field) 0%, var(--field-dark) 100%);
+  background-color: var(--field-dark);
+  color: var(--cream);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: var(--s7) var(--s8);
+}
+.wrap { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s8); }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+p { margin: 0; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold-bright); }
+.lede { color: var(--muted); max-width: 62ch; }
+
+/* Masthead */
+.mast { display: flex; flex-direction: column; gap: var(--s3); }
+.mast h1 { font-size: clamp(2.4rem, 6vw, 4rem); font-weight: 900; line-height: 1; }
+.mast h1 em { font-style: italic; font-weight: 500; color: var(--gold-bright); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.tag { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--panel-line); color: var(--muted); }
+.tag.new { border-color: var(--gold); color: var(--gold-bright); }
+
+/* Sections */
+section { display: flex; flex-direction: column; gap: var(--s5); }
+.sec-head { display: flex; flex-direction: column; gap: var(--s2); border-top: 1px solid var(--panel-line); padding-top: var(--s5); }
+.sec-head h2 { font-size: 1.9rem; font-weight: 700; }
+.row { display: flex; flex-wrap: wrap; gap: var(--s6); align-items: flex-start; }
+.frame-col { display: flex; flex-direction: column; gap: var(--s3); width: 340px; max-width: 100%; min-width: 0; }
+.frame-label { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.frame-label h3 { font-size: 1.15rem; font-weight: 700; }
+.frame-note { color: var(--muted); font-size: 13.5px; }
+
+/* Phone */
+.phone {
+  width: 100%;
+  border-radius: 28px;
+  border: 1px solid var(--panel-line);
+  background: linear-gradient(180deg, var(--field) 0%, var(--field-dark) 100%);
+  box-shadow: 0 24px 48px var(--shadow-deep);
+  padding: var(--s4) var(--s4) var(--s5);
+  display: flex; flex-direction: column; gap: var(--s4);
+  overflow: hidden;
+}
+.p-top { display: flex; justify-content: space-between; align-items: center; }
+.logo { font-family: var(--font-display); font-weight: 900; font-size: 1.25rem; }
+.modes { display: flex; gap: 4px; background: rgba(244,234,216,0.07); padding: 3px; border-radius: 999px; }
+.modes span { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; color: var(--cream-dim); }
+.modes span.on { background: var(--gold); color: var(--gold-ink); }
+.status { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.status b { color: var(--cream); font-weight: 700; }
+
+/* Ticket card */
+.ticket {
+  background: var(--cream); color: var(--ink);
+  border-radius: var(--r-lg);
+  padding: var(--s4);
+  display: flex; flex-direction: column; gap: var(--s3);
+  position: relative;
+}
+.player { display: flex; gap: var(--s3); align-items: center; }
+.avatar {
+  width: 52px; height: 52px; flex: none; border-radius: 50%;
+  display: grid; place-items: center;
+  font-family: var(--font-display); font-weight: 900; font-size: 1.15rem;
+  background: var(--ink); color: var(--gold-bright);
+  border: 3px solid var(--gold);
+}
+.avatar.lg { width: 84px; height: 84px; font-size: 1.8rem; }
+.pname { font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; line-height: 1.1; }
+.pmeta { font-size: 12.5px; color: var(--ink-soft); font-weight: 600; }
+
+.tier { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; }
+.tier.star { background: var(--gold); color: var(--gold-ink); }
+.tier.starter { background: var(--grass-deep); color: var(--cream); }
+.tier.role { background: rgba(27,42,33,0.12); color: var(--ink); }
+.tier.deep { background: transparent; color: var(--ink-soft); border: 1px dashed var(--ink-soft); }
+.on-dark .tier.role { background: rgba(244,234,216,0.12); color: var(--cream); }
+.on-dark .tier.deep { color: var(--muted); border-color: var(--muted); }
+
+/* Hint ladder */
+.ladder { display: flex; flex-direction: column; gap: 6px; }
+.rung { display: grid; grid-template-columns: 22px 1fr; gap: var(--s2); align-items: center; padding: 8px 10px; border-radius: var(--r-sm); font-size: 13.5px; background: rgba(27,42,33,0.06); }
+.rung .n { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+.rung b { font-weight: 700; }
+.rung.locked { background: transparent; border: 1px dashed rgba(27,42,33,0.25); color: var(--ink-soft); font-style: italic; }
+.rung.fresh { background: rgba(227,164,48,0.22); }
+
+/* Guess rows */
+.guesses { display: flex; flex-direction: column; gap: 6px; }
+.g { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 9px 12px; border-radius: var(--r-sm); font-weight: 700; font-size: 14px; }
+.g small { font-weight: 500; font-size: 12px; opacity: 0.9; text-align: right; }
+.g.wrong { background: var(--brick); color: var(--cream); }
+.g.close { background: var(--gold); color: var(--gold-ink); }
+.g.right { background: var(--grass); color: #fff; }
+.g.empty { border: 1.5px dashed rgba(27,42,33,0.22); color: transparent; height: 38px; }
+
+.input { display: flex; gap: var(--s2); }
+.field { flex: 1; min-width: 0; padding: 11px 12px; border-radius: var(--r-md); border: 2px solid var(--ink); background: #fffaf0; color: var(--ink); font: 500 14px var(--font-body); }
+.field.focus { outline: 3px solid var(--gold-bright); outline-offset: 2px; }
+.caret { color: var(--ink-soft); }
+
+.btn { border: none; border-radius: var(--r-md); padding: 11px 16px; font: 700 14px var(--font-body); letter-spacing: 0.02em; cursor: pointer; background: var(--gold); color: var(--gold-ink); box-shadow: 0 3px 0 rgba(0,0,0,0.2); transition: transform .15s ease, background-color .2s ease; }
+.btn:hover { background: var(--gold-bright); transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(0,0,0,0.2); }
+.btn:focus-visible { outline: 3px solid var(--gold-bright); outline-offset: 2px; }
+.btn.ghost { background: transparent; color: var(--cream); border: 1.5px solid var(--panel-line); box-shadow: none; }
+.btn.ghost.ink { color: var(--ink); border-color: rgba(27,42,33,0.3); }
+.btn.dark { background: var(--ink); color: var(--gold-bright); }
+.btn[disabled] { opacity: 0.45; cursor: not-allowed; transform: none; }
+.btn.wide { width: 100%; }
+
+/* Result A: ticket stub */
+.stub { padding: 0; overflow: hidden; gap: 0; }
+.stub-top { padding: var(--s5) var(--s4) var(--s4); display: flex; flex-direction: column; align-items: center; gap: var(--s2); text-align: center; }
+.stamp { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--grass-deep); border: 2px solid var(--grass-deep); padding: 2px 8px; border-radius: 4px; transform: rotate(-3deg); }
+.answer { font-family: var(--font-display); font-weight: 900; font-size: 2.3rem; line-height: 1; }
+.answer-sub { font-size: 13px; color: var(--ink-soft); }
+.perf { height: 0; border-top: 2px dashed rgba(27,42,33,0.25); margin: 0 14px; position: relative; }
+.perf::before, .perf::after { content: ""; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--field); }
+.perf::before { left: -24px; } .perf::after { right: -24px; }
+.stub-bot { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.trail { display: flex; gap: 6px; justify-content: center; }
+.trail i { width: 30px; height: 30px; border-radius: 6px; display: block; }
+.trail .w { background: var(--brick); } .trail .c { background: var(--gold); } .trail .r { background: var(--grass); } .trail .e { border: 1.5px dashed rgba(27,42,33,0.25); }
+.mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+.mini-stats div { display: flex; flex-direction: column; }
+.mini-stats b { font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.mini-stats span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.next { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ink-soft); }
+.next b { font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Result B: scoreboard */
+.board { background: var(--board); border: 1px solid var(--panel-line); border-radius: var(--r-lg); padding: var(--s4); display: flex; flex-direction: column; gap: var(--s4); font-family: var(--font-mono); }
+.board-title { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; }
+.board-answer { font-size: 1.7rem; font-weight: 700; color: var(--bulb); letter-spacing: 0.06em; text-transform: uppercase; text-shadow: 0 0 12px rgba(255, 207, 107, 0.45); line-height: 1.1; }
+.board-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--s2); }
+.cell { background: rgba(244,234,216,0.05); border-radius: var(--r-sm); padding: 8px 10px; display: flex; flex-direction: column; }
+.cell span { font-size: 10px; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
+.cell b { font-size: 1.5rem; color: var(--bulb); font-variant-numeric: tabular-nums; }
+.cell.wide { grid-column: span 2; }
+.board-line { font-size: 12.5px; color: var(--cream-dim); font-family: var(--font-body); }
+
+/* Result C: trading card */
+.tcard { background: var(--cream); color: var(--ink); border-radius: var(--r-lg); border: 6px solid var(--gold); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.tcard-art { background: linear-gradient(160deg, #1d428a 0%, #0f2350 100%); padding: var(--s5) var(--s4) var(--s4); display: flex; flex-direction: column; align-items: center; gap: var(--s2); position: relative; color: #fff; }
+.tcard-art .tier { position: absolute; top: 10px; right: 10px; }
+.tcard-art .avatar { background: rgba(255,255,255,0.12); color: #fff; border-color: #f58426; }
+.tcard-name { font-family: var(--font-display); font-weight: 900; font-size: 1.5rem; }
+.tcard-team { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.85; }
+.tcard-body { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--s3); font-size: 13px; }
+.facts dt { color: var(--ink-soft); font-weight: 600; }
+.facts dd { margin: 0; font-weight: 700; }
+.dyk { font-size: 13px; background: rgba(227,164,48,0.18); border-radius: var(--r-sm); padding: 8px 10px; }
+.dyk b { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; display: block; color: var(--gold-ink); }
+
+/* Endless / mascot */
+.lives { display: flex; gap: 4px; }
+.lives i { width: 14px; height: 14px; border-radius: 3px; background: var(--brick); display: block; transform: rotate(45deg); }
+.lives i.lost { background: transparent; border: 1.5px solid var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: rgba(27,42,33,0.08); }
+.swatch-row { display: inline-flex; gap: 4px; vertical-align: middle; margin-left: 4px; }
+.swatch-row i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 1px solid rgba(27,42,33,0.25); }
+.mascot-name { font-family: var(--font-display); font-weight: 900; font-size: 2.2rem; text-align: center; line-height: 1; }
+.combo { font-family: var(--font-mono); font-size: 12px; color: var(--gold-bright); text-align: center; }
+
+/* Foundations */
+.found { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s6); }
+.panel { background: var(--panel); border: 1px solid var(--panel-line); border-radius: var(--r-lg); padding: var(--s5); display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.panel h3 { font-size: 1.1rem; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--s3); }
+.sw { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.sw i { height: 48px; border-radius: var(--r-sm); border: 1px solid var(--panel-line); display: block; }
+.sw code { font-family: var(--font-mono); color: var(--muted); font-size: 10.5px; }
+.type-spec { display: flex; flex-direction: column; gap: var(--s3); }
+.type-spec div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); border-bottom: 1px solid var(--panel-line); padding-bottom: var(--s2); }
+.type-spec code { font-family: var(--font-mono); font-size: 11px; color: var(--muted); flex: none; }
+
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: var(--s5); }
+.states .panel { gap: var(--s3); }
+.state-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.state-cap { font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.cream-box { background: var(--cream); color: var(--ink); border-radius: var(--r-md); padding: var(--s3); display: flex; flex-direction: column; gap: 6px; }
+
+/* Decision */
+.decide { background: var(--cream); color: var(--ink); border-radius: var(--r-lg); padding: var(--s5); display: flex; flex-direction: column; gap: var(--s4); }
+.decide h2 { font-size: 1.6rem; }
+.opts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.opt { border: 2px solid var(--ink); background: transparent; color: var(--ink); border-radius: 999px; padding: 8px 16px; font: 700 14px var(--font-body); cursor: pointer; }
+.opt[aria-pressed="true"] { background: var(--ink); color: var(--gold-bright); }
+.opt:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.reply { font-family: var(--font-mono); font-size: 13px; background: rgba(27,42,33,0.07); padding: var(--s3); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.toast { font-size: 12.5px; color: var(--grass-deep); font-weight: 700; min-height: 1.2em; }
+.on-cream .toast { color: var(--grass-deep); }
+.share-preview { font-family: var(--font-mono); font-size: 12px; white-space: pre; background: rgba(27,42,33,0.06); border-radius: var(--r-sm); padding: 8px 10px; line-height: 1.45; overflow-x: auto; }
+
+.frame-col.selected .phone { outline: 3px solid var(--gold-bright); outline-offset: 6px; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (max-width: 420px) { .phone { border-radius: 20px; padding: var(--s3) var(--s3) var(--s4); } .answer { font-size: 2rem; } }
+</style>
+
+<div class="wrap">
+  <header class="mast">
+    <span class="eyebrow">WhereDid · design board · Dec 2026</span>
+    <h1>Where did <em>they</em> go?</h1>
+    <p class="lede">Mockups for the next UI pass, built on the game's current look: night-field green, cream ticket cards, gold accents. Pieces that depend on the new player fame tiers are marked as proposed. The three end-of-game directions in section 3 are the main decision.</p>
+    <div class="legend"><span class="tag">Existing</span><span class="tag new">Proposed</span></div>
+  </header>
+
+  <section aria-labelledby="s1">
+    <div class="sec-head">
+      <span class="eyebrow">1 · Foundations</span>
+      <h2 id="s1">Tokens and type</h2>
+      <p class="lede">These are the colors and fonts already in <code>frontend/src/index.css</code>. The UI pass moves every hard-coded value onto them and adds spacing and radius scales.</p>
+    </div>
+    <div class="found">
+      <div class="panel">
+        <h3>Color</h3>
+        <div class="swatches">
+          <div class="sw"><i style="background:var(--field)"></i>Field<code>--field</code></div>
+          <div class="sw"><i style="background:var(--field-dark)"></i>Field dark<code>--field-dark</code></div>
+          <div class="sw"><i style="background:var(--cream)"></i>Cream<code>--cream</code></div>
+          <div class="sw"><i style="background:var(--ink)"></i>Ink<code>--ink</code></div>
+          <div class="sw"><i style="background:var(--gold)"></i>Gold<code>--gold</code></div>
+          <div class="sw"><i style="background:var(--grass)"></i>Correct<code>--grass</code></div>
+          <div class="sw"><i style="background:var(--gold-bright)"></i>Close<code>--gold-bright</code></div>
+          <div class="sw"><i style="background:var(--brick)"></i>Wrong<code>--brick</code></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Type</h3>
+        <div class="type-spec">
+          <div><span style="font-family:var(--font-display);font-weight:900;font-size:2rem;line-height:1">Villanova</span><code>Fraunces 900 · answers, titles</code></div>
+          <div><span style="font-family:var(--font-display);font-weight:700;font-size:1.25rem">Jalen Brunson</span><code>Fraunces 700 · player names</code></div>
+          <div><span style="font-weight:600">Conference: Big East</span><code>Archivo · UI and hints</code></div>
+          <div><span style="font-family:var(--font-mono);font-variant-numeric:tabular-nums">08:14:22 · 2/6</span><code>JetBrains Mono · numbers</code></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s2">
+    <div class="sec-head">
+      <span class="eyebrow">2 · Daily, mid-game</span>
+      <h2 id="s2">One clue at a time, with feedback on every miss</h2>
+      <p class="lede">Hints unlock one per wrong guess, so a good guess early is worth more. A wrong guess from the right conference shows gold, which turns a miss into a lead.</p>
+    </div>
+    <div class="row">
+      <div class="frame-col">
+        <div class="frame-label"><h3>Daily · guess 3 of 6</h3><span class="tag new">Proposed</span></div>
+        <div class="phone">
+          <div class="p-top"><span class="logo">WhereDid</span><div class="modes"><span class="on">Daily</span><span>Endless</span><span>Mascot</span></div></div>
+          <div class="status"><span>Tue Dec 15 · <b>Easy</b></span><span>🔥 <b>12</b> day streak</span></div>
+          <div class="ticket">
+            <div class="player">
+              <div class="avatar" aria-hidden="true">JB</div>
+              <div><div class="pname">Jalen Brunson</div><div class="pmeta">NBA · Guard · <span class="tier star">★ Star</span></div></div>
+            </div>
+            <div class="ladder">
+              <div class="rung"><span class="n">01</span><span>Drafted in <b>2018</b></span></div>
+              <div class="rung fresh"><span class="n">02</span><span>Conference: <b>Big East</b></span></div>
+              <div class="rung locked"><span class="n">03</span><span>Unlocks after your next guess</span></div>
+            </div>
+            <div class="guesses">
+              <div class="g wrong">Kentucky <small>SEC · wrong conference</small></div>
+              <div class="g close">Georgetown <small>Big East · right conference</small></div>
+              <div class="g empty"></div>
+            </div>
+            <div class="input"><div class="field focus">Vill<span class="caret">|</span></div><button class="btn" type="button">Guess</button></div>
+          </div>
+        </div>
+        <p class="frame-note">Needs from the backend: conference for each guess, hints ordered vague to specific, player tier and position.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s3">
+    <div class="sec-head">
+      <span class="eyebrow">3 · Daily, solved: pick one</span>
+      <h2 id="s3">Three ways to end the day</h2>
+      <p class="lede">Each one reveals the answer and the player, shows how you got there, counts down to the next puzzle (midnight US Eastern), and copies a share card with no spoilers. Copy works on all three.</p>
+    </div>
+    <div class="row">
+      <div class="frame-col" data-opt="A">
+        <div class="frame-label"><h3>A · Ticket stub</h3><span class="tag">Closest to today</span></div>
+        <div class="phone">
+          <div class="ticket stub">
+            <div class="stub-top">
+              <span class="stamp">Solved in 3</span>
+              <span class="answer">Villanova</span>
+              <span class="answer-sub">Jalen Brunson · Knicks · Class of 2018</span>
+            </div>
+            <div class="perf"></div>
+            <div class="stub-bot">
+              <div class="trail" aria-label="Wrong, close, correct"><i class="w"></i><i class="c"></i><i class="r"></i><i class="e"></i><i class="e"></i><i class="e"></i></div>
+              <div class="mini-stats"><div><b>12</b><span>Streak</span></div><div><b>41</b><span>Played</span></div><div><b>88%</b><span>Won</span></div></div>
+              <div class="next"><span>Next player in</span><b class="countdown">--:--:--</b></div>
+              <button class="btn wide copy" type="button">Copy result</button>
+              <div class="toast" role="status"></div>
+            </div>
+          </div>
+        </div>
+        <p class="frame-note">Keeps the cream ticket. The stamp and perforation make it feel like a stub you keep.</p>
+      </div>
+
+      <div class="frame-col" data-opt="B">
+        <div class="frame-label"><h3>B · Scoreboard</h3><span class="tag">Arena feel</span></div>
+        <div class="phone">
+          <div class="board">
+            <div class="board-title"><span>Final · Dec 15</span><span>NBA</span></div>
+            <div class="board-answer">Villanova</div>
+            <p class="board-line">Jalen Brunson went to Villanova. You got there in 3.</p>
+            <div class="board-grid">
+              <div class="cell"><span>Guesses</span><b>3/6</b></div>
+              <div class="cell"><span>Streak</span><b>12</b></div>
+              <div class="cell"><span>Best</span><b>19</b></div>
+              <div class="cell"><span>Won</span><b>88%</b></div>
+              <div class="cell wide"><span>Next player</span><b class="countdown">--:--:--</b></div>
+            </div>
+            <button class="btn wide copy" type="button">Copy result</button>
+            <div class="toast" role="status" style="color:var(--grass)"></div>
+          </div>
+        </div>
+        <p class="frame-note">Most "sports" of the three. Amber bulb digits on black. Lightest on content, strongest on stats.</p>
+      </div>
+
+      <div class="frame-col" data-opt="C">
+        <div class="frame-label"><h3>C · Trading card</h3><span class="tag new">Needs fame data</span></div>
+        <div class="phone">
+          <div class="tcard">
+            <div class="tcard-art">
+              <span class="tier star">★ Star</span>
+              <div class="avatar lg" aria-hidden="true">JB</div>
+              <div class="tcard-name">Jalen Brunson</div>
+              <div class="tcard-team">New York Knicks · Guard</div>
+            </div>
+            <div class="tcard-body">
+              <dl class="facts" style="margin:0">
+                <dt>College</dt><dd>Villanova</dd>
+                <dt>Drafted</dt><dd>2018 · Rd 2, Pick 33</dd>
+                <dt>You</dt><dd>Solved in 3 · 🔥 12</dd>
+              </dl>
+              <div class="dyk"><b>Did you know</b>He won two national titles at Villanova, in 2016 and 2018.</div>
+              <div class="next"><span>Next card in</span><b class="countdown">--:--:--</b></div>
+              <button class="btn wide dark copy" type="button">Copy result</button>
+              <div class="toast" role="status"></div>
+            </div>
+          </div>
+        </div>
+        <p class="frame-note">Most collectible, and the best fit with fame tiers. Needs team, position, draft and a fact line from the API.</p>
+      </div>
+    </div>
+
+    <div class="frame-col" style="width:auto;max-width:520px">
+      <div class="cream-box">
+        <span class="state-cap" style="color:var(--ink-soft)">What gets copied</span>
+        <div class="share-preview" id="sharePreview"></div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s4">
+    <div class="sec-head">
+      <span class="eyebrow">4 · Endless and Mascot</span>
+      <h2 id="s4">Fast rounds, visible stakes</h2>
+      <p class="lede">Lives and score sit at the top in every mode. In Endless the tier badge tells you how famous the player is, so a miss on a Star stings more than a miss on a Role player.</p>
+    </div>
+    <div class="row">
+      <div class="frame-col">
+        <div class="frame-label"><h3>Endless · NFL · Medium</h3><span class="tag new">Proposed</span></div>
+        <div class="phone">
+          <div class="p-top"><span class="logo">WhereDid</span><div class="modes"><span>Daily</span><span class="on">Endless</span><span>Mascot</span></div></div>
+          <div class="status"><span>Score <b>7</b> · Best <b>15</b></span><span class="lives" aria-label="2 of 3 lives left"><i></i><i></i><i class="lost"></i></span></div>
+          <p class="combo">3 in a row</p>
+          <div class="ticket">
+            <div class="player">
+              <div class="avatar" aria-hidden="true">PM</div>
+              <div><div class="pname">Patrick Mahomes</div><div class="pmeta">NFL · QB · <span class="tier star">★ Star</span></div></div>
+            </div>
+            <div class="ladder">
+              <div class="rung"><span class="n">01</span><span>Drafted in <b>2017</b></span></div>
+              <div class="rung"><span class="n">02</span><span>Conference: <b>Big 12</b></span></div>
+            </div>
+            <div class="input"><div class="field">Type a college…</div><button class="btn" type="button">Guess</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame-col">
+        <div class="frame-label"><h3>Mascot · Medium</h3><span class="tag">Existing, restyled</span></div>
+        <div class="phone">
+          <div class="p-top"><span class="logo">WhereDid</span><div class="modes"><span>Daily</span><span>Endless</span><span class="on">Mascot</span></div></div>
+          <div class="status"><span>Score <b>4</b> · Best <b>9</b></span><span class="lives" aria-label="3 of 3 lives left"><i></i><i></i><i></i></span></div>
+          <div class="ticket">
+            <span class="state-cap" style="color:var(--ink-soft);text-align:center">Name the school</span>
+            <div class="mascot-name">Bulldogs</div>
+            <div class="chips" style="justify-content:center">
+              <span class="chip">SEC</span>
+              <span class="chip">Red and black<span class="swatch-row"><i style="background:#ba0c2f"></i><i style="background:#000"></i></span></span>
+            </div>
+            <div class="input"><div class="field">Type a college…</div><button class="btn" type="button">Guess</button></div>
+            <p class="frame-note" style="color:var(--ink-soft);text-align:center">Any school that fits every clue counts.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s5">
+    <div class="sec-head">
+      <span class="eyebrow">5 · Components</span>
+      <h2 id="s5">States</h2>
+    </div>
+    <div class="states">
+      <div class="panel">
+        <span class="state-cap">Buttons</span>
+        <div class="state-row"><button class="btn" type="button">Guess</button><button class="btn ghost" type="button">Skip</button><button class="btn" type="button" disabled>Guess</button></div>
+        <span class="state-cap">Default · secondary · disabled</span>
+      </div>
+      <div class="panel">
+        <span class="state-cap">Guess results</span>
+        <div class="cream-box">
+          <div class="g right">Villanova <small>Correct</small></div>
+          <div class="g close">Georgetown <small>Right conference</small></div>
+          <div class="g wrong">Kentucky <small>Wrong conference</small></div>
+        </div>
+      </div>
+      <div class="panel">
+        <span class="state-cap">Fame tiers (proposed)</span>
+        <div class="cream-box"><div class="state-row"><span class="tier star">★ Star</span><span class="tier starter">Starter</span><span class="tier role">Role</span><span class="tier deep">Deep cut</span></div></div>
+        <span class="state-cap">Daily uses Star only</span>
+      </div>
+      <div class="panel">
+        <span class="state-cap">Loading and errors</span>
+        <div class="cream-box">
+          <div class="rung locked" style="font-style:normal">Pulling today's player…</div>
+          <div class="g wrong" style="font-weight:600">The game server isn't answering. Check your connection, then try again.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="decide on-cream" aria-labelledby="s6">
+    <h2 id="s6">Pick the end-of-game direction</h2>
+    <p>Choose one, then paste the line below back into Claude Code. You can mix, for example the A layout with the "Did you know" fact from C.</p>
+    <div class="opts" role="group" aria-label="End-of-game direction">
+      <button class="opt" type="button" data-pick="A" aria-pressed="false">A · Ticket stub</button>
+      <button class="opt" type="button" data-pick="B" aria-pressed="false">B · Scoreboard</button>
+      <button class="opt" type="button" data-pick="C" aria-pressed="false">C · Trading card</button>
+    </div>
+    <div class="reply" id="reply">No direction picked yet.</div>
+    <div><button class="btn dark" type="button" id="copyReply">Copy this line</button> <span class="toast" id="replyToast" role="status"></span></div>
+  </section>
+</div>
+
+<script>
+(function () {
+  function secondsToMidnightET() {
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+      var get = function (t) { return +parts.find(function (p) { return p.type === t; }).value; };
+      return 86400 - (get('hour') * 3600 + get('minute') * 60 + get('second'));
+    } catch (e) { return 0; }
+  }
+  function fmt(s) { var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return [h, m, x].map(function (n) { return String(n).padStart(2, '0'); }).join(':'); }
+  function tick() { var t = fmt(secondsToMidnightET()); document.querySelectorAll('.countdown').forEach(function (el) { el.textContent = t; }); }
+  tick(); setInterval(tick, 1000);
+
+  var share = 'WhereDid · Dec 15 · Easy\n🟥 🟨 🟩  3/6\n🔥 12 day streak';
+  document.getElementById('sharePreview').textContent = share;
+
+  function copy(text, toast, done) {
+    var ok = function () { toast.textContent = done; setTimeout(function () { toast.textContent = ''; }, 2000); };
+    var fail = function () { toast.textContent = 'Copy is blocked here. Select the text and copy it yourself.'; };
+    try { navigator.clipboard.writeText(text).then(ok, fail); } catch (e) { fail(); }
+  }
+  document.querySelectorAll('.copy').forEach(function (b) {
+    b.addEventListener('click', function () { copy(share, b.parentNode.querySelector('.toast'), 'Copied. Paste it anywhere.'); });
+  });
+
+  var labels = { A: 'Ticket stub', B: 'Scoreboard', C: 'Trading card' };
+  var reply = document.getElementById('reply');
+  var current = null;
+  try { current = localStorage.getItem('wd-pick'); } catch (e) {}
+  function pick(k) {
+    current = k;
+    document.querySelectorAll('.opt').forEach(function (o) { o.setAttribute('aria-pressed', String(o.dataset.pick === k)); });
+    document.querySelectorAll('.frame-col[data-opt]').forEach(function (f) { f.classList.toggle('selected', f.dataset.opt === k); });
+    reply.textContent = 'Build end-of-game direction ' + k + ' (' + labels[k] + ') from the design board.';
+    try { localStorage.setItem('wd-pick', k); } catch (e) {}
+  }
+  document.querySelectorAll('.opt').forEach(function (o) { o.addEventListener('click', function () { pick(o.dataset.pick); }); });
+  if (current && labels[current]) pick(current);
+  document.getElementById('copyReply').addEventListener('click', function () {
+    if (!current) { document.getElementById('replyToast').textContent = 'Pick a direction first.'; return; }
+    copy(reply.textContent, document.getElementById('replyToast'), 'Copied.');
+  });
+})();
+</script>

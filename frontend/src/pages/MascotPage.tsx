@@ -4,6 +4,7 @@ import { Difficulty } from '../types'
 import StreakGame, { STARTING_LIVES } from '../components/StreakGame'
 import OptionPicker, { DIFFICULTY_OPTIONS } from '../components/OptionPicker'
 import { loadJSON, saveJSON } from '../services/storage'
+import { bestScoreKey } from '../services/stats'
 import './GamePage.css'
 
 const MascotPage: React.FC = () => {
@@ -14,7 +15,7 @@ const MascotPage: React.FC = () => {
   const settings = (
     <div className="settings-panel">
       <p className="mode-intro">
-        Name the school behind each mascot. One guess each — you have {STARTING_LIVES} lives.
+        Name the school behind each mascot. One guess each, and you have {STARTING_LIVES} lives.
       </p>
       <OptionPicker
         label="Difficulty"
@@ -36,7 +37,8 @@ const MascotPage: React.FC = () => {
     <div className="game-page">
       <div className="game-container">
         <StreakGame
-          bestScoreKey={`mascot:${difficulty}`}
+          bestScoreKey={bestScoreKey.mascot(difficulty)}
+          loadingLabel="Finding a mascot…"
           settings={settings}
           fetchRound={async (seenIds) => {
             const round = await gameService.getMascotRound(difficulty, seenIds)
@@ -45,24 +47,26 @@ const MascotPage: React.FC = () => {
               prompt: (
                 <div className="player-card">
                   <p className="mascot-label">Which school are the</p>
-                  <h2 className="player-name">{round.college.mascot}?</h2>
+                  <h2 className="player-name mascot-name">{round.college.mascot}?</h2>
                 </div>
               ),
               hints: round.hints,
+              token: round.roundToken,
             }
           }}
-          checkGuess={async (collegeId, guess) => {
+          checkGuess={async (round, guess) => {
             const { correct, college } = await gameService.submitMascotGuess(
-              collegeId,
+              round.id,
               guess || '',
-              difficulty
+              difficulty,
+              round.token
             )
             return {
               correct: correct && !!guess,
               logo: college.logo,
               answer: (
                 <>
-                  {correct ? 'Yes — ' : ''}the {college.mascot} of <strong>{college.college}</strong>
+                  {correct ? 'Yes, ' : ''}the {college.mascot} of <strong>{college.college}</strong>
                 </>
               ),
             }

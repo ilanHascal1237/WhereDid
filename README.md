@@ -35,7 +35,7 @@ Every mode has Easy, Medium and Hard:
 | Mode | Easy | Medium | Hard |
 | --- | --- | --- | --- |
 | Daily | 3 hints, 6 guesses | 2 hints, 4 guesses | 1 hint, 3 guesses |
-| Endless | Veterans (8+ seasons), 3 hints | 4+ seasons, 2 hints | Anyone, 1 hint |
+| Endless | Stars only, 3 hints | Stars + starters, 2 hints | Anyone but deep reserves, 1 hint |
 | Mascot | Big programs, conference + colors | 5+ pros, conference | Any school, mascot only |
 
 Player hints are about the college: colors, then conference, then mascot.
@@ -53,7 +53,8 @@ Player data comes from ESPN's public site API (`site.api.espn.com`). No API key 
 
 - Every NBA and NFL team roster is fetched (practice squads are skipped). Players without a college on record are excluded.
 - Each college is enriched with its colors and conference from ESPN's college football / men's basketball team endpoints. NBA players get the basketball conference and NFL players the football conference.
-- Players are upserted into MongoDB keyed by ESPN id (about 2,600 players from about 260 colleges).
+- Players are upserted into MongoDB keyed by ESPN id (about 2,600 players from about 260 colleges). Players who drop off every roster (retired, released) are flagged inactive after a complete sync and no longer picked, but kept so past daily challenges still resolve.
+- Each player gets a 0-100 `popularity` score and a `tier` (star / starter / role / deep) from depth-chart starter status, salary, experience and position, plus a hand-curated list of household names in `backend/app/data/stars.json`. Modes draw from tiers instead of using seasons played. See [docs/gameplay.md](docs/gameplay.md).
 
 The backend syncs automatically on startup when the database is empty or the data is more than 7 days old. This runs in the background and takes about 15 seconds. To sync manually:
 
@@ -79,7 +80,7 @@ Set `AUTO_SYNC=false` in `backend/.env` to turn off the startup sync. `scripts/s
 ### Prerequisites
 
 - Node.js 18+ (for frontend)
-- Python 3.10+ (for backend)
+- Python 3.12 (for backend; matches CI, Docker and `backend/.python-version`)
 - MongoDB 5.0+ (local or Atlas)
 
 ### Backend Setup
@@ -99,7 +100,7 @@ cd frontend
 npm install
 ```
 
-Optionally create `frontend/.env.local` with `VITE_API_URL=http://127.0.0.1:8000` to point the app at a different API.
+Optionally create `frontend/.env.local` with `VITE_API_URL=http://127.0.0.1:8000` to point the app at a different API. See [frontend/.env.example](frontend/.env.example). Backend settings are documented in [backend/.env.example](backend/.env.example).
 
 ### Running the Project
 
@@ -118,9 +119,11 @@ Optionally create `frontend/.env.local` with `VITE_API_URL=http://127.0.0.1:8000
 ### Build for Production
 
 ```bash
-cd frontend && npm run build
-cd backend && gunicorn -w 4 -k uvicorn.workers.UvicornWorker main:app
+cd frontend && npm run build        # static site in frontend/dist
+cd backend && python main.py        # or: docker build -t wheredid-api backend
 ```
+
+Run the API with **exactly one worker**. The ESPN sync loop and the rate-limit table live in the process, so several workers (for example `gunicorn -w 4`) would each run their own sync and keep separate rate limits. `python main.py` and the Docker image both start a single uvicorn worker on `$PORT`. Production deploys are covered in [docs/deploy.md](docs/deploy.md).
 
 ### API Overview
 
@@ -137,7 +140,7 @@ cd backend && gunicorn -w 4 -k uvicorn.workers.UvicornWorker main:app
 
 ## Game Rules
 
-1. Each day a random established NBA or NFL player is chosen as the daily mystery player.
+1. Each day a star NBA or NFL player is chosen as the daily mystery player (no repeats within 120 days). See [docs/gameplay.md](docs/gameplay.md) for how fame is scored.
 2. You get a limited number of guesses (based on difficulty) to name the college they attended.
 3. Hints are about the college: colors, conference and mascot. Harder modes show fewer.
 4. Common variants are accepted: "University of Michigan", "Michigan" and "MICH" all count.
@@ -169,7 +172,29 @@ Architecture, state machine and sequence diagrams (Mermaid) live in [docs/](docs
 - [docs/architecture.md](docs/architecture.md)
 - [docs/state-diagrams.md](docs/state-diagrams.md)
 - [docs/sequence-diagrams.md](docs/sequence-diagrams.md)
-- [docs/hosting.md](docs/hosting.md): hosting plan (Cloudflare Pages + Railway + MongoDB Atlas)
+- [docs/gameplay.md](docs/gameplay.md): popularity score, tiers per mode, proposed UX changes
+- [docs/hosting.md](docs/hosting.md): hosting plan ($0: Cloudflare Pages + Render free + MongoDB Atlas M0)
+- [docs/deploy.md](docs/deploy.md): step-by-step deploy runbook, keep-alive, and post-deploy smoke test
+- [docs/design-system.md](docs/design-system.md): colors, type, spacing and components used by the frontend
+- [docs/testing.md](docs/testing.md): unit and end-to-end tests, seed data, debugging failures
+
+## End-to-end tests
+
+Playwright tests in `frontend/e2e/` drive the built frontend against the real API and a MongoDB database (`wheredid_e2e`) seeded with fixed fixture data. They run in a desktop browser and a 360px phone-sized one. Run them locally with:
+
+```bash
+cd frontend
+npx playwright install chromium   # once
+npm run test:e2e                  # needs MongoDB; set E2E_MONGODB_URL if it isn't on 127.0.0.1:27017
+```
+
+In CI they run on pull requests into `main` and can be started by hand from the Actions tab. See [docs/testing.md](docs/testing.md) for the seed, the environment variables and debugging with the trace viewer.
+
+## CI and Deployment
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.12 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and on manual dispatch.
+
+Production runs the backend on Render's free tier (configured by [render.yaml](render.yaml), building `backend/Dockerfile`) and the frontend on Cloudflare Pages at <https://wheredid.pages.dev>, with data in MongoDB Atlas M0. An UptimeRobot monitor on `/health` keeps the free Render service awake. See [docs/deploy.md](docs/deploy.md).
 
 ## Contributing
 

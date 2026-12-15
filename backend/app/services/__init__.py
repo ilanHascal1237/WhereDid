@@ -1,6 +1,10 @@
-from datetime import datetime
+from datetime import date as date_type, datetime, timedelta, timezone
+from typing import Optional
+from app.config import get_settings
 from app.db import get_daily_challenges_collection, get_players_collection
+from app.services import popularity
 from bson.objectid import ObjectId
+from pymongo.errors import DuplicateKeyError
 import hashlib
 import random
 import re
@@ -11,6 +15,59 @@ class DataNotReadyError(Exception):
     player/college records) hasn't finished syncing yet. This is a transient
     "not ready" condition, not a server bug, and is mapped to a 503 response
     by the global exception handler in main.py."""
+
+
+class InvalidInputError(ValueError):
+    """Raised for a client-supplied value the service can't accept (e.g. a
+    malformed date). Mapped to a 400 response in main.py."""
+
+
+# Daily challenges can't be requested before this date. Every valid date
+# stores one small document, so this keeps the collection bounded.
+EARLIEST_DAILY_DATE = date_type(2025, 1, 1)
+
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def game_today() -> str:
+    """Today's puzzle date (YYYY-MM-DD) in the configured GAME_TZ.
+
+    Uses an explicit zone rather than the host clock's local time, so the
+    daily puzzle flips at midnight GAME_TZ (default America/New_York) whether
+    the server runs on UTC (any cloud host) or a laptop in another zone.
+    """
+    return datetime.now(get_settings().tz).strftime("%Y-%m-%d")
+
+
+def next_reset_at() -> str:
+    """ISO-8601 instant of the next daily rollover (midnight GAME_TZ), with
+    its UTC offset, so the client's countdown doesn't hardcode the zone."""
+    tz = get_settings().tz
+    tomorrow = datetime.now(tz).date() + timedelta(days=1)
+    return datetime.combine(tomorrow, datetime.min.time(), tzinfo=tz).isoformat()
+
+
+def validate_challenge_date(value: Optional[str]) -> str:
+    """Return a canonical YYYY-MM-DD date for the daily challenge.
+
+    None means today. Rejects malformed dates, dates before
+    EARLIEST_DAILY_DATE, and dates after today (no peeking ahead).
+    """
+    today = game_today()
+    if value is None:
+        return today
+    value = value.strip()
+    if not _DATE_RE.fullmatch(value):
+        raise InvalidInputError("date must be in YYYY-MM-DD format")
+    try:
+        parsed = date_type.fromisoformat(value)
+    except ValueError:
+        raise InvalidInputError("date is not a valid calendar date") from None
+    if parsed < EARLIEST_DAILY_DATE:
+        raise InvalidInputError(f"date must be on or after {EARLIEST_DAILY_DATE.isoformat()}")
+    if value > today:
+        raise InvalidInputError("date cannot be in the future")
+    return value
 
 
 # Per-difficulty rules:
@@ -31,6 +88,12 @@ DAILY_MIN_EXPERIENCE = 7
 EXCLUDED_POSITIONS = ["LS", "P"]
 
 LEAGUES = ["NBA", "NFL"]
+
+# Players an ESPN sync no longer finds on a roster (retired, cut) are kept
+# with active=false so past daily challenges still resolve, but are never
+# picked again. Records without the field (seed data, pre-flag syncs) count
+# as active.
+ACTIVE_ONLY = {"active": {"$ne": False}}
 
 # Mascot mode rules:
 #   hints       - extra clues shown alongside the mascot
@@ -58,6 +121,7 @@ def public_player(player: dict, reveal: bool = False) -> dict:
     if reveal:
         payload["college"] = player.get("college")
         payload["collegeLogo"] = player.get("college_logo")
+    payload.update(popularity.public_fame_fields(player, reveal))
     return payload
 
 
@@ -100,11 +164,11 @@ class GameService:
         The first request for a date picks a player deterministically from the
         date and stores it, so every request that day gets the same player.
         """
-        if date is None:
-            date = datetime.now().strftime("%Y-%m-%d")
+        date = validate_challenge_date(date)
 
         challenges_collection = get_daily_challenges_collection()
-        existing = challenges_collection.find_one({"kind": "daily", "date": date})
+        key = {"kind": "daily", "date": date}
+        existing = challenges_collection.find_one(key)
         if existing:
             player = _find_player(existing["player_id"])
             if player:
@@ -113,12 +177,24 @@ class GameService:
             challenges_collection.delete_one({"_id": existing["_id"]})
 
         player = GameService._pick_daily_player(date)
-        challenges_collection.insert_one({
-            "kind": "daily",
-            "date": date,
-            "player_id": str(player["_id"]),
-            "created_at": datetime.now(),
-        })
+        # $setOnInsert + upsert so two requests racing on a new day can't
+        # store two different picks; whoever loses keeps the stored one.
+        try:
+            result = challenges_collection.update_one(
+                key,
+                {"$setOnInsert": {
+                    "player_id": str(player["_id"]),
+                    "created_at": datetime.now(timezone.utc),
+                }},
+                upsert=True,
+            )
+            inserted = result.upserted_id is not None
+        except DuplicateKeyError:
+            inserted = False
+        if not inserted:
+            stored = challenges_collection.find_one(key)
+            if stored and stored["player_id"] != str(player["_id"]):
+                player = _find_player(stored["player_id"]) or player
         return {"date": date, "player": player}
 
     @staticmethod
@@ -132,11 +208,25 @@ class GameService:
             "college": {"$ne": None},
             "experience": {"$gte": DAILY_MIN_EXPERIENCE},
             "position": {"$nin": EXCLUDED_POSITIONS},
+            **ACTIVE_ONLY,
         }
         league_query = {**base_query, "league": LEAGUES[seed % len(LEAGUES)]}
 
+        # Prefer a popularity-weighted pick from the star tier, skipping
+        # recent daily players. None = league not scored yet; use the
+        # experience rules below.
+        recent = popularity.recent_daily_player_ids(get_daily_challenges_collection(), date)
+        player = popularity.pick_daily_player(
+            players_collection,
+            {k: v for k, v in league_query.items() if k != "experience"},
+            seed,
+            recent,
+        )
+        if player:
+            return player
+
         # Fall back to broader pools (e.g. only one league synced)
-        for query in (league_query, base_query, {"college": {"$ne": None}}):
+        for query in (league_query, base_query, {"college": {"$ne": None}, **ACTIVE_ONLY}):
             count = players_collection.count_documents(query)
             if count:
                 break
@@ -154,6 +244,7 @@ class GameService:
             "college": {"$ne": None},
             "experience": {"$gte": rules["min_experience"]},
             "position": {"$nin": EXCLUDED_POSITIONS},
+            **ACTIVE_ONLY,
         }
         if league in LEAGUES:
             match["league"] = league
@@ -168,13 +259,19 @@ class GameService:
             match["_id"] = {"$nin": exclude_oids}
 
         players_collection = get_players_collection()
+        # Popularity-tiered, fame-weighted pick; None = no scored players yet,
+        # so fall back to the experience rules below.
+        player = popularity.sample_player(players_collection, match, difficulty, exclude_oids)
+        if player:
+            return player
+
         result = list(players_collection.aggregate([{"$match": match}, {"$sample": {"size": 1}}]))
         if not result and exclude_oids:
             # Pool exhausted for this run; allow repeats
             del match["_id"]
             result = list(players_collection.aggregate([{"$match": match}, {"$sample": {"size": 1}}]))
         if not result:
-            raise Exception("No players available for this league and difficulty")
+            raise DataNotReadyError("No players available for this league and difficulty")
         return result[0]
 
     @staticmethod
@@ -235,6 +332,7 @@ def invalidate_college_cache() -> None:
     """
     global _college_groups_cache
     _college_groups_cache = None
+    popularity.clear_candidate_cache()
 
 
 def _college_groups(match: dict = None) -> list:
@@ -244,13 +342,17 @@ def _college_groups(match: dict = None) -> list:
     since it's recomputed on every mascot-mode request; a single-college
     lookup (match={"college_espn_id": ...}) is cheap/targeted already and
     isn't cached.
+
+    Only the "all colleges" listing (which picks rounds) skips inactive
+    players; targeted lookups used to check a guess see every record so a
+    round already in progress can still be answered.
     """
     global _college_groups_cache
     if match is None and _college_groups_cache is not None:
         return _college_groups_cache
 
     pipeline = [
-        {"$match": {"college_espn_id": {"$ne": None}, **(match or {})}},
+        {"$match": {"college_espn_id": {"$ne": None}, **(match or ACTIVE_ONLY)}},
         {"$group": {
             "_id": "$college_espn_id",
             "college": {"$first": "$college"},
@@ -293,7 +395,8 @@ class MascotService:
             c for c in _college_groups()
             if c.get("mascot") and c["players"] >= rules["min_players"]
         ]
-        fresh = [c for c in colleges if c["_id"] not in set(exclude or [])]
+        excluded = set(exclude or [])
+        fresh = [c for c in colleges if c["_id"] not in excluded]
         pool = fresh or colleges  # allow repeats once the pool is exhausted
         if not pool:
             raise DataNotReadyError("No colleges available yet. Player data may still be syncing.")

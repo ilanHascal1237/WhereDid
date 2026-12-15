@@ -1,188 +1,220 @@
+/* Game components inside the ticket: player card, hints, guesses, input,
+   feedback, scoreboard, loading and error states. Tokens only. */
+
 .game-board {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-5);
 }
 
+/* Inner panel (sunken) ------------------------------------------------- */
 .hints-section,
 .guesses-section {
-  background: rgba(27, 42, 33, 0.04);
-  padding: 18px;
-  border-radius: 12px;
-  border: 1px solid rgba(27, 42, 33, 0.1);
+  background: var(--surface-sunken);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
 }
 
 .hints-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-3);
 }
 
-.toggle-hints-button {
-  background: transparent;
-  border: 1.5px solid var(--ink);
-  padding: 6px 14px;
-  border-radius: 999px;
-  color: var(--ink);
-  font-size: 0.78em;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  box-shadow: none;
-}
-
-.toggle-hints-button:hover {
-  background: var(--ink);
-  color: var(--gold-bright);
-  transform: none;
-}
-
-.hints-section h2,
-.guesses-section h3 {
+.hints-section h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-weight: 700;
-  color: var(--ink);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  color: var(--text);
 }
 
-.hints-list {
+.hint-count {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-xs);
+  color: var(--text-soft);
+  margin-left: var(--space-2);
+}
+
+/* Show-hint button: dashed like a locked rung, so it reads as "the next
+   hint lives here". States: hover (accent border + tint), focus-visible
+   (gold outline), active (press). Hidden once every hint is shown. */
+.reveal-hint-button {
+  width: 100%;
+  margin-top: var(--space-3);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 2px dashed var(--perforation-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  font-size: var(--text-sm);
+}
+.reveal-hint-button:hover:not(:disabled) {
+  background: var(--highlight);
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.reveal-hint-count {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--text-soft);
+}
+.hint-none {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-soft);
+  font-style: italic;
+}
+.rung:focus {
+  outline: none;
+}
+.rung:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+/* Hint ladder ---------------------------------------------------------- */
+.hint-ladder {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 14px;
+  gap: var(--space-2);
+}
+.hints-section > .hint-ladder:first-child {
+  margin-top: 0;
 }
 
-.hint-item {
-  background: var(--cream);
-  padding: 12px 14px;
-  border-radius: 8px;
-  border-left: 4px solid var(--gold);
-  color: var(--ink);
-  font-size: 0.95em;
-  animation: riseIn 0.3s ease both;
-}
-
-.suggestions-list {
-  position: absolute;
-  left: 0;
-  right: 0;
-  background: var(--cream);
-  border: 1px solid rgba(27, 42, 33, 0.15);
-  border-radius: 10px;
-  margin-top: 8px;
-  max-height: 200px;
-  overflow: auto;
-  z-index: 40;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
-}
-
-.suggestion-item {
-  padding: 10px 14px;
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.suggestion-item:hover,
-.suggestion-item:focus {
-  background: rgba(227, 164, 48, 0.16);
-}
-
-/* Touch devices: the keyboard covers everything below the input, so the list
-   opens upward over the player card, best match closest to the input, with
-   44px tap targets. */
-@media (pointer: coarse) {
-  .suggestions-list {
-    bottom: 100%;
-    margin: 0 0 8px;
-    max-height: 240px;
-    display: flex;
-    flex-direction: column-reverse;
-    box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.18);
-  }
-
-  .suggestion-item {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-  }
-}
-
-/* Phones: tighten spacing so the guess input sits higher on screen. */
-@media (max-width: 480px) {
-  .game-board {
-    gap: 16px;
-  }
-
-  .hints-section,
-  .guesses-section {
-    padding: 14px;
-  }
-
-  .player-headshot {
-    width: 132px;
-    height: 96px;
-  }
-
-  .player-name {
-    font-size: 1.3em;
-  }
-
-  .guess-form {
-    gap: 8px;
-  }
-
-  .guess-button {
-    padding: 13px 18px;
-  }
-
-  .skip-button {
-    padding: 13px 14px;
-  }
-
-  .status-message {
-    padding: 18px 14px;
-  }
-}
-
-.guesses-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.rung {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: var(--space-5) 1fr;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--hover-tint);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  animation: riseIn var(--duration-base) ease both;
+}
+.rung-number {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-soft);
+}
+.rung.fresh {
+  background: var(--highlight);
+}
+.rung.locked {
+  background: transparent;
+  border: 1px dashed var(--perforation-strong);
+  color: var(--text-soft);
+  font-style: italic;
 }
 
-.guesses-list li {
-  background: var(--cream);
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(27, 42, 33, 0.14);
+/* Guess rows ----------------------------------------------------------- */
+.guess-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.guess-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-sm);
+  animation: bounceIn var(--duration-base) var(--ease-spring) both;
+}
+.guess-row small {
+  font-weight: var(--weight-medium);
+  font-size: var(--text-xs);
+  opacity: 0.9;
+  text-align: right;
+  flex-shrink: 0;
+}
+.guess-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.guess-row.wrong {
+  background: var(--state-wrong-bg);
+  color: var(--state-wrong-fg);
+}
+.guess-row.close {
+  background: var(--state-close-bg);
+  color: var(--state-close-fg);
+}
+.guess-row.correct {
+  background: var(--state-correct-bg);
+  color: var(--state-correct-fg);
+}
+
+/* Guess pips + count */
+.guess-slots {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.slots {
+  display: flex;
+  gap: var(--space-2);
+}
+.slot {
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-xs);
+  transform: rotate(45deg);
+  transition: background-color var(--duration-base) ease;
+}
+.slot.empty {
+  border: 1.5px solid var(--empty-slot);
+}
+.slot.wrong {
+  background: var(--state-wrong-bg);
+  animation: pop var(--duration-slow) var(--ease-spring);
+}
+.slot.correct {
+  background: var(--state-correct-bg);
+  animation: pop var(--duration-slow) var(--ease-spring);
+}
+
+.guesses-left {
+  margin: 0;
   text-align: center;
-  color: var(--ink-soft);
-  font-weight: 600;
-  text-decoration: line-through;
-  text-decoration-color: var(--brick);
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  letter-spacing: var(--tracking-normal);
 }
 
+/* Guess input (combobox) ---------------------------------------------- */
 .guess-form {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
-
-.guess-input {
-  flex: 1;
-  padding: 13px 14px;
-  border: 2px solid rgba(27, 42, 33, 0.16);
-  border-radius: 10px;
-  font-size: 1em;
-  font-family: var(--font-body);
-  transition: border-color 0.2s, box-shadow 0.2s;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  background: var(--cream);
-  color: var(--ink);
+.guess-form.shake {
+  animation: shake var(--duration-slow) ease;
 }
 
 .guess-input-wrapper {
@@ -191,189 +223,465 @@
   min-width: 0;
 }
 
+.guess-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap-target);
+  padding: var(--space-3);
+  border: 2px solid var(--input-border);
+  border-radius: var(--radius-md);
+  /* 16px minimum stops iOS Safari from zooming on focus. */
+  font-size: var(--text-base);
+  font-family: var(--font-body);
+  font-weight: var(--weight-medium);
+  background: var(--input-bg);
+  color: var(--text);
+  transition:
+    border-color var(--duration-base),
+    box-shadow var(--duration-base);
+}
+.guess-input::placeholder {
+  color: var(--text-faint);
+}
+.guess-input:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.guess-input:focus {
+  outline: none;
+}
+.guess-input:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+.guess-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.guess-form.shake .guess-input {
+  border-color: var(--danger);
+}
+
+.guess-button {
+  padding: var(--space-3) var(--space-5);
+  min-width: var(--button-min-w);
+  border-radius: var(--radius-md);
+}
+
+.input-notice {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--danger-text);
+}
+
 .skip-button {
   background: transparent;
-  color: var(--ink);
-  border: 2px solid rgba(27, 42, 33, 0.2);
+  color: var(--text);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+.skip-button:hover:not(:disabled) {
+  background: var(--hover-tint);
   box-shadow: none;
 }
 
-.skip-button:hover {
-  background: rgba(27, 42, 33, 0.06);
-  box-shadow: none;
+.suggestions-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  max-height: var(--popover-max-h);
+  overflow: auto;
+  z-index: 40;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+}
+.suggestions-list[hidden] {
+  display: none;
 }
 
-.guesses-left {
-  margin: 0;
-  text-align: center;
-  color: var(--ink-soft);
-  font-size: 0.9em;
-  font-family: var(--font-mono);
-  letter-spacing: 0.03em;
+.suggestion-item {
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.suggestion-item mark {
+  background: none;
+  color: inherit;
+  font-weight: var(--weight-bold);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+.suggestion-item:hover,
+.suggestion-item.active {
+  background: var(--highlight);
 }
 
+/* Inline spinner for the busy Guess button */
+.spinner {
+  display: inline-block;
+  width: var(--space-4);
+  height: var(--space-4);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin var(--duration-spin) linear infinite;
+  vertical-align: middle;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Touch devices: the keyboard covers everything below the input, so the list
+   opens upward over the player card, best match closest to the input, with
+   44px tap targets. */
+@media (pointer: coarse) {
+  .suggestions-list {
+    bottom: 100%;
+    margin: 0 0 var(--space-2);
+    max-height: var(--popover-max-h-touch);
+    flex-direction: column-reverse;
+    box-shadow: var(--shadow-popover-up);
+  }
+  .suggestions-list:not([hidden]) {
+    display: flex;
+  }
+
+  .suggestion-item {
+    min-height: var(--tap-target);
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+}
+
+/* Player card ---------------------------------------------------------- */
 .player-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   text-align: center;
-  animation: riseIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: riseIn var(--duration-slow) var(--ease-out) both;
 }
 
 .player-headshot {
-  width: 164px;
-  height: 120px;
+  width: var(--headshot-w);
+  height: var(--headshot-h);
   object-fit: cover;
   object-position: top;
-  border-radius: 10px;
-  background: rgba(27, 42, 33, 0.08);
-  border: 4px solid var(--cream);
-  outline: 2px solid rgba(27, 42, 33, 0.14);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
+  border-radius: var(--radius-md);
+  background: var(--skeleton);
+  border: var(--space-1) solid var(--surface-raised);
+  outline: 2px solid var(--border-strong);
+  box-shadow: var(--shadow-photo);
+}
+
+.player-headshot-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: var(--weight-black);
+  font-size: var(--text-2xl);
+  color: var(--chip-fg);
+  background: var(--chip-bg);
 }
 
 .player-name {
   margin: 0;
-  color: var(--ink);
+  color: var(--text);
   font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.5em;
+  font-weight: var(--weight-bold);
+  font-size: var(--text-xl);
 }
 
-.league-tag {
-  background: var(--ink);
-  color: var(--gold-bright);
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: center;
+}
+
+/* Chip: small mono label. Variants (e.g. fame tiers) add a modifier class. */
+.chip {
+  background: var(--chip-bg);
+  color: var(--chip-fg);
   font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 0.72em;
-  letter-spacing: 0.08em;
-  padding: 4px 14px;
-  border-radius: 999px;
+  font-weight: var(--weight-bold);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-wider);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
   text-transform: uppercase;
 }
 
 .mascot-label {
   margin: 0;
-  color: var(--ink-soft);
+  color: var(--text-soft);
   font-style: italic;
   font-family: var(--font-display);
+  font-size: var(--text-md);
+}
+
+.player-name.mascot-name {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-black);
+  line-height: var(--leading-none);
 }
 
 .college-logo {
-  width: 72px;
-  height: 72px;
+  width: var(--logo-size);
+  height: var(--logo-size);
   object-fit: contain;
-  margin-bottom: 8px;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
+  margin-bottom: var(--space-2);
+  filter: var(--shadow-logo);
 }
 
+/* Scoreboard (Endless / Mascot) --------------------------------------- */
 .scoreboard {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: var(--ink);
-  border-radius: 12px;
-  padding: 12px 18px;
-  color: var(--gold-bright);
+  gap: var(--space-3);
+  background: var(--scoreboard-bg);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  color: var(--scoreboard-fg);
   font-family: var(--font-mono);
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-inset);
 }
 
 .scoreboard strong {
-  color: var(--cream);
-  text-shadow: 0 0 8px rgba(243, 192, 92, 0.5);
+  display: inline-block;
+  color: var(--scoreboard-value);
+  font-size: var(--text-base);
+  text-shadow: var(--shadow-glow);
+}
+.scoreboard strong.bump {
+  animation: pop var(--duration-slow) var(--ease-spring);
+}
+
+.lives {
+  display: flex;
+  gap: var(--space-2);
+}
+.lives i {
+  display: block;
+  width: var(--life-size);
+  height: var(--life-size);
+  border-radius: var(--radius-xs);
+  background: var(--life);
+  transform: rotate(45deg);
+  transition: background-color var(--duration-base) ease;
+}
+.lives i.lost {
+  background: transparent;
+  border: 1.5px solid var(--life-lost);
+}
+
+.combo {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--accent);
+  font-weight: var(--weight-bold);
+}
+
+/* Feedback panel ------------------------------------------------------- */
+.status-message {
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-md);
+  text-align: center;
+  animation: bounceIn var(--duration-slow) var(--ease-spring) both;
+  border: 2px solid var(--border-strong);
+}
+.status-message.won {
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: var(--success-text);
+}
+.status-message.lost {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+.status-message.info {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+.status-message h2 {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+}
+.status-message p {
+  margin: 0 0 var(--space-4);
+  color: var(--text);
+}
+.status-message p:last-child {
+  margin-bottom: 0;
 }
 
 .status-actions {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2);
   justify-content: center;
   flex-wrap: wrap;
 }
 
-.status-message .come-back {
-  font-size: 0.9em;
-  opacity: 0.75;
-  font-style: italic;
-  font-family: var(--font-display);
-}
-
 .start-button {
   align-self: center;
-  padding: 14px 48px;
-  font-size: 1.1em;
+  padding: var(--space-3) var(--space-7);
+  font-size: var(--text-md);
 }
 
-.guess-input:focus {
-  outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(227, 164, 48, 0.25);
+.new-best {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-bold);
+  color: var(--success-text);
 }
 
-.guess-button {
-  padding: 13px 26px;
-  background-color: var(--gold);
-  color: var(--gold-ink);
-  font-size: 1em;
+/* Loading ------------------------------------------------------------- */
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
-.guess-button:disabled {
-  background-color: rgba(27, 42, 33, 0.18);
-  color: rgba(27, 42, 33, 0.5);
-  cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
+.skeleton-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
 }
 
-.status-message {
-  padding: 22px 20px;
-  border-radius: 14px;
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton) 25%,
+    var(--skeleton-shine) 50%,
+    var(--skeleton) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer var(--duration-shimmer) ease-in-out infinite;
+  border-radius: var(--radius-md);
+}
+.skeleton-photo {
+  width: var(--headshot-w);
+  height: var(--headshot-h);
+}
+.skeleton-line {
+  height: var(--text-xl);
+  width: 50%;
+  border-radius: var(--radius-sm);
+}
+.skeleton-chip {
+  height: var(--space-5);
+  width: var(--space-8);
+  border-radius: var(--radius-pill);
+}
+
+.loading-label {
+  display: block;
+  margin: 0;
   text-align: center;
-  animation: bounceIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  font-style: normal;
 }
 
-.status-message.won {
-  background: rgba(63, 157, 93, 0.14);
-  border: 2px solid var(--grass);
-  color: var(--grass-deep);
+/* Error -------------------------------------------------------------- */
+.error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  border: 2px solid var(--danger);
+  animation: bounceIn var(--duration-slow) var(--ease-spring) both;
 }
-
-.status-message.lost {
-  background: rgba(193, 69, 58, 0.1);
-  border: 2px solid var(--brick);
-  color: var(--brick-deep);
+.error-state.syncing {
+  background: var(--highlight);
+  border-color: var(--accent);
 }
-
-.status-message h2 {
-  margin: 0 0 10px 0;
+.error-state h2 {
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 1.6em;
+  font-size: var(--text-xl);
+  color: var(--danger-text);
+}
+.error-state.syncing h2 {
+  color: var(--text);
+}
+.error-state p {
+  margin: 0;
+  color: var(--text);
+}
+.error-state .error-auto {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-soft);
 }
 
-.status-message p {
-  margin: 0 0 15px 0;
-  color: var(--ink);
+.inline-error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--state-wrong-bg);
+  color: var(--state-wrong-fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
 }
 
-@keyframes riseIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
+/* Phones: tighten spacing so the guess input sits higher on screen. */
+@media (max-width: 480px) {
+  .game-board {
+    gap: var(--space-4);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
-@keyframes bounceIn {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.96);
+  .hints-section,
+  .guesses-section {
+    padding: var(--space-3);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+
+  .player-headshot,
+  .skeleton-photo {
+    width: var(--headshot-w-sm);
+    height: var(--headshot-h-sm);
+  }
+
+  .player-name {
+    font-size: var(--text-lg);
+  }
+
+  .player-name.mascot-name {
+    font-size: var(--text-2xl-sm);
+  }
+
+  .guess-button {
+    padding: var(--space-3) var(--space-4);
+    min-width: 0;
+  }
+
+  .skip-button {
+    padding: var(--space-3);
+  }
+
+  .status-message {
+    padding: var(--space-4) var(--space-3);
   }
 }

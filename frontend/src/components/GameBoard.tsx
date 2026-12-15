@@ -1,89 +1,75 @@
-import React, { useState } from 'react'
-import { GameState } from '../types'
+import React from 'react'
+import { GameState, GuessOutcome } from '../types'
 import CollegeInput from './CollegeInput'
 import PlayerCard from './PlayerCard'
+import HintReveal from './HintReveal'
+import { hintsRevealedOf } from '../services/daily'
+import GuessList, { GuessEntry } from './GuessList'
+import GuessSlots from './GuessSlots'
 import './GameBoard.css'
 
 interface GameBoardProps {
   gameState: GameState
-  // onGuess receives the user's guessed college for the current player
-  onGuess: (guessedCollege: string) => void
-  // Called from the end-of-game panel to jump to another mode
-  onSwitchMode: (mode: 'endless' | 'mascot') => void
+  // Resolves false if the guess couldn't be submitted (keeps the typed text).
+  onGuess: (guessedCollege: string) => Promise<boolean>
+  // Shown under the input when the last submit failed.
+  guessError?: string | null
+  // Reveal one more hint (the page persists the count).
+  onRevealHint: () => void
 }
 
-const GameBoard: React.FC<GameBoardProps> = ({ gameState, onGuess, onSwitchMode }) => {
-  // Hints hidden by default per game rules
-  const [showHints, setShowHints] = useState(false)
-  const guessesLeft = gameState.maxGuesses - gameState.guesses.length
-  const player = gameState.currentPlayer
+/**
+ * Per-guess outcomes for a game, falling back for saves from before
+ * `guessOutcomes` existed: every guess wrong except a final winning one.
+ */
+export function outcomesFor(state: GameState): GuessOutcome[] {
+  return state.guesses.map((_, i) => {
+    const saved = state.guessOutcomes?.[i]
+    if (saved) return saved
+    return state.gameStatus === 'won' && i === state.guesses.length - 1 ? 'correct' : 'wrong'
+  })
+}
+
+/**
+ * The Daily board: player, hints, previous guesses and the input. The
+ * end-of-game ticket is rendered by the page, above this board.
+ */
+const GameBoard: React.FC<GameBoardProps> = ({ gameState, onGuess, guessError, onRevealHint }) => {
+  const playing = gameState.gameStatus === 'playing'
+  const outcomes = outcomesFor(gameState)
+  const entries: GuessEntry[] = gameState.guesses.map((text, i) => ({ text, state: outcomes[i] }))
+  const wrongCount = outcomes.filter((o) => o !== 'correct').length
 
   return (
     <div className="game-board">
-      <PlayerCard player={player} />
+      <PlayerCard player={gameState.currentPlayer} />
 
-      {/* Hints Section */}
-      <div className="hints-section">
-        <div className="hints-header">
-          <h2>Hints</h2>
-          <button
-            type="button"
-            className="toggle-hints-button"
-            onClick={() => setShowHints((s) => !s)}
-            aria-pressed={showHints}
-          >
-            {showHints ? 'Hide' : 'Show'}
-          </button>
-        </div>
+      <HintReveal
+        hints={gameState.hints}
+        revealed={hintsRevealedOf(gameState)}
+        onReveal={onRevealHint}
+        canReveal={playing}
+      />
 
-        {showHints && (
-          <div className="hints-list">
-            {gameState.hints.map((hint, index) => (
-              <div key={index} className="hint-item">
-                {hint}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <GuessList guesses={entries} label="Previous guesses" />
 
-      {/* Guesses Section */}
-      {gameState.guesses.length > 0 && (
-        <div className="guesses-section">
-          <h3>Previous Guesses ({gameState.guesses.length})</h3>
-          <ul className="guesses-list">
-            {gameState.guesses.map((guess, index) => (
-              <li key={index}>{guess}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Game Status */}
-      {gameState.gameStatus !== 'playing' && (
-        <div className={`status-message ${gameState.gameStatus}`}>
-          <h2>{gameState.gameStatus === 'won' ? '🎉 You got it!' : 'Game Over'}</h2>
-          {player?.collegeLogo && (
-            <img className="college-logo" src={player.collegeLogo} alt={player.college} />
-          )}
-          <p>
-            {player?.name} went to <strong>{player?.college || '—'}</strong>
-          </p>
-          <p className="come-back">Come back tomorrow for a new player.</p>
-          <div className="status-actions">
-            <button onClick={() => onSwitchMode('endless')}>Play Endless Mode</button>
-            <button onClick={() => onSwitchMode('mascot')}>Play Mascot Mode</button>
-          </div>
-        </div>
-      )}
-
-      {/* Input Form */}
-      {gameState.gameStatus === 'playing' && (
+      {playing && (
         <>
-          <p className="guesses-left">
-            {guessesLeft} guess{guessesLeft === 1 ? '' : 'es'} left
-          </p>
-          <CollegeInput onSubmit={onGuess} />
+          <GuessSlots
+            max={gameState.maxGuesses}
+            used={gameState.guesses.length}
+            won={false}
+          />
+          <CollegeInput
+            onSubmit={onGuess}
+            previousGuesses={gameState.guesses}
+            shakeKey={wrongCount}
+          />
+          {guessError && (
+            <p className="inline-error" role="alert">
+              {guessError}
+            </p>
+          )}
         </>
       )}
     </div>

@@ -1,0 +1,553 @@
+{
+  "_comment": "Fixed dataset for the Playwright e2e suite. Fictional players, real schools. Loaded by backend/scripts/seed_e2e.py; the tests read it too, so keep them in sync by editing only this file.",
+  "dailyPlayerId": "e2e000000000000000000001",
+  "colleges": {
+    "Alabama": {
+      "espnId": "333",
+      "mascot": "Crimson Tide",
+      "conference": "SEC",
+      "colors": "Crimson and White",
+      "aliases": []
+    },
+    "Duke": {
+      "espnId": "150",
+      "mascot": "Blue Devils",
+      "conference": "ACC",
+      "colors": "Royal Blue and White",
+      "aliases": []
+    },
+    "Gonzaga": {
+      "espnId": "2250",
+      "mascot": "Bulldogs",
+      "conference": "West Coast",
+      "colors": "Navy and Red",
+      "aliases": []
+    },
+    "Kentucky": {
+      "espnId": "96",
+      "mascot": "Wildcats",
+      "conference": "SEC",
+      "colors": "Blue and White",
+      "aliases": []
+    },
+    "Michigan": {
+      "espnId": "130",
+      "mascot": "Wolverines",
+      "conference": "Big Ten",
+      "colors": "Maize and Blue",
+      "aliases": []
+    },
+    "LSU": {
+      "espnId": "99",
+      "mascot": "Tigers",
+      "conference": "SEC",
+      "colors": "Purple and Gold",
+      "aliases": [
+        "Louisiana State"
+      ]
+    },
+    "Texas": {
+      "espnId": "251",
+      "mascot": "Longhorns",
+      "conference": "SEC",
+      "colors": "Burnt Orange and White",
+      "aliases": []
+    },
+    "Kansas": {
+      "espnId": "2305",
+      "mascot": "Jayhawks",
+      "conference": "Big 12",
+      "colors": "Crimson and Blue",
+      "aliases": []
+    },
+    "Texas Tech": {
+      "espnId": "2641",
+      "mascot": "Red Raiders",
+      "conference": "Big 12",
+      "colors": "Scarlet and Black",
+      "aliases": []
+    },
+    "Penn State": {
+      "espnId": "213",
+      "mascot": "Nittany Lions",
+      "conference": "Big Ten",
+      "colors": "Navy and White",
+      "aliases": []
+    },
+    "Oregon": {
+      "espnId": "2483",
+      "mascot": "Ducks",
+      "conference": "Big Ten",
+      "colors": "Green and Yellow",
+      "aliases": []
+    },
+    "Ohio State": {
+      "espnId": "194",
+      "mascot": "Buckeyes",
+      "conference": "Big Ten",
+      "colors": "Scarlet and Gray",
+      "aliases": []
+    },
+    "UCLA": {
+      "espnId": "26",
+      "mascot": "Bruins",
+      "conference": "Big Ten",
+      "colors": "Blue and Gold",
+      "aliases": []
+    },
+    "Tennessee": {
+      "espnId": "2633",
+      "mascot": "Volunteers",
+      "conference": "SEC",
+      "colors": "Orange and White",
+      "aliases": []
+    },
+    "UConn": {
+      "espnId": "41",
+      "mascot": "Huskies",
+      "conference": "Big East",
+      "colors": "Navy and White",
+      "aliases": [
+        "Connecticut"
+      ]
+    },
+    "North Carolina": {
+      "espnId": "153",
+      "mascot": "Tar Heels",
+      "conference": "ACC",
+      "colors": "Carolina Blue and White",
+      "aliases": [
+        "UNC"
+      ]
+    },
+    "Purdue": {
+      "espnId": "2509",
+      "mascot": "Boilermakers",
+      "conference": "Big Ten",
+      "colors": "Old Gold and Black",
+      "aliases": []
+    }
+  },
+  "players": [
+    {
+      "id": "e2e000000000000000000001",
+      "name": "Desmond Vale",
+      "league": "NBA",
+      "position": "G",
+      "team": "Lakeshore Pines",
+      "jersey": "7",
+      "college": "Gonzaga",
+      "tier": "star",
+      "popularity": 96,
+      "experience": 9
+    },
+    {
+      "id": "e2e000000000000000000002",
+      "name": "Tobias Reed",
+      "league": "NFL",
+      "position": "QB",
+      "team": "Riverton Ironmen",
+      "jersey": "14",
+      "college": "Alabama",
+      "tier": "star",
+      "popularity": 94,
+      "experience": 8
+    },
+    {
+      "id": "e2e000000000000000000003",
+      "name": "Marcus Hale",
+      "league": "NFL",
+      "position": "WR",
+      "team": "Summit Falcons",
+      "jersey": "21",
+      "college": "Alabama",
+      "tier": "star",
+      "popularity": 88,
+      "experience": 7
+    },
+    {
+      "id": "e2e000000000000000000004",
+      "name": "Jalen Crowe",
+      "league": "NFL",
+      "position": "RB",
+      "team": "Riverton Ironmen",
+      "jersey": "28",
+      "college": "Alabama",
+      "tier": "star",
+      "popularity": 82,
+      "experience": 6
+    },
+    {
+      "id": "e2e000000000000000000005",
+      "name": "Dorian Fisk",
+      "league": "NFL",
+      "position": "LB",
+      "team": "Summit Falcons",
+      "jersey": "35",
+      "college": "Alabama",
+      "tier": "star",
+      "popularity": 75,
+      "experience": 9
+    },
+    {
+      "id": "e2e000000000000000000006",
+      "name": "Caleb Ostrander",
+      "league": "NFL",
+      "position": "CB",
+      "team": "Riverton Ironmen",
+      "jersey": "42",
+      "college": "Alabama",
+      "tier": "starter",
+      "popularity": 62,
+      "experience": 5
+    },
+    {
+      "id": "e2e000000000000000000007",
+      "name": "Reggie Banfield",
+      "league": "NFL",
+      "position": "S",
+      "team": "Summit Falcons",
+      "jersey": "49",
+      "college": "Alabama",
+      "tier": "starter",
+      "popularity": 58,
+      "experience": 4
+    },
+    {
+      "id": "e2e000000000000000000008",
+      "name": "Owen Pruitt",
+      "league": "NFL",
+      "position": "TE",
+      "team": "Riverton Ironmen",
+      "jersey": "56",
+      "college": "Alabama",
+      "tier": "starter",
+      "popularity": 55,
+      "experience": 6
+    },
+    {
+      "id": "e2e000000000000000000009",
+      "name": "Trey Lindqvist",
+      "league": "NFL",
+      "position": "DE",
+      "team": "Summit Falcons",
+      "jersey": "63",
+      "college": "Alabama",
+      "tier": "starter",
+      "popularity": 51,
+      "experience": 3
+    },
+    {
+      "id": "e2e00000000000000000000a",
+      "name": "Isaiah Mercer",
+      "league": "NFL",
+      "position": "WR",
+      "team": "Riverton Ironmen",
+      "jersey": "70",
+      "college": "Alabama",
+      "tier": "starter",
+      "popularity": 47,
+      "experience": 2
+    },
+    {
+      "id": "e2e00000000000000000000b",
+      "name": "Nate Holloway",
+      "league": "NFL",
+      "position": "G",
+      "team": "Summit Falcons",
+      "jersey": "77",
+      "college": "Alabama",
+      "tier": "role",
+      "popularity": 38,
+      "experience": 5
+    },
+    {
+      "id": "e2e00000000000000000000c",
+      "name": "Wes Abernathy",
+      "league": "NFL",
+      "position": "OT",
+      "team": "Riverton Ironmen",
+      "jersey": "84",
+      "college": "Alabama",
+      "tier": "role",
+      "popularity": 33,
+      "experience": 4
+    },
+    {
+      "id": "e2e00000000000000000000d",
+      "name": "Damon Kettering",
+      "league": "NFL",
+      "position": "DT",
+      "team": "Summit Falcons",
+      "jersey": "91",
+      "college": "Alabama",
+      "tier": "role",
+      "popularity": 29,
+      "experience": 3
+    },
+    {
+      "id": "e2e00000000000000000000e",
+      "name": "Luis Navarro",
+      "league": "NFL",
+      "position": "C",
+      "team": "Riverton Ironmen",
+      "jersey": "98",
+      "college": "Alabama",
+      "tier": "role",
+      "popularity": 24,
+      "experience": 6
+    },
+    {
+      "id": "e2e00000000000000000000f",
+      "name": "Kyle Brannigan",
+      "league": "NFL",
+      "position": "FB",
+      "team": "Summit Falcons",
+      "jersey": "6",
+      "college": "Alabama",
+      "tier": "deep",
+      "popularity": 12,
+      "experience": 2
+    },
+    {
+      "id": "e2e000000000000000000010",
+      "name": "Shane Whitlock",
+      "league": "NFL",
+      "position": "LS",
+      "team": "Riverton Ironmen",
+      "jersey": "13",
+      "college": "Alabama",
+      "tier": "deep",
+      "popularity": 4,
+      "experience": 11
+    },
+    {
+      "id": "e2e000000000000000000011",
+      "name": "Andre Calloway",
+      "league": "NBA",
+      "position": "F",
+      "team": "Lakeshore Pines",
+      "jersey": "20",
+      "college": "Duke",
+      "tier": "star",
+      "popularity": 91,
+      "experience": 8
+    },
+    {
+      "id": "e2e000000000000000000012",
+      "name": "Miles Okafor",
+      "league": "NBA",
+      "position": "C",
+      "team": "Harbor City Comets",
+      "jersey": "27",
+      "college": "Duke",
+      "tier": "star",
+      "popularity": 79,
+      "experience": 6
+    },
+    {
+      "id": "e2e000000000000000000013",
+      "name": "Grant Delacroix",
+      "league": "NBA",
+      "position": "G",
+      "team": "Lakeshore Pines",
+      "jersey": "34",
+      "college": "Duke",
+      "tier": "starter",
+      "popularity": 60,
+      "experience": 4
+    },
+    {
+      "id": "e2e000000000000000000014",
+      "name": "Victor Ames",
+      "league": "NBA",
+      "position": "F",
+      "team": "Harbor City Comets",
+      "jersey": "41",
+      "college": "Duke",
+      "tier": "starter",
+      "popularity": 49,
+      "experience": 3
+    },
+    {
+      "id": "e2e000000000000000000015",
+      "name": "Jordan Pike",
+      "league": "NBA",
+      "position": "G",
+      "team": "Lakeshore Pines",
+      "jersey": "48",
+      "college": "Duke",
+      "tier": "role",
+      "popularity": 30,
+      "experience": 2
+    },
+    {
+      "id": "e2e000000000000000000016",
+      "name": "Rashad Ellery",
+      "league": "NBA",
+      "position": "G",
+      "team": "Harbor City Comets",
+      "jersey": "55",
+      "college": "Kentucky",
+      "tier": "star",
+      "popularity": 86,
+      "experience": 7
+    },
+    {
+      "id": "e2e000000000000000000017",
+      "name": "Corey Lundgren",
+      "league": "NFL",
+      "position": "QB",
+      "team": "Summit Falcons",
+      "jersey": "62",
+      "college": "Michigan",
+      "tier": "star",
+      "popularity": 84,
+      "experience": 10
+    },
+    {
+      "id": "e2e000000000000000000018",
+      "name": "Elijah Brandt",
+      "league": "NFL",
+      "position": "WR",
+      "team": "Riverton Ironmen",
+      "jersey": "69",
+      "college": "LSU",
+      "tier": "star",
+      "popularity": 80,
+      "experience": 5
+    },
+    {
+      "id": "e2e000000000000000000019",
+      "name": "Darius Quint",
+      "league": "NBA",
+      "position": "F",
+      "team": "Lakeshore Pines",
+      "jersey": "76",
+      "college": "Texas",
+      "tier": "star",
+      "popularity": 77,
+      "experience": 9
+    },
+    {
+      "id": "e2e00000000000000000001a",
+      "name": "Felix Harrow",
+      "league": "NBA",
+      "position": "G",
+      "team": "Harbor City Comets",
+      "jersey": "83",
+      "college": "Kansas",
+      "tier": "starter",
+      "popularity": 63,
+      "experience": 6
+    },
+    {
+      "id": "e2e00000000000000000001b",
+      "name": "Brady Coltrane",
+      "league": "NFL",
+      "position": "QB",
+      "team": "Summit Falcons",
+      "jersey": "90",
+      "college": "Texas Tech",
+      "tier": "star",
+      "popularity": 92,
+      "experience": 9
+    },
+    {
+      "id": "e2e00000000000000000001c",
+      "name": "Simon Achebe",
+      "league": "NFL",
+      "position": "RB",
+      "team": "Riverton Ironmen",
+      "jersey": "97",
+      "college": "Penn State",
+      "tier": "starter",
+      "popularity": 57,
+      "experience": 4
+    },
+    {
+      "id": "e2e00000000000000000001d",
+      "name": "Kendrick Lowe",
+      "league": "NFL",
+      "position": "WR",
+      "team": "Summit Falcons",
+      "jersey": "5",
+      "college": "Oregon",
+      "tier": "starter",
+      "popularity": 52,
+      "experience": 3
+    },
+    {
+      "id": "e2e00000000000000000001e",
+      "name": "Paul Varga",
+      "league": "NFL",
+      "position": "DE",
+      "team": "Riverton Ironmen",
+      "jersey": "12",
+      "college": "Ohio State",
+      "tier": "role",
+      "popularity": 36,
+      "experience": 5
+    },
+    {
+      "id": "e2e00000000000000000001f",
+      "name": "Theo Marchetti",
+      "league": "NBA",
+      "position": "F",
+      "team": "Lakeshore Pines",
+      "jersey": "19",
+      "college": "UCLA",
+      "tier": "role",
+      "popularity": 27,
+      "experience": 4
+    },
+    {
+      "id": "e2e000000000000000000020",
+      "name": "Gavin Rourke",
+      "league": "NFL",
+      "position": "LB",
+      "team": "Riverton Ironmen",
+      "jersey": "26",
+      "college": "Tennessee",
+      "tier": "role",
+      "popularity": 22,
+      "experience": 2
+    },
+    {
+      "id": "e2e000000000000000000021",
+      "name": "Malik Stroud",
+      "league": "NBA",
+      "position": "G",
+      "team": "Lakeshore Pines",
+      "jersey": "33",
+      "college": "UConn",
+      "tier": "starter",
+      "popularity": 46,
+      "experience": 3
+    },
+    {
+      "id": "e2e000000000000000000022",
+      "name": "Henry Castellano",
+      "league": "NBA",
+      "position": "F",
+      "team": "Harbor City Comets",
+      "jersey": "40",
+      "college": "North Carolina",
+      "tier": "role",
+      "popularity": 25,
+      "experience": 5
+    },
+    {
+      "id": "e2e000000000000000000023",
+      "name": "Ronan Tibbs",
+      "league": "NBA",
+      "position": "C",
+      "team": "Lakeshore Pines",
+      "jersey": "47",
+      "college": "Purdue",
+      "tier": "starter",
+      "popularity": 50,
+      "experience": 4
+    }
+  ]
+}

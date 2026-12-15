@@ -1,8 +1,13 @@
 # Docs
 
+**Start with [backlog.md](backlog.md)**: everything still outstanding, including the CI/CD improvements and the go-live steps.
+
 Diagrams reflect the current code, not a target design — update them alongside the code they describe.
 
 - [architecture.md](architecture.md) — system container diagram + backend module layering
 - [state-diagrams.md](state-diagrams.md) — Daily mode and Endless/Mascot (`StreakGame`) state machines
 - [sequence-diagrams.md](sequence-diagrams.md) — daily guess flow, endless/mascot round flow, ESPN background sync
 - [hosting.md](hosting.md) — hosting proposal for ~1K users: options compared, recommended setup, deployment checklist (a plan, not the current deployment)
+- [round-tokens.md](round-tokens.md) — signed round tokens that keep the answer hidden until a round is over
+- [security.md](security.md) — threat model, controls, attack-pass findings, residual risks and the owner's security checklist
+- [testing.md](testing.md) — unit tests and the Playwright end-to-end suite: running it, seed data, debugging with the trace viewer

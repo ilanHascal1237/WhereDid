@@ -1,0 +1,5 @@
+# Everything needed to run the test suite: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest==9.2.0
+# Required by fastapi.testclient.TestClient (starlette prefers httpx2 over httpx)
+httpx2==2.18.1

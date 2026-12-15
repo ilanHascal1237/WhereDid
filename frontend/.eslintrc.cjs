@@ -6,7 +6,14 @@ module.exports = {
     'plugin:@typescript-eslint/recommended',
     'plugin:react-hooks/recommended',
   ],
-  ignorePatterns: ['dist', '.eslintrc.cjs'],
+  ignorePatterns: ['dist', 'dist-e2e', 'playwright-report', 'test-results', '.eslintrc.cjs'],
   parser: '@typescript-eslint/parser',
   plugins: ['react-hooks'],
+  overrides: [
+    {
+      // Playwright tests and config run in Node, not the browser.
+      files: ['e2e/**/*.ts', 'playwright.config.ts'],
+      env: { browser: false, node: true },
+    },
+  ],
 }

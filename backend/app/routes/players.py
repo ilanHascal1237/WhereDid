@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from app.db import get_players_collection
-from app.services import public_player
+from app.services import ACTIVE_ONLY, public_player
 from bson.objectid import ObjectId
 
 router = APIRouter(prefix="/players", tags=["players"])
@@ -11,14 +11,14 @@ router = APIRouter(prefix="/players", tags=["players"])
 MAX_QUERY_LENGTH = 100
 
 @router.get("/search")
-async def search_players(q: str):
+def search_players(q: str):
     """Search for players by name"""
     if len(q) > MAX_QUERY_LENGTH:
         raise HTTPException(status_code=400, detail=f"Query too long (max {MAX_QUERY_LENGTH} characters)")
     players_collection = get_players_collection()
     # Only return minimal public fields (id + name). Do not expose team/position/league/jersey/height/weight.
     results = list(players_collection.find(
-        {"name": {"$regex": re.escape(q), "$options": "i"}},
+        {"name": {"$regex": re.escape(q), "$options": "i"}, **ACTIVE_ONLY},
         {"_id": 1, "name": 1}
     ).limit(10))
 
@@ -34,7 +34,7 @@ async def search_players(q: str):
 
 
 @router.get("/colleges")
-async def get_colleges(q: Optional[str] = None):
+def get_colleges(q: Optional[str] = None):
     """Return a list of distinct college names (optionally filtered by a query).
 
     This helps the frontend provide type-ahead suggestions for college names.
@@ -42,6 +42,8 @@ async def get_colleges(q: Optional[str] = None):
     if q is not None and len(q) > MAX_QUERY_LENGTH:
         raise HTTPException(status_code=400, detail=f"Query too long (max {MAX_QUERY_LENGTH} characters)")
     players_collection = get_players_collection()
+    # Inactive (retired) players are included on purpose: a past daily's
+    # answer may be a college that only retired players attended.
     query = {"college": {"$ne": None}}
     if q:
         # case-insensitive substring match
@@ -57,7 +59,7 @@ async def get_colleges(q: Optional[str] = None):
 
 
 @router.get("/{player_id}")
-async def get_player(player_id: str):
+def get_player(player_id: str):
     """Get player details by ID"""
     players_collection = get_players_collection()
     # Validate player_id as ObjectId; if invalid, return 404 instead of 500
