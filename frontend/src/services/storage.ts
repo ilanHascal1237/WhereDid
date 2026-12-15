@@ -17,3 +17,28 @@ export function saveJSON(key: string, value: unknown) {
     // Progress just won't persist across refreshes
   }
 }
+
+/**
+ * Finished Daily games, keyed by the server's canonical challenge date
+ * ("YYYY-MM-DD"). Keying by date makes recording idempotent: replaying or
+ * refreshing a finished day overwrites the same entry instead of counting
+ * twice.
+ */
+export interface DailyResult {
+  won: boolean
+  guesses: number
+  maxGuesses: number
+  difficulty: string
+}
+
+export const DAILY_RESULTS_KEY = 'wheredid:dailyResults'
+
+export const loadDailyResults = (): Record<string, DailyResult> =>
+  loadJSON<Record<string, DailyResult>>(DAILY_RESULTS_KEY, {})
+
+export function recordDailyResult(date: string, result: DailyResult) {
+  const all = loadDailyResults()
+  if (all[date]) return // first finish of the day is the one that counts
+  all[date] = result
+  saveJSON(DAILY_RESULTS_KEY, all)
+}

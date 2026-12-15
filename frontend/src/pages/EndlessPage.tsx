@@ -1,13 +1,14 @@
 import React, { useState } from 'react'
 import { gameService } from '../services/gameService'
-import { Difficulty, League } from '../types'
+import { Difficulty, League, Player } from '../types'
 import StreakGame, { STARTING_LIVES } from '../components/StreakGame'
 import PlayerCard from '../components/PlayerCard'
-import OptionPicker, { DIFFICULTY_OPTIONS } from '../components/OptionPicker'
+import OptionPicker, { DIFFICULTY_OPTIONS, Option } from '../components/OptionPicker'
 import { loadJSON, saveJSON } from '../services/storage'
+import { bestScoreKey } from '../services/stats'
 import './GamePage.css'
 
-const LEAGUE_OPTIONS: { value: League; label: string }[] = [
+const LEAGUE_OPTIONS: Option<League>[] = [
   { value: 'all', label: 'NBA + NFL' },
   { value: 'NBA', label: 'NBA' },
   { value: 'NFL', label: 'NFL' },
@@ -22,7 +23,7 @@ const EndlessPage: React.FC = () => {
   const settings = (
     <div className="settings-panel">
       <p className="mode-intro">
-        Guess the college for as many players as you can. One guess each —
+        Guess the college for as many players as you can. One guess each, and
         you have {STARTING_LIVES} lives.
       </p>
       <OptionPicker
@@ -53,7 +54,8 @@ const EndlessPage: React.FC = () => {
     <div className="game-page">
       <div className="game-container">
         <StreakGame
-          bestScoreKey={`endless:${league}:${difficulty}`}
+          bestScoreKey={bestScoreKey.endless(league, difficulty)}
+          loadingLabel="Finding a player…"
           settings={settings}
           fetchRound={async (seenIds) => {
             const round = await gameService.getEndlessPlayer(league, difficulty, seenIds)
@@ -65,7 +67,7 @@ const EndlessPage: React.FC = () => {
           }}
           checkGuess={async (playerId, guess) => {
             let correct = false
-            let player = null
+            let player: Player | null = null
             if (guess) {
               const result = await gameService.submitGuess(playerId, guess, difficulty)
               correct = result.correct

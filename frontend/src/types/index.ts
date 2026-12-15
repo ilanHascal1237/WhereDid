@@ -5,14 +5,32 @@ export type League = 'all' | 'NBA' | 'NFL'
 export interface Player {
   id: string
   name: string
-  // Minimal public player shape: only id, name and optional non-sensitive fields.
-  // Do NOT include team/position/jerseyNumber/height/weight.
+  // Public player shape. Nothing here may reveal the college until the
+  // round ends (see the reveal-only fields below).
   league?: 'NBA' | 'NFL'
   imageUrl?: string
+  // Optional on every payload (newer API). None reveal the college.
+  team?: string
+  position?: string
+  jersey?: string
+  tier?: PlayerTier
   // Only present once the answer is revealed
   college?: string
   collegeLogo?: string
+  // Optional reveal-only extras (newer API)
+  experience?: number
+  popularity?: number // 0-100
+  notable?: boolean
+  fameReasons?: string[]
+  // Not in the API yet; ResultTicket keeps a "Class of {year}" slot for it.
+  classYear?: number | string
 }
+
+export type PlayerTier = 'star' | 'starter' | 'role' | 'deep'
+
+// Result of one guess. 'close' (e.g. right conference) is reserved for when
+// the API reports it; today every miss is 'wrong'.
+export type GuessOutcome = 'correct' | 'close' | 'wrong'
 
 export interface GameState {
   currentPlayer: Player | null
@@ -21,6 +39,10 @@ export interface GameState {
   maxGuesses: number
   gameStatus: 'playing' | 'won' | 'lost'
   hints: string[]
+  // Per-guess outcome, parallel to `guesses`. Optional: games saved before
+  // this existed don't have it, and are treated as all-wrong except a final
+  // winning guess.
+  guessOutcomes?: GuessOutcome[]
   // Canonical "YYYY-MM-DD" date this challenge belongs to, as returned by the
   // backend's /game/daily-challenge `date` field. Null until a challenge has
   // been loaded. This is the source of truth for daily persistence/streak

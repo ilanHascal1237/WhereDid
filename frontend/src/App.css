@@ -1,11 +1,13 @@
+/* App shell: field background, header, footer, segmented control. */
+
 .app {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 36px 0 48px;
-  box-sizing: border-box;
+  padding: var(--space-6) 0 var(--space-7);
   background:
     repeating-linear-gradient(
       90deg,
@@ -14,104 +16,188 @@
       transparent 1px,
       transparent 64px
     ),
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(227, 164, 48, 0.12), transparent),
+    radial-gradient(ellipse 80% 50% at 50% -10%, var(--field-glow), transparent),
     linear-gradient(180deg, var(--field) 0%, var(--field-dark) 100%);
 }
 
+.skip-link {
+  position: absolute;
+  left: var(--space-3);
+  top: calc(-1 * var(--space-7) - var(--space-3));
+  z-index: 100;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-fg);
+  text-decoration: none;
+}
+.skip-link:focus {
+  top: var(--space-3);
+}
+
 .app-header {
+  width: 100%;
+  max-width: var(--content-width);
+  padding: 0 var(--space-4);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 28px;
-  animation: dropIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+  animation: dropIn var(--duration-enter) var(--ease-out) both;
+}
+
+.app-title-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
 }
 
 .app-header h1 {
+  grid-column: 2;
   margin: 0;
-  color: var(--cream);
+  color: var(--on-field);
   font-family: var(--font-display);
-  font-weight: 900;
-  font-size: 3em;
-  letter-spacing: 0.01em;
-  text-shadow: 0 3px 0 var(--field-dark), 0 10px 24px var(--shadow-deep);
-  position: relative;
+  font-weight: var(--weight-black);
+  font-size: var(--text-3xl);
+  letter-spacing: var(--tracking-tight);
+  text-shadow: var(--shadow-title);
+  text-align: center;
 }
 
 .app-header h1::after {
   content: '';
   display: block;
-  width: 56px;
-  height: 4px;
-  margin: 10px auto 0;
-  background: var(--gold);
-  border-radius: 2px;
+  width: var(--space-8);
+  height: var(--space-1);
+  margin: var(--space-3) auto 0;
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+}
+
+.header-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.header-actions.start {
+  grid-column: 1;
+  justify-self: start;
+}
+.header-actions.end {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* Round icon button on the field (help, stats, theme). */
+.icon-button {
+  width: var(--tap-target);
+  height: var(--tap-target);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--field-control);
+  color: var(--on-field-soft);
+  box-shadow: none;
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--field-control-hover);
+  color: var(--on-field);
+  box-shadow: none;
+}
+.icon-button svg {
+  width: var(--space-5);
+  height: var(--space-5);
 }
 
 .app-header .option-picker {
-  animation: dropIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+  animation: dropIn var(--duration-enter) var(--ease-out) 0.1s both;
 }
 
+/* Segmented control on the field (mode picker). */
 .app-header .option-button {
-  background: rgba(244, 234, 216, 0.08);
-  color: var(--cream-dim);
+  background: var(--field-control);
+  color: var(--on-field-soft);
   box-shadow: none;
 }
-
-.app-header .option-button:hover {
-  background: rgba(244, 234, 216, 0.16);
-  color: var(--cream);
+.app-header .option-button:hover:not(:disabled) {
+  background: var(--field-control-hover);
+  color: var(--on-field);
+  box-shadow: none;
+}
+.app-header .option-button.selected,
+.app-header .option-button.selected:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: var(--shadow-button);
 }
 
-.app-header .option-button.selected {
-  background: var(--gold);
-  color: var(--gold-ink);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+.app-main {
+  width: 100%;
+  display: flex;
+  justify-content: center;
 }
 
+.app-footer {
+  margin-top: var(--space-5);
+  padding: 0 var(--space-4);
+  color: var(--on-field-faint);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+/* Segmented control on the ticket (difficulty, league). */
 .option-picker {
   display: flex;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .option-button {
-  background: var(--cream-dim);
-  color: var(--ink-soft);
+  background: var(--pill-bg);
+  color: var(--pill-fg);
   border: none;
-  border-radius: 999px;
-  padding: 8px 20px;
+  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-5);
+  min-height: var(--control-sm);
   font-family: var(--font-body);
-  font-weight: 700;
-  font-size: 0.85em;
+  font-weight: var(--weight-bold);
+  font-size: var(--text-sm);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  box-shadow: inset 0 0 0 1px rgba(27, 42, 33, 0.08);
-  transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease;
+  letter-spacing: var(--tracking-wide);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
-
 .option-button:hover:not(:disabled) {
+  background: var(--pill-bg);
+  color: var(--text);
   transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
-
-.option-button.selected {
-  background: var(--ink);
-  color: var(--gold-bright);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
+.option-button.selected,
+.option-button.selected:hover:not(:disabled) {
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+  box-shadow: var(--shadow-button);
 }
-
 .option-button:disabled {
-  cursor: not-allowed;
+  background: var(--pill-bg);
+  color: var(--pill-fg);
   opacity: 0.55;
-  transform: none;
+}
+.option-button.selected:disabled {
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+  opacity: 0.8;
 }
 
 .settings-panel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  animation: riseIn 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  gap: var(--space-4);
+  animation: riseIn var(--duration-slow) var(--ease-out) both;
 }
 
 .mode-intro {
@@ -119,87 +205,105 @@
   text-align: center;
   font-family: var(--font-display);
   font-style: italic;
-  font-size: 1.1em;
-  color: var(--ink);
+  font-size: var(--text-md);
+  color: var(--text);
   opacity: 0.85;
-}
-
-.streak {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-style: normal;
-  color: var(--brick-deep);
-  display: inline-block;
-  animation: pulse 1.6s ease-in-out infinite;
 }
 
 .settings-help {
   margin: 0;
   text-align: center;
-  color: var(--ink-soft);
-  font-size: 0.82em;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+}
+
+.locked-note {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
 }
 
 /* Phones: smaller title and pickers so the game card starts higher. */
 @media (max-width: 480px) {
   .app {
-    padding: 16px 0 32px;
+    padding: var(--space-4) 0 var(--space-6);
   }
 
   .app-header {
-    gap: 10px;
-    margin-bottom: 16px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+    padding: 0 var(--space-3);
   }
 
   .app-header h1 {
-    font-size: 2.2em;
+    font-size: var(--text-2xl);
   }
 
   .app-header h1::after {
-    margin-top: 6px;
+    margin-top: var(--space-2);
+  }
+
+  .icon-button {
+    width: var(--control-sm);
+    height: var(--control-sm);
   }
 
   .option-button {
-    padding: 8px 14px;
+    padding: var(--space-2) var(--space-4);
   }
 
   .mode-intro {
-    font-size: 1em;
+    font-size: var(--text-base);
   }
 
   .settings-panel {
-    gap: 12px;
+    gap: var(--space-3);
   }
 }
 
-@keyframes dropIn {
-  from {
-    opacity: 0;
-    transform: translateY(-14px);
+/* Phones: three header buttons plus a centered wordmark don't fit, so the
+   row becomes help | wordmark | theme+stats with a smaller wordmark. */
+@media (max-width: 420px) {
+  .app-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-2);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  .app-header h1 {
+    font-size: var(--text-2xl-sm);
+  }
+  .icon-button {
+    width: var(--control-sm);
+    height: var(--control-sm);
+  }
+  .header-actions {
+    gap: var(--space-1);
   }
 }
 
-@keyframes riseIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
+/* Very narrow phones: header buttons go on their own row so the wordmark is
+   never squeezed. */
+@media (max-width: 339px) {
+  .app-title-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    row-gap: var(--space-2);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  .app-header h1 {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .header-actions.start,
+  .header-actions.end {
+    grid-row: 2;
+  }
+  .header-actions.end {
+    grid-column: 2;
   }
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.08);
-  }
+.app-main:focus {
+  outline: none;
 }

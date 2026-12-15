@@ -1,0 +1,126 @@
+# WhereDid design system
+
+The frontend has one visual identity: a **night-time stadium "field"** (deep pine, faint yard lines, a gold glow) with the game on a **cream "ticket"** card. Gold is the accent. Correct is grass green and wrong is brick red. This document covers the tokens that encode that look, the components built on them, their states, and the rules for changing either.
+
+Source of truth: [`frontend/src/index.css`](../frontend/src/index.css). If this doc and the CSS disagree, the CSS wins. Fix the doc.
+
+Reference mockups: `docs/mockups/design-board.html`, which is on the main checkout and not in this branch. Before and after screenshots: [`images/ui-pass/`](../images/ui-pass).
+
+## Rules
+
+1. **Components use tokens only.** No hex, `rgb()`, `px` sizes, font sizes, weights, radii or shadows in component CSS. If a value is missing, add a token to `index.css` first. Allowed raw values: border widths (1px, 1.5px, 2px), `0`, percentages, transforms, and media-query breakpoints (CSS can't read variables there).
+2. **Palette tokens (`--palette-*`) are only referenced from `index.css`.** Components use semantic tokens (`--surface`, `--text`, `--success` and so on), so the dark theme works by re-pointing semantic tokens.
+3. **One type scale and one spacing scale.** Pick the nearest step. Don't add an in-between size for one component.
+4. **Color never carries meaning alone.** Correct and wrong rows also say "Correct" and "Wrong". Lives have an `aria-label`. The recent-days squares show the guess count or an X.
+5. **Every interactive element has all five states:** default, hover, active, focus-visible and disabled. Inherit them from the base `button` or `.option-button` styles where you can.
+6. **Respect reduced motion.** All animation goes through the shared keyframes in `index.css`, and the `prefers-reduced-motion` block switches it off globally.
+7. **Phones first.** Everything has to work at 360px with no horizontal scroll. Tap targets are at least `--tap-target` (44px), except small pills (`--control-sm`, 36px). Inputs stay at `--text-base` (16px) or larger so iOS doesn't zoom.
+
+## Tokens
+
+### Color: the field (page)
+
+The page is always dark. These tokens don't change with the theme.
+
+| Token | Use |
+| --- | --- |
+| `--field`, `--field-dark` | Page gradient |
+| `--field-line`, `--field-glow` | Yard lines, top glow |
+| `--on-field`, `--on-field-soft`, `--on-field-faint` | Text on the field: wordmark, header, footer |
+| `--field-control`, `--field-control-hover` | Translucent buttons on the field: mode picker, icon buttons |
+
+### Color: the ticket (card)
+
+Light is cream and dark is pine. Dark applies under `prefers-color-scheme: dark` unless the player forced light, or when `<html data-theme="dark">` is set.
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--surface` | cream | pine | Card background |
+| `--surface-sunken` | ink 4% | cream 4% | Inner panels (hints, guesses) |
+| `--surface-raised` | cream | lighter pine | Popovers, photo frame |
+| `--text`, `--text-soft`, `--text-faint` | ink / 68% / 45% | cream / 72% / 48% | Body, secondary, placeholder |
+| `--border`, `--border-strong` | ink 10% / 18% | cream 10% / 20% | Hairlines, outline buttons |
+| `--perforation`, `--perforation-strong` | | | Dashed ticket edge, tear line, locked hints |
+| `--chip-bg`, `--chip-fg` | ink on gold text | gold on ink text | Chips, selected pills |
+| `--pill-bg`, `--pill-fg` | | | Unselected pills |
+| `--hover-tint`, `--highlight` | | | Hover wash, active suggestion, fresh hint |
+| `--input-bg`, `--input-border` | | | Text inputs |
+| `--disabled-bg`, `--disabled-fg` | | | Disabled buttons |
+| `--skeleton`, `--skeleton-shine` | | | Loading shimmer |
+
+### Color: accent and feedback
+
+| Token | Use |
+| --- | --- |
+| `--accent`, `--accent-hover`, `--accent-fg`, `--accent-soft` | Primary buttons, focus ring, underline marks |
+| `--success`, `--success-text`, `--success-bg` | Correct panels, the "Solved" stamp, the copy toast |
+| `--danger`, `--danger-text`, `--danger-bg` | Wrong panels, errors, the "Out of guesses" stamp, the streak |
+| `--state-correct-bg/fg` | Filled guess row, trail square or pip for a correct guess |
+| `--state-close-bg/fg` | Same, for a "close" guess. Reserved until the API reports it (for example, right conference) |
+| `--state-wrong-bg/fg` | Same, for a wrong guess |
+| `--empty-slot` | Dashed outline for an unused guess |
+| `--scoreboard-bg/fg/value`, `--life`, `--life-lost` | The Endless and Mascot scoreboard, which stays dark in both themes |
+
+### Type
+
+Families: `--font-display` (Fraunces) for the wordmark, player names, answers and section titles. `--font-body` (Archivo) for UI and hints. `--font-mono` (JetBrains Mono) for numbers, labels, chips and countdowns.
+
+| Token | Size | Use |
+| --- | --- | --- |
+| `--text-xs` | 12px | Chips, labels, stat captions |
+| `--text-sm` | 14px | Help text, pills, hint rungs, guess rows |
+| `--text-base` | 16px | Body, inputs, buttons |
+| `--text-md` | 18px | Intro line, start button |
+| `--text-lg` | 20px | Section titles, player name on phones |
+| `--text-xl` | 24px | Player name, status titles, stat numbers |
+| `--text-2xl-sm` | 32px | Answer, wordmark and mascot on phones |
+| `--text-2xl` | 36px | Answer on the result ticket, mascot name |
+| `--text-3xl` | 48px | Wordmark |
+
+Weights: `--weight-regular` 400, `--weight-medium` 500, `--weight-semibold` 600, `--weight-bold` 700, `--weight-black` 900. Line heights: `--leading-none`, `--leading-tight`, `--leading-normal`. Tracking: `--tracking-tight`, `--tracking-normal`, `--tracking-wide`, `--tracking-wider` and `--tracking-widest` (stamp).
+
+### Spacing, radius, elevation, motion
+
+- **Spacing** (4px base, matching the design board): `--space-0` 2, `--space-1` 4, `--space-2` 8, `--space-3` 12, `--space-4` 16, `--space-5` 24, `--space-6` 32, `--space-7` 48, `--space-8` 72.
+- **Radius:** `--radius-xs` 4 (stamp, pips), `--radius-sm` 6 (rows, rungs), `--radius-md` 10 (buttons, inputs, panels), `--radius-lg` 16 (cards, dialog), `--radius-pill`.
+- **Elevation:** `--shadow-button` / `-hover` / `-active` (the "pressable" bottom edge), `--shadow-card`, `--shadow-popover` (`-up` when it opens upward on touch), `--shadow-photo`, `--shadow-inset` (scoreboard), `--shadow-title`, `--shadow-logo` (a `filter`), `--shadow-glow`, `--focus-outline`, `--focus-ring`, `--scrim`.
+- **Motion:** `--ease-out`, `--ease-spring`, `--duration-fast` (0.15s), `--duration-base` (0.25s), `--duration-slow` (0.45s), `--duration-enter` (0.6s). Shared keyframes: `dropIn`, `riseIn`, `cardIn`, `bounceIn`, `pulse`, `shake`, `pop`, `shimmer`.
+- **Layout:** `--content-width` 600, `--tap-target` 44, `--control-sm` 36, plus component sizes (`--headshot-*`, `--logo-size`, `--trail-size`, `--notch-size`, `--life-size`, `--dialog-*`, `--popover-max-h*`).
+
+## Components and states
+
+| Component | File | States and notes |
+| --- | --- | --- |
+| **Button (primary)** | base `button` in `index.css` | Hover lifts 1px with a deeper shadow. Active presses down. Focus-visible gets a gold outline. Disabled is flat and muted, with no lift. |
+| **Button (secondary)** | `.button-secondary` | Transparent with a strong border. Hover gets a tint. Used for "Play Endless" and "Play Mascot". |
+| **Button (ghost)** | `.button-ghost` | Underlined text, for low-emphasis inline actions. |
+| **Skip button** | `.skip-button` | Secondary styling sized to match the Guess button. |
+| **Icon button** | `.icon-button` (App.css) | Round 44px button on the field. Always has an `aria-label`. |
+| **Segmented control** | `OptionPicker.tsx` | ARIA radio group with roving tabindex. Arrow keys, Home and End change the selection. Selected uses chip colors. Disabled is at 55% opacity (selected stays at 80% so the current choice is still readable). On the field it uses `--field-control` colors. |
+| **Ticket card** | `.game-container` | Perforated dashed edge. Switches theme via semantic tokens. |
+| **Player card** | `PlayerCard.tsx` | Headshot, falling back to initials if the image fails. Name, then a chip row. **Extension slots:** `badges` (for example, a fame-tier chip next to the league) and `details` (for example, team or position revealed after a guess). |
+| **Chip** | `.chip` | Mono uppercase pill. Variants such as tiers should be modifier classes (`.chip.tier-star`) with new semantic tokens. |
+| **Hint ladder** | `HintList.tsx` | Numbered rungs. **States:** unlocked, `fresh` (newest, highlighted), `locked` (dashed and italic, "Unlocks after your next guess"). Pass `revealed={n}` to turn on progressive hints. |
+| **Guess rows** | `GuessList.tsx` | Filled rows in the **correct**, **close** or **wrong** state, with a text label and an optional `note` on the right (for example, "Big East · right conference"). |
+| **Guess pips** | `GuessSlots.tsx` | Diamonds: empty, wrong or correct. They pop when filled. The "N guesses left" text is a polite live region. |
+| **College input** | `CollegeInput.tsx` | ARIA 1.2 combobox. **States:** default, hover (accent border), focus-visible (gold outline), busy (disabled with a spinner in the button), wrong (shake plus a danger border, triggered by `shakeKey`), duplicate (shake plus an inline notice, and the guess isn't spent), disabled. Suggestions open upward on touch devices. |
+| **Status message** | `StatusMessage.tsx` | `won`, `lost` or `info` variants, with an optional logo and actions. `role="status"`. |
+| **Result ticket** | `ResultTicket.tsx` + `.css` | Daily end-of-game stub (design board option A). It has a stamp, the answer, a sub line (player · team · class year, each only when present), a tear line, the trail, three stats, a countdown and Copy result. `won` and `lost` change the stamp color. Use the `extra` slot for a "did you know" line later. |
+| **Countdown** | `Countdown.tsx` | HH:MM:SS to midnight America/New_York. `role="timer"` with a coarse spoken label. |
+| **Loading** | `LoadingState.tsx` | A skeleton shaped like the player card, plus a locked-rung label ("Pulling today's player…"). |
+| **Error** | `ErrorState.tsx` | `offline`, `syncing` (gold, not red, because it's expected), `server`, `notFound` and `unknown`. Transient kinds retry on their own after a visible countdown. `role="alert"`. |
+| **Inline error** | `.inline-error` | A failed guess submit. The guess isn't counted. |
+| **Scoreboard** | `.scoreboard` (StreakGame) | Score (pops on change), diamond lives, best. Stays dark in both themes. |
+| **Dialog** | `InfoDialog.tsx` + `.css` | Native `<dialog>`: focus trap, Escape and backdrop click close it. Has How to play and Stats tabs and the theme picker. |
+
+## Theming
+
+- `services/theme.ts` stores `system`, `light` or `dark` in `localStorage['wheredid:theme']`. An inline script in `index.html` applies it before first paint.
+- The header icon flips between light and dark. The dialog footer also offers System.
+- To restyle for dark, change the semantic tokens in **both** dark blocks in `index.css`: the media-query block and the `[data-theme='dark']` block. They are intentionally identical.
+
+## Adding something new
+
+1. Check whether an existing component fits. If it nearly does, add a prop or slot instead of forking it.
+2. Need a new color? Add a semantic token with light and dark values (both dark blocks). Need a new size? Use the nearest scale step, and add a named layout token only for genuinely component-specific dimensions.
+3. Write all five interactive states, check 360px, check dark, check keyboard-only, and run `npm run lint && npm run build` in `frontend/`.
