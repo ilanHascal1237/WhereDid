@@ -209,7 +209,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
     }
   }
 
-  const streakNow = currentStreak(streak, gameState.date)
+  const streakNow = currentStreak(streak, gameState.date, gameState.gameStatus === 'lost')
   const finished = gameState.gameStatus !== 'playing'
   // Cheap (one localStorage scan) and only needed once the game is over.
   const dailyStats = finished ? computeDailyStats(gameState.date) : null
