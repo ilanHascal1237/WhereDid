@@ -1,0 +1,39 @@
+# Render Blueprint for the WhereDid API (free web service, Docker runtime).
+# Render dashboard > New > Blueprint > pick this repo. See docs/deploy.md.
+# Field reference: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: wheredid-api
+    runtime: docker
+    plan: free
+    region: virginia  # same AWS region as the Atlas cluster (us-east-1)
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: GAME_TZ
+        value: America/New_York
+      - key: AUTO_SYNC
+        value: "true"
+      - key: FRONTEND_URL
+        value: https://wheredid.pages.dev
+      - key: DATABASE_NAME
+        value: wheredid
+      # Render's default web port; uvicorn binds to $PORT (Dockerfile CMD)
+      - key: PORT
+        value: "10000"
+      # Render's edge is Cloudflare, which sets CF-Connecting-IP to the real
+      # client address and rejects requests that send their own. Used as the
+      # per-IP rate-limit key; X-Forwarded-For is only a fallback.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      # Atlas mongodb+srv:// connection string. Secret: Render prompts for it
+      # when the Blueprint is first created.
+      - key: MONGODB_URL
+        sync: false

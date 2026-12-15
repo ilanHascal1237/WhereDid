@@ -1,6 +1,11 @@
 # Deploy runbook
 
-Step-by-step setup for the stack in [hosting.md](hosting.md): **MongoDB Atlas M0** for data, **Railway** for the FastAPI backend (one container), and **Cloudflare Pages** for the React frontend.
+Step-by-step setup for the $0 stack in [hosting.md](hosting.md):
+
+- **MongoDB Atlas M0** for the data
+- **Render**, free web service, for the FastAPI backend (one Docker container, defined in [`render.yaml`](../render.yaml))
+- **Cloudflare Pages** for the React frontend, at <https://wheredid.pages.dev>
+- **UptimeRobot** (free) to ping `/health` so the Render service doesn't go to sleep
 
 Steps marked **[YOU]** need a person signed in to a provider dashboard, or a decision only the owner can make. Everything else is already in the repo.
 
@@ -8,40 +13,45 @@ Steps marked **[YOU]** need a person signed in to a provider dashboard, or a dec
 
 | File | Purpose |
 | --- | --- |
-| `.github/workflows/ci.yml` | On push and PR to `main` / `maxbranch`: backend `pytest` (Python 3.11, no live Mongo) and frontend `npm ci`, `npm run lint`, `npm run build` (Node 20) |
-| `railway.json` | Railway config-as-code: Dockerfile build from `backend/`, health check on `/health`, 1 replica, restart on failure, redeploy only when `backend/**` changes |
-| `backend/Dockerfile` | Container image for the API. It should run a **single** uvicorn worker on `$PORT` (see hosting.md, "Run one worker") |
+| `render.yaml` | Render Blueprint: one free web service, Docker runtime (`backend/Dockerfile`, context `backend/`), health check on `/health`, auto-deploy on every commit to `main`, and all non-secret env vars. `MONGODB_URL` is a secret (`sync: false`), so Render asks for it |
+| `backend/Dockerfile` | API image: Python 3.12, a **single** uvicorn worker on `$PORT` (see hosting.md, "Run one worker") |
+| `.github/workflows/ci.yml` | On push and PR to `main` / `maxbranch`: backend `pytest` (Python 3.12, no live Mongo), and frontend `npm ci`, `npm run lint`, `npm run build` (Node 20) |
 | `.github/dependabot.yml` | Weekly pip and npm update PRs, monthly GitHub Actions updates, all targeting `maxbranch` |
+| `frontend/.env.example` | Documents `VITE_API_URL`, the only frontend build variable |
 
 ## Values you'll collect along the way
-
-Keep these somewhere handy. You'll paste them into Railway and Cloudflare.
 
 | Name | Example | Comes from |
 | --- | --- | --- |
 | `MONGODB_URL` | `mongodb+srv://wheredid:<pw>@cluster0.abcde.mongodb.net/?retryWrites=true&w=majority` | Atlas, step 1 |
-| Railway API URL | `https://wheredid-api-production.up.railway.app` | Railway, step 2 |
-| Pages site URL | `https://wheredid.pages.dev` | Cloudflare, step 3 |
+| Render API URL | `https://wheredid-api.onrender.com` (Render adds a suffix if the name is taken) | Render, step 2 |
+| Pages site URL | `https://wheredid.pages.dev` | Cloudflare, step 4 |
+
+In the commands below, set `API` to your Render URL first:
+
+```bash
+API=https://wheredid-api.onrender.com
+```
 
 ---
 
 ## 0. Before you start
 
-- [ ] **[YOU]** Make sure CI is green on `main` (the Actions tab on GitHub). Railway and Cloudflare both deploy from `main`.
-- [ ] **[YOU]** Choose the daily-puzzle time zone (`GAME_TZ`). The default assumption is `America/New_York`.
+- [ ] **[YOU]** Make sure CI is green on `main` (the Actions tab on GitHub). Render and Cloudflare both deploy from `main`.
+- [ ] **[YOU]** Choose the daily-puzzle time zone. `render.yaml` sets `GAME_TZ=America/New_York`. To change it, edit `render.yaml` and push.
 - [ ] **[YOU]** Optional: in GitHub, Settings > Branches, add a protection rule on `main` that requires the `Backend (pytest)` and `Frontend (lint + build)` checks to pass.
 
 ## 1. MongoDB Atlas (M0, free)
 
-All **[YOU]**: Atlas has to be set up in its web UI.
+All **[YOU]**, because Atlas has to be set up in its web UI.
 
 1. Sign in at <https://cloud.mongodb.com> and create a project called `WhereDid`.
-2. **Create a cluster:** choose **M0 (Free)**, provider **AWS**, region **us-east-1 (N. Virginia)**, or whichever region you'll pick for Railway in step 2. Keep them in the same region.
+2. **Create a cluster:** choose **M0 (Free)**, provider **AWS**, region **us-east-1 (N. Virginia)**. That's the region `render.yaml` uses for the API (`region: virginia`). Keep the two in the same region.
 3. **Database Access > Add New Database User:**
    - Authentication: password. Username `wheredid`, with a long generated password.
-   - Privileges: **Read and write to any database**. Or, tighter: a custom role with `readWrite` on the `wheredid` database only.
-4. **Network Access > Add IP Address:** `0.0.0.0/0`. Railway's Hobby plan has no fixed outbound IP, so this is required. The strong password is what protects the database.
-5. **Connect > Drivers > Python:** copy the `mongodb+srv://...` string and put the real password in place of `<password>`. If the password has special characters, URL-encode them. This is your `MONGODB_URL`.
+   - Privileges: **Read and write to any database**. For tighter access, use a custom role with `readWrite` on the `wheredid` database only.
+4. **Network Access > Add IP Address:** `0.0.0.0/0`. Render's outbound addresses are shared and can change, so this is the simple option, and the strong password is what protects the database. If you'd rather allowlist, Render publishes outbound IP ranges per region (look for "outbound IPs" in the Render docs or the service's **Connect** menu). Add those instead, and update them if Render changes them.
+5. **Connect > Drivers > Python:** copy the `mongodb+srv://...` string and put the real password in place of `<password>`. URL-encode any special characters in the password. This is your `MONGODB_URL`.
 6. Optional check from your laptop:
    ```bash
    cd backend
@@ -49,48 +59,73 @@ All **[YOU]**: Atlas has to be set up in its web UI.
    ```
    It should print `{'ok': 1.0, ...}`.
 
-You don't need to create the `wheredid` database ahead of time. It's created on the first write, when the backend's ESPN sync runs.
+You don't need to create the `wheredid` database ahead of time. It's created on the first write.
 
-## 2. Railway (backend)
+## 2. Render (backend, free)
 
-1. **[YOU]** Sign in at <https://railway.com> with GitHub and pick the **Hobby** plan (about $5/month).
-2. **[YOU]** **New Project > Deploy from GitHub repo** and pick the WhereDid repo. Allow Railway's GitHub app access to the repo if asked.
-3. **[YOU]** Open the new service and go to **Settings**:
-   - **Source > Root Directory:** `backend`
-   - **Source > Branch:** `main`
-   - **Config-as-code > Railway Config File:** `/railway.json`. Railway doesn't look outside the root directory for this file, so the path has to be given explicitly, as an absolute path from the repo root.
-   - **Deploy > Region:** the same region as Atlas, for example US East.
-   - After saving, check that Settings shows Builder = Dockerfile and Healthcheck Path = `/health`. These come from `railway.json`.
-   - **Start command:** leave it empty so the Dockerfile's `CMD` is used. If you ever have to override it, use `uvicorn main:app --host 0.0.0.0 --port $PORT` (one worker).
-4. **[YOU]** **Variables** tab. Add:
-
-   | Variable | Value |
-   | --- | --- |
-   | `MONGODB_URL` | the Atlas string from step 1 |
-   | `DATABASE_NAME` | `wheredid` |
-   | `FRONTEND_URL` | `https://<your-project>.pages.dev` (you'll get the exact URL in step 3; put a placeholder for now and update it then) |
-   | `AUTO_SYNC` | `true` |
-   | `GAME_TZ` | `America/New_York` (or what you chose in step 0) |
-
-   Don't set `PORT`. Railway provides it.
-5. **[YOU]** **Settings > Networking > Generate Domain.** This gives you the public API URL, for example `https://wheredid-api-production.up.railway.app`. Write it down.
-6. Deploy (Railway starts one automatically after the variables change). In **Deployments > View logs**, look for:
-   - uvicorn starting on the Railway-assigned port,
-   - the ESPN sync starting and finishing within about 15 seconds on the first boot (the database is empty, so the sync runs),
-   - the health check passing, after which the deployment shows **Active**.
-7. Quick check from your laptop:
+1. **[YOU]** Sign in at <https://dashboard.render.com> with GitHub. No credit card is needed for the free plan.
+2. **[YOU]** **New > Blueprint**, connect the GitHub account, and pick the WhereDid repo. Branch: `main`. Render reads `render.yaml` from the repo root and shows one service, `wheredid-api` (free, Docker).
+3. **[YOU]** Render prompts for `MONGODB_URL` (it's marked `sync: false`, so it's never stored in the repo). Paste the Atlas string from step 1, then click **Apply**.
+4. Render builds `backend/Dockerfile` and starts the container. Don't set a start command: the Dockerfile's `CMD` runs one uvicorn worker. In the service's **Logs** tab, look for these lines:
+   - `Starting WhereDid API` with `"app_env": "production"` and `"cors_origins": ["https://wheredid.pages.dev"]`
+   - `MongoDB indexes ensured`
+   - `Player data is missing or stale; starting ESPN sync`, then `ESPN sync finished` with about 2,600 players. On the free plan's 0.1 CPU this can take a minute or two.
+5. **[YOU]** Copy the service URL from the top of the service page, for example `https://wheredid-api.onrender.com`.
+6. Quick check:
    ```bash
-   API=https://wheredid-api-production.up.railway.app
    curl -fsS $API/health
+   curl -fsS $API/ready          # 200 with "players": ~2600 once the sync finished
    curl -fsS "$API/game/daily-challenge?difficulty=easy" | head -c 300; echo
    ```
-   Wait a minute after the first boot before the second request: the daily challenge needs the sync to have filled the database.
 
-## 3. Cloudflare Pages (frontend)
+**Initial data.** A fresh database fills itself: with `AUTO_SYNC=true`, the API syncs from ESPN on startup whenever there are no players or the data is older than 7 days. You don't need to run anything. If you want to fill Atlas before the first deploy, or force a refresh, run the sync once from your laptop:
+
+```bash
+cd backend
+pip install -r requirements.txt
+MONGODB_URL='mongodb+srv://...' python scripts/sync_players.py
+```
+
+**What `render.yaml` sets.** These are the exact env vars on the service:
+
+| Variable | Value | Where it's set |
+| --- | --- | --- |
+| `MONGODB_URL` | your Atlas `mongodb+srv://` string | **[YOU]** in the Render prompt (secret) |
+| `APP_ENV` | `production` | `render.yaml` |
+| `GAME_TZ` | `America/New_York` | `render.yaml` |
+| `AUTO_SYNC` | `true` | `render.yaml` |
+| `FRONTEND_URL` | `https://wheredid.pages.dev` | `render.yaml` |
+| `DATABASE_NAME` | `wheredid` | `render.yaml` |
+| `PORT` | `10000` | `render.yaml` (Render's default web port) |
+| `CLIENT_IP_HEADER` | `CF-Connecting-IP` | `render.yaml` (see step 6) |
+| `TRUST_PROXY_HEADERS` | `true` | `render.yaml` (also the Docker default) |
+
+To change one of the non-secret values, edit `render.yaml` and push to `main`. Values defined in the Blueprint can be overwritten by the next Blueprint sync, so don't change them only in the dashboard. Optional extras like `LOG_LEVEL` or `GUESS_RATE_LIMIT_PER_MINUTE` are described in `backend/.env.example`.
+
+**Free-plan limits worth knowing:**
+
+- The service spins down after 15 minutes without inbound requests, and the next request waits about a minute while it starts. Step 3 prevents that.
+- Each workspace gets 750 free instance hours a month. One service kept awake all month uses at most 744, so **don't keep a second free service awake** in the same workspace, or both get suspended near the end of the month.
+- Render may restart free services at any time. That's harmless here: data lives in Atlas, and the in-memory rate-limit table just resets.
+
+## 3. Keep-alive (UptimeRobot, free)
+
+The keep-alive also keeps the weekly ESPN sync running, because the sync loop only runs while the process is awake.
+
+1. **[YOU]** Sign up at <https://uptimerobot.com> (free plan).
+2. **[YOU]** **Add New Monitor:**
+   - Type **HTTP(s)**
+   - URL `https://<your-render-url>/health`
+   - Interval **5 minutes**. Anything under 15 minutes keeps Render awake.
+
+   `/health` never touches the database, so a Mongo blip won't look like an outage.
+3. **[YOU]** Optional: add a second monitor on `/ready`, at a 15–30 minute interval, with alerts on. It returns 503 when Atlas is unreachable or there are no players, so it catches the problems `/health` deliberately ignores.
+
+## 4. Cloudflare Pages (frontend)
 
 Pages is configured in the dashboard, not from a file in the repo.
 
-1. **[YOU]** At <https://dash.cloudflare.com>, go to **Workers & Pages > Create > Pages > Connect to Git** and pick the WhereDid repo.
+1. **[YOU]** At <https://dash.cloudflare.com>, go to **Workers & Pages > Create > Pages > Connect to Git** and pick the WhereDid repo. Name the project `wheredid` so the URL is `https://wheredid.pages.dev`.
 2. **[YOU]** Build settings:
 
    | Setting | Value |
@@ -101,64 +136,100 @@ Pages is configured in the dashboard, not from a file in the repo.
    | Build command | `npm run build` |
    | Build output directory | `dist` |
 
-3. **[YOU]** Environment variables (set them for **Production**, and also for **Preview** if you want preview deploys to work):
+3. **[YOU]** Environment variables. Set them for **Production**, and also for **Preview** if you want preview deploys to work:
 
    | Variable | Value |
    | --- | --- |
-   | `VITE_API_URL` | the Railway URL from step 2.5, with **no trailing slash** |
+   | `VITE_API_URL` | the Render URL from step 2.5, with **no trailing slash** |
    | `NODE_VERSION` | `20` (matches CI) |
 
-   `VITE_API_URL` is baked into the JavaScript at build time. If you change it later, go to **Deployments > Retry deployment** to rebuild.
-4. **[YOU]** **Save and Deploy.** When it finishes, note the site URL, for example `https://wheredid.pages.dev`.
-5. **SPA routing:** the app has no client-side router today, so nothing extra is needed. Also, when there's no `404.html` in `dist`, Pages already serves `index.html` for unknown paths. If a router is added later and deep links return 404, add `frontend/public/_redirects` with this one line:
+   `VITE_API_URL` is baked into the JavaScript at build time. If you change it later, go to **Deployments > Retry deployment** to rebuild. See `frontend/.env.example`.
+4. **[YOU]** **Save and Deploy.** When it finishes, check that the site URL is `https://wheredid.pages.dev`. If Cloudflare gave you a different subdomain, put that URL in `FRONTEND_URL` in `render.yaml` and push.
+5. **SPA routing:** nothing extra is needed. When there's no `404.html` in `dist`, Pages serves `index.html` for unknown paths. If deep links ever return 404, add `frontend/public/_redirects` with this line:
    ```
    /*  /index.html  200
    ```
-6. **Preview deploys:** Pages builds a preview for every branch and PR (for example `https://maxbranch.wheredid.pages.dev`). Those origins aren't in the backend's CORS list, so API calls from previews fail unless you allow them (see step 4).
+6. **Preview deploys:** Pages builds a preview for every branch and PR, for example `https://maxbranch.wheredid.pages.dev`. Those origins aren't allowed by CORS unless you add them (step 5).
 
-## 4. CORS origins
+## 5. CORS origins
 
-The backend allows `localhost` plus the single origin in `FRONTEND_URL` (see `backend/main.py`).
+`FRONTEND_URL` holds a **comma-separated list** of allowed origins. `FRONTEND_URLS` and `CORS_ORIGINS` are aliases that are merged in.
 
-1. **[YOU]** In Railway > Variables, set `FRONTEND_URL` to the exact Pages URL from step 3.4: scheme included, no trailing slash, for example `https://wheredid.pages.dev`. Railway redeploys on its own.
-2. To check, run the following. The response should include `access-control-allow-origin: https://wheredid.pages.dev`:
-   ```bash
-   curl -sI -X OPTIONS "$API/game/daily-challenge" \
-     -H "Origin: https://wheredid.pages.dev" \
-     -H "Access-Control-Request-Method: GET" | grep -i access-control
-   ```
-3. If you serve the site from more than one origin (`pages.dev` plus a custom domain, or preview URLs), a single `FRONTEND_URL` isn't enough. The backend's `origins` list has to be extended, for example to read a comma-separated `FRONTEND_URLS` variable. That's a code change in `backend/main.py`.
+- [ ] `render.yaml` already sets `FRONTEND_URL=https://wheredid.pages.dev`.
+- [ ] **[YOU]** To allow more origins, list them all and push. For example, a custom domain plus a preview branch:
 
-## 5. Custom domain (optional)
+  ```
+  https://wheredid.pages.dev,https://wheredid.app,https://maxbranch.wheredid.pages.dev
+  ```
+
+  Wildcards aren't supported. `*` is rejected in production with a configuration error, and the service won't start.
+
+To check, run the following. The response should include `access-control-allow-origin: https://wheredid.pages.dev`:
+
+```bash
+curl -sI -X OPTIONS "$API/game/daily-challenge" \
+  -H "Origin: https://wheredid.pages.dev" \
+  -H "Access-Control-Request-Method: GET" | grep -i access-control
+```
+
+## 6. Verify the client IP (rate limiting)
+
+Guesses are rate-limited per client IP (`GUESS_RATE_LIMIT_PER_MINUTE`, default 30). Every request writes one JSON log line with a `client_ip` field, so you can check that the right address is used.
+
+**How the IP reaches the app on Render.** Render's edge is Cloudflare. Sources:
+
+- Render's [PocketBase guide](https://render.com/articles/host-pocketbase-on-render) says Cloudflare adds `CF-Connecting-IP` when it forwards a request to a public Render web service. If a client sends its own `CF-Connecting-IP`, Cloudflare rejects the request with a 403. The same guide says `X-Forwarded-For` is *appended to*, so its leftmost entry is client-controlled.
+- Render's [analytics proxy article](https://render.com/articles/how-to-proxy-analytics-through-your-own-domain) found the visitor IP in `True-Client-Ip` and `CF-Connecting-Ip`, and appended to `X-Forwarded-For`.
+- Render's [header-test demo](https://github.com/johnbeynon/header-test) shows the same behavior. The `X-Forwarded-For` it shows looks like `<spoofed>, <client>, <cloudflare>, <render internal>`.
+
+Render doesn't seem to have a reference page for these headers, so check them yourself after the first deploy. `render.yaml` sets `CLIENT_IP_HEADER=CF-Connecting-IP`. If that header is missing, the API falls back to the rightmost `X-Forwarded-For` entry (`TRUSTED_PROXY_HOPS=1`), then to the TCP peer.
+
+**Check after deploying:**
+
+1. **[YOU]** Find your public IP: `curl -s https://ifconfig.me; echo`
+2. **[YOU]** Send a request: `curl -s $API/ >/dev/null`
+3. **[YOU]** In Render > service > **Logs**, search for `"path": "/"`. The line's `client_ip` should be the IP from step 1.
+4. **[YOU]** Spoofing checks:
+   - `curl -s -H "X-Forwarded-For: 1.2.3.4" $API/` must **not** log `client_ip: 1.2.3.4`.
+   - `curl -si -H "CF-Connecting-IP: 1.2.3.4" $API/ | head -1` should be a 403 from Cloudflare.
+
+If every request logs the same `10.x.x.x` or Cloudflare (`172.64–71.x.x`, `104.x.x.x`) address, the header isn't arriving. All players would then share one rate-limit bucket. Try these fixes, re-checking after each:
+
+- Set `CLIENT_IP_HEADER=True-Client-IP` in `render.yaml` and push.
+- Or remove `CLIENT_IP_HEADER` and set `TRUSTED_PROXY_HOPS` to how far from the right your IP appears in `X-Forwarded-For` (3 in the demo above).
+
+## 7. Custom domain (optional)
 
 This assumes a domain such as `wheredid.app` that you add to Cloudflare as a zone.
 
-1. **[YOU]** Buy the domain. Either use Cloudflare Registrar, or move the domain's nameservers to Cloudflare.
+1. **[YOU]** Buy the domain. Either use Cloudflare Registrar, or point the domain's nameservers at Cloudflare.
 2. **[YOU]** **Site:** in Pages > your project > **Custom domains > Set up a custom domain**, enter `wheredid.app` (and `www.wheredid.app` if you want it). Cloudflare creates the DNS records and the certificate.
-3. **[YOU]** **API:** in Railway > service > **Settings > Networking > Custom Domain**, enter `api.wheredid.app`. Railway shows a CNAME target. In Cloudflare DNS, add `CNAME api -> <target>`, set to **DNS only (grey cloud)** at first so Railway can issue its certificate. You can turn the proxy on afterwards, with SSL mode **Full (strict)**.
+3. **[YOU]** **API:** in Render > service > **Settings > Custom Domains**, add `api.wheredid.app`. Render shows a CNAME target, for example `wheredid-api.onrender.com`. In Cloudflare DNS, add `CNAME api -> <target>`, set to **DNS only (grey cloud)**. Leave it grey: Render already sits behind Cloudflare, and proxying it through your own zone as well changes which headers carry the client IP. If you do turn the proxy on, redo step 6.
 4. **[YOU]** Update the configuration:
-   - Railway `FRONTEND_URL` = `https://wheredid.app`. If you also keep `pages.dev` or `www` working, see step 4.3.
-   - Cloudflare Pages `VITE_API_URL` = `https://api.wheredid.app`, then **Retry deployment** so the new value gets built in.
-5. Run the smoke test again (step 6) against the custom domain.
+   - In `render.yaml`, set `FRONTEND_URL` to `https://wheredid.app,https://wheredid.pages.dev` and push.
+   - In Cloudflare Pages, set `VITE_API_URL` to `https://api.wheredid.app`, then **Retry deployment** so the new value gets built in.
+5. Run the smoke test again (step 8) against the custom domain.
 
-## 6. Post-deploy smoke test
+## 8. Post-deploy smoke test
 
 Run this after the first deploy, and after any deploy that changes env vars, CORS, or the daily-puzzle logic.
 
 **API (from a terminal):**
 
 - [ ] `curl -fsS $API/health` returns 200.
+- [ ] `curl -fsS $API/ready` returns 200, with `"players"` around 2,600 and `"database": "ok"`.
 - [ ] `curl -fsS "$API/game/daily-challenge?difficulty=easy"` returns a player.
 - [ ] Two calls a few seconds apart return the **same** daily player.
-- [ ] `curl -fsS "$API/players/colleges?q=duke"` returns suggestions. That confirms the ESPN sync filled Atlas.
+- [ ] `curl -fsS "$API/players/colleges?q=duke"` returns suggestions.
 - [ ] `curl -fsS "$API/game/endless/next?league=NBA&difficulty=easy"` and `curl -fsS "$API/game/mascot/next?difficulty=easy"` both return data.
-- [ ] The CORS preflight in step 4.2 shows the right `access-control-allow-origin`.
-- [ ] Railway logs show the ESPN sync finished, with no tracebacks.
+- [ ] The CORS preflight in step 5 shows the right `access-control-allow-origin`.
+- [ ] The `client_ip` check in step 6 passes.
+- [ ] Render logs show `ESPN sync finished`, with no tracebacks.
 
 **Site (desktop browser, with devtools open):**
 
 - [ ] The site loads over HTTPS and the Console has no CORS or network errors.
-- [ ] In the Network tab, API requests go to the Railway (or `api.`) URL, **not** `localhost` or `127.0.0.1`. If they go to localhost, `VITE_API_URL` wasn't set at build time.
+- [ ] In the Network tab, API requests go to the Render (or `api.`) URL, **not** `localhost` or `127.0.0.1`. If they go to localhost, `VITE_API_URL` wasn't set at build time.
 - [ ] **Daily:** play a round on Easy through to a win or loss. The hints, the college autocomplete and the logo reveal all work.
 - [ ] **Endless:** play a few rounds on NBA, NFL and Both.
 - [ ] **Mascot:** play a few rounds.
@@ -171,13 +242,10 @@ Run this after the first deploy, and after any deploy that changes env vars, COR
 **Next day:**
 
 - [ ] After midnight in `GAME_TZ`, the daily player changes, and a streak continues if you won the day before.
-
-**Optional:**
-
-- [ ] **[YOU]** Add a free uptime monitor (for example UptimeRobot) on `$API/health`, every 5 minutes.
+- [ ] UptimeRobot shows the `/health` monitor up all day. Render's **Events** tab shows no spin-downs.
 
 ## Rollback
 
-- **Backend:** Railway > Deployments > pick the last good deployment > **Redeploy**.
+- **Backend:** Render > service > **Events** (or **Deploys**) > pick the last good deploy > **Rollback**.
 - **Frontend:** Cloudflare Pages > Deployments > pick the last good deployment > **Rollback to this deployment**.
 - **Data:** Atlas M0 has no backups. Now and then, run `mongodump --uri "$MONGODB_URL" --db wheredid` locally and keep the output, mainly for the `daily_challenges` history.

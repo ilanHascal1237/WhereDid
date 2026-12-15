@@ -1,12 +1,12 @@
 # Hosting plan
 
-_Proposal as of 2026-11-04, sized for about 1,000 users. Not deployed yet._
+_Proposal as of 2026-11-04, sized for about 1,000 users. Updated 2026-12-15: the owner picked the $0 stack. Not deployed yet. Setup steps are in [deploy.md](deploy.md)._
 
 ## Recommendation
 
-Host the frontend on **Cloudflare Pages**, the FastAPI backend as one always-on container on **Railway**, and the data on a free **MongoDB Atlas M0** cluster. Expected cost: about **$5/month**, plus an optional domain at about $10–12/year.
+Host the frontend on **Cloudflare Pages** (<https://wheredid.pages.dev>), the FastAPI backend as one Docker container on **Render's free web service** ([`render.yaml`](../render.yaml)), and the data on a free **MongoDB Atlas M0** cluster. A free **UptimeRobot** monitor pings `/health` every 5 minutes so Render never puts the service to sleep. Expected cost: **$0/month**, plus an optional domain at about $10–12/year.
 
-This keeps the code almost unchanged: the background ESPN sync, in-memory caches and FastAPI startup all work as they do locally. The backend code changes this plan needs are done (see [Changes needed](#changes-needed)); what remains is account setup and configuration. Prices are approximate, written from memory rather than looked up. Check each provider's pricing page before signing up.
+This keeps the code almost unchanged: the background ESPN sync, in-memory caches and FastAPI startup all work as they do locally, as long as the process stays awake (that's the pinger's job). The backend code changes this plan needs are done (see [Changes needed](#changes-needed)); what remains is account setup and configuration. Prices are approximate, written from memory rather than looked up. Check each provider's pricing page before signing up.
 
 ## What 1K users needs
 
@@ -17,21 +17,21 @@ At 1,000 users the load is tiny: every option below handles it on its smallest p
 | Requests | ~20–40K per day, peaks of a few per second | One small instance is enough |
 | Data | ~2,600 players, ~260 colleges, a few MB | Fits in Atlas's free 512 MB tier |
 | Sync | ESPN pull of about 15 s, weekly | Needs a process that can run 15 s without being killed |
-| Latency | Daily players often arrive in a burst in the morning | A sleeping server (30–50 s wake-up) would greet the first player each day with a hang |
+| Latency | Daily players often arrive in a burst in the morning | A sleeping server (about a minute to wake up on Render free) would greet the first player each day with a hang, so the free plan needs a keep-alive pinger |
 | Daily rollover | Puzzle date comes from `GAME_TZ`, not the server clock | Cloud servers run on UTC; without this the puzzle would flip at 7–8 pm US Eastern |
 
 The request estimate assumes most users play the daily game plus a few Endless or Mascot rounds, about 20–40 API calls each.
 
 ## Options compared
 
-The best option is a static frontend plus one small always-on container, which fixes the slow first load for about $5 a month. Full serverless is free but means rewriting how the sync runs, and a VPS is cheapest per dollar but makes you the sysadmin.
+The owner wants $0, so the pick is a static frontend plus Render's free container, kept awake by a free pinger. The paid alternative (Railway, about $5/month) avoids relying on a pinger. Full serverless is also free but means rewriting how the sync runs, and a VPS is cheapest per dollar but makes you the sysadmin.
 
 | Option | Approx. cost / month | Code changes | Cold starts | Main drawback |
 | --- | --- | --- | --- | --- |
-| **A. Cloudflare Pages + Railway + Atlas M0 (recommended)** | ~$5 | Time zone only | None | Small fixed cost |
-| B. Cloudflare Pages + Fly.io + Atlas M0 | ~$2–5 | Time zone + Dockerfile, fly.toml | None | More setup; pay-as-you-go billing |
-| C. All on Vercel (Python serverless) + Atlas M0 | $0 | Sync moved to a scheduled job; serverless entry point | ~1–3 s on idle | Hobby plan is non-commercial only; new DB connection on each cold start |
-| D. Render free tier + Atlas M0 | $0 | Time zone only | 30–50 s after 15 min idle | First visitor after a quiet spell waits nearly a minute |
+| **A. Cloudflare Pages + Render free + Atlas M0 + UptimeRobot (chosen)** | $0 | Time zone, `render.yaml` | None while the pinger runs; ~1 min if it stops | Relies on a pinger; one free always-on service per workspace (750 h/month); Render may restart free services |
+| B. Cloudflare Pages + Railway + Atlas M0 | ~$5 | Time zone only | None | Small fixed cost (see [Railway alternative](#railway-alternative)) |
+| C. Cloudflare Pages + Fly.io + Atlas M0 | ~$2–5 | Time zone + fly.toml | None | More setup; pay-as-you-go billing |
+| D. All on Vercel (Python serverless) + Atlas M0 | $0 | Sync moved to a scheduled job; serverless entry point | ~1–3 s on idle | Hobby plan is non-commercial only; new DB connection on each cold start |
 | E. One VPS (Hetzner, DigitalOcean) running app + MongoDB | ~$4–6 | Time zone + server setup | None | You handle OS updates, TLS, backups, and MongoDB yourself |
 
 Cloudflare Pages is picked over Vercel or Netlify for the frontend because its free tier has unmetered bandwidth and allows commercial use. Vercel or Netlify would also work fine at 1K users.
@@ -42,36 +42,39 @@ Cloudflare Pages is picked over Vercel or Netlify for the frontend because its f
 flowchart LR
     Browser["Player's browser\nReact app (Vite)\nstreaks in localStorage"]
     Pages["Cloudflare Pages\nstatic React build · free"]
-    API["Railway: FastAPI\nuvicorn, 1 worker · ~$5/mo\nESPN sync on startup if stale"]
+    API["Render free: FastAPI\nuvicorn, 1 worker · $0\nESPN sync on startup if stale"]
+    Pinger["UptimeRobot\nGET /health every 5 min"]
     Atlas[("MongoDB Atlas M0\nplayers, daily picks\nfree, 512 MB")]
     ESPN["ESPN site API\nrosters and colleges"]
 
     Browser -- "site files" --> Pages
     Browser -- "API calls" --> API
+    Pinger -- "keep-alive" --> API
     API <--> Atlas
     API -- "weekly sync" --> ESPN
 ```
 
-The browser gets the static site from Cloudflare Pages and calls the FastAPI backend on Railway directly. Only the backend talks to MongoDB Atlas and ESPN, exactly as it does locally today.
+The browser gets the static site from Cloudflare Pages and calls the FastAPI backend on Render directly. Only the backend talks to MongoDB Atlas and ESPN, exactly as it does locally today.
 
 ## Changes needed
 
 The backend changes are done (backend items below); the rest is configuration.
 
 1. **Pin the daily puzzle to a time zone.** Done. "Today" is computed in `GAME_TZ` (default `America/New_York`) with `zoneinfo`, independent of the host's TZ ([backend/app/services/\_\_init\_\_.py](../backend/app/services/__init__.py), `game_today`). `tzdata` is a dependency so this works on slim images. The `date` query parameter is now validated: malformed dates, dates before 2025-01-01 and future dates return 400.
-2. **Run one worker, not four.** Done. The Dockerfile runs a single `uvicorn` worker bound to `$PORT`. Startup work (Mongo client, index build, ESPN sync) moved from import time into FastAPI's lifespan, and the sync is guarded by a lock. Don't use the README's `gunicorn -w 4` line in production: each worker would run its own sync loop and rate-limit table.
-3. **Set the CORS origin.** Done in code. `FRONTEND_URL` accepts a comma-separated list (for example `https://wheredid.pages.dev,https://wheredid.com`); `FRONTEND_URLS` and `CORS_ORIGINS` are accepted aliases. With `APP_ENV=production` (the Docker default, and automatic on Railway) localhost origins are dropped and the app refuses to start without an origin or `MONGODB_URL`.
-4. **Point the frontend at the API.** Set `VITE_API_URL` to the Railway URL in Cloudflare Pages' build settings. It's baked in at build time, so changing it means rebuilding the site.
+2. **Run one worker, not four.** Done. The Dockerfile runs a single `uvicorn` worker bound to `$PORT`. Startup work (Mongo client, index build, ESPN sync) moved from import time into FastAPI's lifespan, and the sync is guarded by a lock. Don't run several workers (for example `gunicorn -w 4`): each would run its own sync loop and rate-limit table.
+3. **Set the CORS origin.** Done in code. `FRONTEND_URL` accepts a comma-separated list (for example `https://wheredid.pages.dev,https://wheredid.com`); `FRONTEND_URLS` and `CORS_ORIGINS` are accepted aliases. With `APP_ENV=production` (the Docker default, and automatic on Render and Railway) localhost origins are dropped, `*` is rejected, and the app refuses to start without an origin or `MONGODB_URL`.
+4. **Point the frontend at the API.** Set `VITE_API_URL` to the Render URL in Cloudflare Pages' build settings. It's baked in at build time, so changing it means rebuilding the site.
 5. **Pin the Python version.** Done: `backend/.python-version` is 3.12 and the Dockerfile uses `python:3.12-slim`.
-6. **Health checks.** `GET /health` is a liveness probe that never touches the database: point Railway's health check at it. `GET /ready` returns 200 only when Mongo answers and player data exists (503 otherwise), with sync status in the body: point an uptime monitor at it.
+6. **Health checks.** `GET /health` is a liveness probe that never touches the database. Render's health check (`healthCheckPath` in `render.yaml`) and the UptimeRobot keep-alive both use it. `GET /ready` returns 200 only when Mongo answers and player data exists (503 otherwise), with sync status in the body: point an alerting monitor at it.
 7. **Keep rosters fresh.** Done. With `AUTO_SYNC=true` the app checks staleness at startup and every `SYNC_CHECK_INTERVAL_HOURS` (default 6), and re-syncs when data is older than 7 days. Previously the sync only ran at process start, so an always-on container would never refresh.
 
 ### Other backend hardening
 
 - Mongo client timeouts of `MONGO_TIMEOUT_MS` (default 5 s). An unreachable database returns 503 with `Retry-After` instead of hanging; route handlers run in the threadpool so a slow database can't block `/health`.
-- Indexes are created on startup, including a unique index on `daily_challenges (kind, date)` so two requests at midnight can't store two different picks.
+- Indexes are created on startup, including a unique index on `daily_challenges (kind, date)` so two requests at midnight can't store two different picks. If Mongo is unreachable at boot, index creation is retried on every pass of the background loop until it succeeds.
+- Players a complete sync no longer finds on a roster are flagged `active: false` and excluded from every pick (see [gameplay.md](gameplay.md)).
 - ESPN requests have a per-request timeout (`ESPN_TIMEOUT_SECONDS`, default 10 s) and retry only transient errors.
-- Per-IP rate limit on `POST /game/guess` and `POST /game/mascot/guess` (`GUESS_RATE_LIMIT_PER_MINUTE`, default 30, returns 429). It is in-memory, so it only works with one instance. The client IP comes from the rightmost `X-Forwarded-For` entry when `TRUST_PROXY_HEADERS=true` (the Docker default).
+- Per-IP rate limit on `POST /game/guess` and `POST /game/mascot/guess` (`GUESS_RATE_LIMIT_PER_MINUTE`, default 30, returns 429). It is in-memory, so it only works with one instance. The client IP comes from `CLIENT_IP_HEADER` if set (`CF-Connecting-IP` on Render, via `render.yaml`), otherwise from `X-Forwarded-For` counted `TRUSTED_PROXY_HOPS` from the right when `TRUST_PROXY_HEADERS=true` (the Docker default), otherwise the TCP peer. Each request's log line includes `client_ip`; see [deploy.md](deploy.md#6-verify-the-client-ip-rate-limiting).
 - Length limits on guess bodies (422 when exceeded) and `exclude` lists capped at the latest 500 ids.
 - JSON logs in production, one line per request with status and duration.
 - Dependencies are pinned. Tests need `pip install -r requirements-dev.txt` (runtime deps plus pytest and httpx2); the Docker image installs only `requirements.txt`.
@@ -80,34 +83,44 @@ The backend changes are done (backend items below); the rest is configuration.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `APP_ENV` | `development` (`production` in Docker and on Railway) | Production requires `MONGODB_URL` and `FRONTEND_URL`, and switches to JSON logs |
+| `APP_ENV` | `development` (`production` in Docker, and on Render/Railway) | Production requires `MONGODB_URL` and `FRONTEND_URL`, rejects `FRONTEND_URL=*`, and switches to JSON logs |
 | `MONGODB_URL` | `mongodb://localhost:27017` | **Required in production.** Atlas `mongodb+srv://` string |
 | `DATABASE_NAME` | `wheredid` | |
 | `FRONTEND_URL` | none | **Required in production.** Comma-separated origins. `FRONTEND_URLS`, `CORS_ORIGINS` are aliases |
 | `GAME_TZ` | `America/New_York` | IANA zone the daily puzzle rolls over in |
 | `AUTO_SYNC` | `true` | Run the ESPN sync loop |
 | `SYNC_CHECK_INTERVAL_HOURS` | `6` | How often to check whether data is older than 7 days |
-| `PORT` | `8000` | Railway sets this |
+| `PORT` | `8000` | `render.yaml` sets `10000`, Render's default |
 | `LOG_LEVEL` / `LOG_FORMAT` | `INFO` / `json` in production, `text` otherwise | |
 | `MONGO_TIMEOUT_MS` | `5000` | |
 | `ESPN_TIMEOUT_SECONDS` | `10` | |
 | `GUESS_RATE_LIMIT_PER_MINUTE` | `30` | `0` disables |
 | `TRUST_PROXY_HEADERS` | `false` (`true` in Docker) | Only enable behind a proxy that sets `X-Forwarded-For` |
+| `TRUSTED_PROXY_HOPS` | `1` | Which `X-Forwarded-For` entry, counted from the right, is the client |
+| `CLIENT_IP_HEADER` | none (`CF-Connecting-IP` in `render.yaml`) | Header your edge sets with the client IP; takes precedence over `X-Forwarded-For` |
 
 ## Deployment checklist
 
-About an afternoon of work, in this order:
+About an afternoon of work. Full steps are in [deploy.md](deploy.md).
 
-- [ ] **Atlas:** create a free M0 cluster in the same cloud region as Railway (for example AWS us-east-1).
-- [ ] **Atlas:** add a database user with a strong password, and allow network access from `0.0.0.0/0` (Railway has no fixed outbound IP on the Hobby plan).
-- [x] **Code:** time-zone fix, Python pin, Dockerfile, health/readiness checks (merge to `main` when reviewed).
-- [ ] **Railway:** create a project from the GitHub repo; it builds `backend/Dockerfile` (single uvicorn worker on `$PORT`). Health check path: `/health`.
-- [ ] **Railway:** set `MONGODB_URL`, `DATABASE_NAME=wheredid`, `FRONTEND_URL`, `AUTO_SYNC=true` and `GAME_TZ`.
-- [ ] **Railway:** deploy, watch the logs for "ESPN sync finished" (~15 s), then check `/ready` (should be 200 with `players` around 2,600) and `/game/daily-challenge`.
-- [ ] **Cloudflare Pages:** connect the repo, with root `frontend`, build `npm run build`, output `dist`, and `VITE_API_URL` set to the Railway URL.
+- [ ] **Atlas:** create a free M0 cluster in AWS us-east-1 (same region as `render.yaml`'s `virginia`).
+- [ ] **Atlas:** add a database user with a strong password, and allow network access from `0.0.0.0/0` (Render's outbound IPs are shared and can change).
+- [x] **Code:** time-zone fix, Python pin, Dockerfile, health/readiness checks, `render.yaml` (merge to `main` when reviewed).
+- [ ] **Render:** New > Blueprint from the repo; paste `MONGODB_URL` when prompted. Everything else comes from `render.yaml`.
+- [ ] **Render:** watch the logs for "ESPN sync finished", then check `/ready` (should be 200 with `players` around 2,600) and `/game/daily-challenge`.
+- [ ] **UptimeRobot:** HTTP monitor on `/health` every 5 minutes (keeps the free service awake); optionally a second one on `/ready` with alerts.
+- [ ] **Cloudflare Pages:** connect the repo, with root `frontend`, build `npm run build`, output `dist`, and `VITE_API_URL` set to the Render URL.
+- [ ] **Verify** `client_ip` in Render's logs matches your own IP ([deploy.md step 6](deploy.md#6-verify-the-client-ip-rate-limiting)).
 - [ ] **Smoke test:** play Daily, Endless and Mascot on desktop and phone, and confirm no CORS errors in the browser console.
-- [ ] **Optional:** buy a domain, point it at Pages (site) and Railway (`api.` subdomain), and update `FRONTEND_URL` and `VITE_API_URL`.
-- [ ] **Optional:** add a free uptime monitor (for example UptimeRobot) on `/ready`, which also catches a disconnected database or missing data.
+- [ ] **Optional:** buy a domain, point it at Pages (site) and Render (`api.` subdomain), and update `FRONTEND_URL` and `VITE_API_URL`.
+
+## Railway alternative
+
+If the pinger setup ever becomes a nuisance (for example Render changes its free plan), Railway's Hobby plan (about $5/month) runs the same `backend/Dockerfile` as an always-on container with no keep-alive needed:
+
+- Root directory `backend`, Dockerfile builder, health check `/health`, one replica.
+- The same env vars as `render.yaml`, minus `PORT` (Railway sets it). `APP_ENV` defaults to production on Railway.
+- Railway's proxy appends the client IP to `X-Forwarded-For`, so leave `CLIENT_IP_HEADER` unset and keep `TRUST_PROXY_HEADERS=true` with `TRUSTED_PROXY_HOPS=1`. Check `client_ip` in the logs after deploying.
 
 ## Risks and open questions
 
@@ -116,7 +129,8 @@ The biggest risk is ESPN, not the hosting: the whole dataset depends on an unoff
 - **ESPN API is unofficial.** It can change shape or start blocking cloud IPs without notice. The app already keeps the last good data in Mongo, so a failed sync leaves the game playable on stale rosters. Watch the sync logs after each weekly run.
 - **Hotlinked logos.** College logos load straight from ESPN's servers. If ESPN blocks hotlinking, logos break but the game still works.
 - **Atlas M0 is shared.** There is no backup or SLA on the free tier. Export the `players` and `daily_challenges` collections now and then (`mongodump`), mainly to keep past daily picks.
-- **Atlas pauses idle clusters.** Free clusters can be paused after a long stretch with no connections. Steady daily traffic avoids that.
+- **Atlas pauses idle clusters.** Free clusters can be paused after a long stretch with no connections. Steady daily traffic and the API's 6-hourly sync check avoid that.
+- **The keep-alive is load-bearing.** If the UptimeRobot monitor stops, Render spins the API down after 15 idle minutes: the first visitor waits about a minute, and the weekly sync only runs while someone is playing. Render may also change or end its free plan; the [Railway alternative](#railway-alternative) is the fallback.
 - **Open question: which time zone?** US Eastern midnight is assumed. Pick whatever matches most of your players.
 - **Open question: commercial use?** If you ever add ads or payments, check each provider's terms. The recommended stack allows it; Vercel Hobby does not.
 
@@ -127,5 +141,5 @@ Nothing needs to change until roughly 20–50x the 1K-user target. Approximate t
 | Signal | Move | Approx. added cost / month |
 | --- | --- | --- |
 | Atlas storage near 400 MB, or slow queries | Atlas Flex tier | ~$8–30 |
-| API p95 latency over ~300 ms, or CPU steadily over 70% | Raise Railway's instance size, then add a second replica (move the sync to a scheduled job first so replicas don't all sync, and move the in-memory rate limit to Redis or the edge) | ~$5–20 |
+| API p95 latency over ~300 ms, or CPU steadily over 70% (the free plan has 0.1 CPU) | Move to Render's Starter instance (or Railway), then add a second replica (move the sync to a scheduled job first so replicas don't all sync, and move the in-memory rate limit to Redis or the edge) | ~$5–20 |
 | Need for backups or a stated uptime | Atlas M10 dedicated cluster | ~$57 |
