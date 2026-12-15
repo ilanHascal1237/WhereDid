@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import CollegeInput from './CollegeInput'
 import HintList from './HintList'
+import HintReveal from './HintReveal'
 import StatusMessage from './StatusMessage'
 import LoadingState from './LoadingState'
 import ErrorState from './ErrorState'
@@ -31,6 +32,10 @@ interface StreakGameProps {
   bestScoreKey: string
   // Difficulty / league pickers shown before a run starts
   settings: React.ReactNode
+  // 'reveal': hints start hidden and the player reveals them one at a time
+  // (Endless). 'always': they're part of the question and always shown
+  // (Mascot's clues).
+  hintMode?: 'reveal' | 'always'
   // Shown while a round loads, e.g. "Finding a player…"
   loadingLabel?: string
   fetchRound: (seenIds: string[]) => Promise<StreakRound>
@@ -47,6 +52,7 @@ type Phase = 'idle' | 'loading' | 'playing' | 'feedback' | 'over'
 const StreakGame: React.FC<StreakGameProps> = ({
   bestScoreKey,
   settings,
+  hintMode = 'always',
   loadingLabel = 'Loading the next round…',
   fetchRound,
   checkGuess,
@@ -63,6 +69,7 @@ const StreakGame: React.FC<StreakGameProps> = ({
   const [best, setBest] = useState(0)
   // Best score when this run started, to tell "new best" from "tied".
   const [bestAtStart, setBestAtStart] = useState(0)
+  const [hintsRevealed, setHintsRevealed] = useState(0)
   const nextButton = useRef<HTMLButtonElement>(null)
   // Id of the latest round request. A response for an older one (settings
   // changed or Start pressed again while it was loading) is dropped, so a
@@ -90,6 +97,7 @@ const StreakGame: React.FC<StreakGameProps> = ({
       const next = await fetchRound(seen)
       if (id !== requestId.current) return
       setRound(next)
+      setHintsRevealed(0)
       setSeenIds([...seen, next.id])
       setResult(null)
       setPhase('playing')
@@ -210,10 +218,20 @@ const StreakGame: React.FC<StreakGameProps> = ({
       {combo >= 2 && phase === 'playing' && <p className="combo">{combo} in a row</p>}
       {round.prompt}
 
-      {round.hints.length > 0 && (
-        <section className="hints-section" aria-label="Hints">
-          <HintList hints={round.hints} />
-        </section>
+      {hintMode === 'reveal' ? (
+        <HintReveal
+          key={round.id}
+          hints={round.hints}
+          revealed={hintsRevealed}
+          onReveal={() => setHintsRevealed((n) => Math.min(n + 1, round.hints.length))}
+          canReveal={phase === 'playing'}
+        />
+      ) : (
+        round.hints.length > 0 && (
+          <section className="hints-section" aria-label="Hints">
+            <HintList hints={round.hints} />
+          </section>
+        )
       )}
 
       {phase === 'feedback' && result && (

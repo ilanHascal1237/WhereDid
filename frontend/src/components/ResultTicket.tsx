@@ -18,6 +18,9 @@ interface ResultTicketProps {
   maxGuesses: number
   difficulty: Difficulty
   date: string | null
+  // Hints revealed / available this round. Shown as a note, never a penalty.
+  hintsUsed?: number
+  hintsTotal?: number
   stats: TicketStats
   onNewPuzzle?: () => void
   // Next Daily reset from the API (ISO instant) and its time zone
@@ -49,6 +52,8 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
   maxGuesses,
   difficulty,
   date,
+  hintsUsed = 0,
+  hintsTotal = 0,
   stats,
   onNewPuzzle,
   resetAt,
@@ -69,6 +74,7 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
     maxGuesses,
     won,
     streak: stats.streak,
+    hintsUsed,
   })
 
   useEffect(() => {
@@ -137,6 +143,11 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
             <i key={i} className={i < used ? trail[i] : 'empty'} />
           ))}
         </div>
+        {hintsTotal > 0 && (
+          <p className="hints-used">
+            Hints used: {hintsUsed}/{hintsTotal}
+          </p>
+        )}
 
         <dl className="mini-stats">
           <div>

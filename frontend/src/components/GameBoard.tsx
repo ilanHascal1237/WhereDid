@@ -1,8 +1,9 @@
-import React, { useId, useState } from 'react'
+import React from 'react'
 import { GameState, GuessOutcome } from '../types'
 import CollegeInput from './CollegeInput'
 import PlayerCard from './PlayerCard'
-import HintList from './HintList'
+import HintReveal from './HintReveal'
+import { hintsRevealedOf } from '../services/daily'
 import GuessList, { GuessEntry } from './GuessList'
 import GuessSlots from './GuessSlots'
 import './GameBoard.css'
@@ -13,6 +14,8 @@ interface GameBoardProps {
   onGuess: (guessedCollege: string) => Promise<boolean>
   // Shown under the input when the last submit failed.
   guessError?: string | null
+  // Reveal one more hint (the page persists the count).
+  onRevealHint: () => void
 }
 
 /**
@@ -31,10 +34,7 @@ export function outcomesFor(state: GameState): GuessOutcome[] {
  * The Daily board: player, hints, previous guesses and the input. The
  * end-of-game ticket is rendered by the page, above this board.
  */
-const GameBoard: React.FC<GameBoardProps> = ({ gameState, onGuess, guessError }) => {
-  // Hints hidden by default per game rules
-  const [showHints, setShowHints] = useState(false)
-  const hintsId = useId()
+const GameBoard: React.FC<GameBoardProps> = ({ gameState, onGuess, guessError, onRevealHint }) => {
   const playing = gameState.gameStatus === 'playing'
   const outcomes = outcomesFor(gameState)
   const entries: GuessEntry[] = gameState.guesses.map((text, i) => ({ text, state: outcomes[i] }))
@@ -44,26 +44,12 @@ const GameBoard: React.FC<GameBoardProps> = ({ gameState, onGuess, guessError })
     <div className="game-board">
       <PlayerCard player={gameState.currentPlayer} />
 
-      <section className="hints-section" aria-labelledby={`${hintsId}-title`}>
-        <div className="hints-header">
-          <h2 id={`${hintsId}-title`}>
-            Hints
-            <span className="hint-count">{gameState.hints.length}</span>
-          </h2>
-          <button
-            type="button"
-            className="toggle-hints-button"
-            onClick={() => setShowHints((s) => !s)}
-            aria-expanded={showHints}
-            aria-controls={hintsId}
-          >
-            {showHints ? 'Hide' : 'Show'}
-          </button>
-        </div>
-        <div id={hintsId} hidden={!showHints}>
-          {showHints && <HintList hints={gameState.hints} />}
-        </div>
-      </section>
+      <HintReveal
+        hints={gameState.hints}
+        revealed={hintsRevealedOf(gameState)}
+        onReveal={onRevealHint}
+        canReveal={playing}
+      />
 
       <GuessList guesses={entries} label="Previous guesses" />
 

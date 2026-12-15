@@ -199,7 +199,7 @@ export function formatShortDate(date: string | null): string {
 /**
  * Spoiler-free share text:
  *   WhereDid · Dec 15 · Easy
- *   🟥 🟥 🟩  3/6
+ *   🟥 🟥 🟩  3/6 · 💡1   (the 💡 part only when hints were used)
  *   🔥 12 day streak
  */
 export function buildShareText(opts: {
@@ -209,12 +209,16 @@ export function buildShareText(opts: {
   maxGuesses: number
   won: boolean
   streak: number
+  // Hints revealed. Shown as "· 💡N" only when at least one was used, so a
+  // no-hint solve reads clean.
+  hintsUsed?: number
 }): string {
   const lines = [
     ['WhereDid', formatShortDate(opts.date), DIFFICULTY_LABEL[opts.difficulty]]
       .filter(Boolean)
       .join(' · '),
-    `${opts.trail.map((t) => SHARE_SQUARE[t]).join(' ')}  ${opts.won ? opts.trail.length : 'X'}/${opts.maxGuesses}`,
+    `${opts.trail.map((t) => SHARE_SQUARE[t]).join(' ')}  ${opts.won ? opts.trail.length : 'X'}/${opts.maxGuesses}` +
+      (opts.hintsUsed ? ` · 💡${opts.hintsUsed}` : ''),
   ]
   if (opts.streak > 0) lines.push(`🔥 ${opts.streak} day streak`)
   return lines.join('\n')

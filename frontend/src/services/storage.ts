@@ -29,6 +29,8 @@ export interface DailyResult {
   guesses: number
   maxGuesses: number
   difficulty: string
+  // Hints revealed before the game ended. Optional on older entries.
+  hintsUsed?: number
 }
 
 export const DAILY_RESULTS_KEY = 'wheredid:dailyResults'

@@ -43,6 +43,9 @@ export interface GameState {
   // this existed don't have it, and are treated as all-wrong except a final
   // winning guess.
   guessOutcomes?: GuessOutcome[]
+  // How many hints the player chose to reveal (hints are hidden until
+  // asked for). Optional: games saved before this existed load as 0.
+  hintsRevealed?: number
   // Canonical "YYYY-MM-DD" date this challenge belongs to, as returned by the
   // backend's /game/daily-challenge `date` field. Null until a challenge has
   // been loaded. This is the source of truth for daily persistence/streak

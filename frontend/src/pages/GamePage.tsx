@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { gameService } from '../services/gameService'
 import { Difficulty, GameState, GuessOutcome } from '../types'
-import { roundStatus } from '../services/daily'
+import { hintsRevealedOf, restoreSavedGame, roundStatus } from '../services/daily'
 import GameBoard, { outcomesFor } from '../components/GameBoard'
 import OptionPicker, { DIFFICULTY_OPTIONS } from '../components/OptionPicker'
 import LoadingState from '../components/LoadingState'
@@ -72,7 +72,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       ? // Back-compat: entries saved before `date` was tracked don't have
         // it. They were (by construction) saved under the local-today key,
         // so that key is the best available stand-in for their canonical date.
-        { ...initial.saved, date: initial.saved.date || today }
+        // Saves from before hidden hints load with none revealed.
+        restoreSavedGame(initial.saved, today)
       : {
           currentPlayer: null,
           difficulty: loadJSON<Difficulty>('wheredid:difficulty', 'medium'),
@@ -80,6 +81,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           maxGuesses: 4,
           gameStatus: 'playing',
           hints: [],
+          hintsRevealed: 0,
           date: null,
         }
   )
@@ -115,6 +117,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       // because of a timezone mismatch, or the countdown fired before the
       // server rolled over)? Resume it instead of handing out a fresh board.
       const existing = loadJSON<GameState | null>(dailyKey(challenge.date), null)
+      // Same save, outside the isLocked() narrowing below.
+      const savedDay: GameState | null = existing
       if (isLocked(existing)) {
         let roundToken = existing.roundToken
         if (existing.gameStatus === 'playing' && !roundToken && challenge.roundToken) {
@@ -125,10 +129,18 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           })
           if (resumed.date === challenge.date) roundToken = resumed.roundToken
         }
-        setGameState({ ...existing, date: challenge.date, roundToken })
+        setGameState({ ...restoreSavedGame(existing, challenge.date), date: challenge.date, roundToken })
         return challenge.date
       }
       const hints = await gameService.getHints(challenge.player.id, challenge.difficulty)
+      // Hints opened before any guess (so the day isn't locked) survive a
+      // reload, as long as it's the same player at the same difficulty.
+      const keptHints =
+        savedDay &&
+        savedDay.currentPlayer?.id === challenge.player.id &&
+        savedDay.difficulty === challenge.difficulty
+          ? hintsRevealedOf({ hints, hintsRevealed: savedDay.hintsRevealed })
+          : 0
       setGameState((prev) =>
         // A guess made on the cached board while this loaded wins.
         prev.date === challenge.date && isLocked(prev)
@@ -142,6 +154,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
               guessOutcomes: [],
               gameStatus: 'playing',
               hints,
+              hintsRevealed: keptHints,
               roundToken: challenge.roundToken ?? null,
               // Server's canonical date for this challenge — the source of
               // truth for the storage key and streak logic below.
@@ -241,9 +254,20 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       guesses: state.guesses.length,
       maxGuesses: state.maxGuesses,
       difficulty: state.difficulty,
+      hintsUsed: hintsRevealedOf(state),
     })
     if (won) setStreak(recordDailyWin(streak, date))
     trackDailyFinish(state, won, state.guesses.length) // analytics
+  }
+
+  // One more hint, in order, never past what the round has. Saved with the
+  // game by the persistence effect above, so a reload keeps it open.
+  const handleRevealHint = () => {
+    setGameState((prev) =>
+      prev.gameStatus === 'playing'
+        ? { ...prev, hintsRevealed: Math.min(hintsRevealedOf(prev) + 1, prev.hints.length) }
+        : prev
+    )
   }
 
   const handleGuess = async (guessedCollege: string): Promise<boolean> => {
@@ -310,7 +334,12 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         {locked && !finished && (
           <p className="locked-note">Difficulty is locked once you've guessed.</p>
         )}
-        <GameBoard gameState={gameState} onGuess={handleGuess} guessError={guessError} />
+        <GameBoard
+          gameState={gameState}
+          onGuess={handleGuess}
+          guessError={guessError}
+          onRevealHint={handleRevealHint}
+        />
       </>
     )
   }
@@ -337,6 +366,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           maxGuesses={gameState.maxGuesses}
           difficulty={gameState.difficulty}
           date={gameState.date}
+          hintsUsed={hintsRevealedOf(gameState)}
+          hintsTotal={gameState.hints.length}
           stats={{
             streak: dailyStats.current,
             played: dailyStats.played,

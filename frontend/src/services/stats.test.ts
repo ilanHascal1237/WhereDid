@@ -61,3 +61,36 @@ describe('currentStreak', () => {
     expect(text).not.toContain('streak')
   })
 })
+
+describe('buildShareText hint count', () => {
+  const base = {
+    date: '2026-12-15',
+    difficulty: 'easy' as const,
+    trail: ['wrong', 'correct'] as ('wrong' | 'correct')[],
+    maxGuesses: 6,
+    won: true,
+    streak: 0,
+  }
+
+  it('adds a 💡 count when hints were used', () => {
+    expect(buildShareText({ ...base, hintsUsed: 1 })).toBe(
+      'WhereDid · Dec 15 · Easy\n🟥 🟩  2/6 · 💡1'
+    )
+  })
+
+  it('leaves it out for a no-hint solve', () => {
+    expect(buildShareText({ ...base, hintsUsed: 0 })).toBe('WhereDid · Dec 15 · Easy\n🟥 🟩  2/6')
+    expect(buildShareText(base)).not.toContain('💡')
+  })
+
+  it('keeps the count on a loss', () => {
+    const text = buildShareText({
+      ...base,
+      trail: ['wrong', 'wrong', 'wrong'],
+      maxGuesses: 3,
+      won: false,
+      hintsUsed: 3,
+    })
+    expect(text.split('\n')[1]).toBe('🟥 🟥 🟥  X/3 · 💡3')
+  })
+})

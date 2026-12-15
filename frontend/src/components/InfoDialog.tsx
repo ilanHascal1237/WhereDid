@@ -40,16 +40,20 @@ const HowToPlay: React.FC = () => (
     <p>Name the college an NBA or NFL player went to. Type a school and pick it from the list.</p>
     <h3>Daily</h3>
     <p>
-      One mystery player a day, the same for everyone. Hints are about the college: its colors,
-      then its conference, then its mascot. A win adds to your streak. A new player arrives at
-      midnight US Eastern.
+      One mystery player a day, the same for everyone. A win adds to your streak. A new player
+      arrives at midnight US Eastern.
+    </p>
+    <p>
+      Hints are hidden until you want one. Tap <strong>Show hint</strong> to reveal the next
+      clue about the college: its colors, then its conference, then its mascot. Hints don't cost
+      anything, but your result shows how many you used.
     </p>
     <table className="info-table">
       <caption className="visually-hidden">Daily difficulty</caption>
       <thead>
         <tr>
           <th scope="col">Difficulty</th>
-          <th scope="col">Hints</th>
+          <th scope="col">Hints available</th>
           <th scope="col">Guesses</th>
         </tr>
       </thead>
@@ -72,11 +76,15 @@ const HowToPlay: React.FC = () => (
       </tbody>
     </table>
     <h3>Endless</h3>
-    <p>As many players as you can, one guess each. A miss or a skip costs one of 3 lives.</p>
+    <p>
+      As many players as you can, one guess each. A miss or a skip costs one of 3 lives. Hints
+      work like Daily: hidden until you ask, and they reset for each player.
+    </p>
     <h3>Mascot</h3>
     <p>
-      Name the school behind a mascot. Plenty of schools share a mascot, so any school that fits
-      every clue counts.
+      Name the school behind a mascot. The clues shown with it are part of the question, so
+      they're always visible. Plenty of schools share a mascot, so any school that fits every clue
+      counts.
     </p>
     <h3>Tips</h3>
     <ul>

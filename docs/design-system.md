@@ -40,10 +40,10 @@ Light is cream and dark is pine. Dark applies under `prefers-color-scheme: dark`
 | `--surface-raised` | cream | lighter pine | Popovers, photo frame |
 | `--text`, `--text-soft`, `--text-faint` | ink / 68% / 45% | cream / 72% / 48% | Body, secondary, placeholder |
 | `--border`, `--border-strong` | ink 10% / 18% | cream 10% / 20% | Hairlines, outline buttons |
-| `--perforation`, `--perforation-strong` | | | Dashed ticket edge, tear line, locked hints |
+| `--perforation`, `--perforation-strong` | | | Dashed ticket edge, tear line, locked hints, Show hint button |
 | `--chip-bg`, `--chip-fg` | ink on gold text | gold on ink text | Chips, selected pills |
 | `--pill-bg`, `--pill-fg` | | | Unselected pills |
-| `--hover-tint`, `--highlight` | | | Hover wash, active suggestion, fresh hint |
+| `--hover-tint`, `--highlight` | | | Hover wash, active suggestion, fresh hint, Show hint hover |
 | `--input-bg`, `--input-border` | | | Text inputs |
 | `--disabled-bg`, `--disabled-fg` | | | Disabled buttons |
 | `--skeleton`, `--skeleton-shine` | | | Loading shimmer |
@@ -100,12 +100,13 @@ Weights: `--weight-regular` 400, `--weight-medium` 500, `--weight-semibold` 600,
 | **Ticket card** | `.game-container` | Perforated dashed edge. Switches theme via semantic tokens. |
 | **Player card** | `PlayerCard.tsx` | Headshot, falling back to initials if the image fails. Name, then a chip row. **Extension slots:** `badges` (for example, a fame-tier chip next to the league) and `details` (for example, team or position revealed after a guess). |
 | **Chip** | `.chip` | Mono uppercase pill. Variants such as tiers should be modifier classes (`.chip.tier-star`) with new semantic tokens. |
-| **Hint ladder** | `HintList.tsx` | Numbered rungs. **States:** unlocked, `fresh` (newest, highlighted), `locked` (dashed and italic, "Unlocks after your next guess"). Pass `revealed={n}` to turn on progressive hints. |
+| **Hint ladder** | `HintList.tsx` | Numbered rungs, in the API's vague-to-specific order. **States:** unlocked, `fresh` (newest, highlighted), `locked` (dashed and italic, with a `lockedLabel`). `revealed={n}` sets how many are open. `showLocked={false}` leaves locked hints out entirely instead of drawing placeholders. The ref points at the newest revealed rung, which is focusable (`tabIndex=-1`). |
+| **Hint reveal** | `HintReveal.tsx` | Hints hidden until asked for (Daily and Endless). It wraps the ladder with `showLocked={false}` and adds a **Show hint button** (`.reveal-hint-button`): full width with a dashed border like a locked rung, the label on the left ("Show hint", then "Show next hint") and "N available" in mono on the right. **States:** default, hover (accent border plus `--highlight` wash), focus-visible (gold outline), active (press). The button is **hidden** once every hint is shown or the round is over (`canReveal={false}`). Each press reveals exactly one hint. The accessible name is "Show hint 2 of 3". The new hint is announced in a polite live region ("Hint 2 of 3: …"). Focus stays on the button, or moves to the last hint when the button disappears. The header shows "1/3 shown". The caller owns the count: Daily persists it as `GameState.hintsRevealed` (old saves load as 0), and Endless resets it every round. Mascot doesn't use this, because its clues are the question and are always shown. Hints never cost points. The result ticket shows "Hints used: 1/3" (`.hints-used`), and the share text adds `· 💡N` only when N > 0. |
 | **Guess rows** | `GuessList.tsx` | Filled rows in the **correct**, **close** or **wrong** state, with a text label and an optional `note` on the right (for example, "Big East · right conference"). |
 | **Guess pips** | `GuessSlots.tsx` | Diamonds: empty, wrong or correct. They pop when filled. The "N guesses left" text is a polite live region. |
 | **College input** | `CollegeInput.tsx` | ARIA 1.2 combobox. **States:** default, hover (accent border), focus-visible (gold outline), busy (disabled with a spinner in the button), wrong (shake plus a danger border, triggered by `shakeKey`), duplicate (shake plus an inline notice, and the guess isn't spent), disabled. Suggestions open upward on touch devices. |
 | **Status message** | `StatusMessage.tsx` | `won`, `lost` or `info` variants, with an optional logo and actions. `role="status"`. |
-| **Result ticket** | `ResultTicket.tsx` + `.css` | Daily end-of-game stub (design board option A). It has a stamp, the answer, a sub line (player · team · class year, each only when present), a tear line, the trail, three stats, a countdown and Copy result. `won` and `lost` change the stamp color. Use the `extra` slot for a "did you know" line later. |
+| **Result ticket** | `ResultTicket.tsx` + `.css` | Daily end-of-game stub (design board option A). It has a stamp, the answer, a sub line (player · team · class year, each only when present), a tear line, the trail, a "Hints used: N/M" line (when the round had hints), three stats, a countdown and Copy result. `won` and `lost` change the stamp color. Use the `extra` slot for a "did you know" line later. |
 | **Countdown** | `Countdown.tsx` | HH:MM:SS to midnight America/New_York. `role="timer"` with a coarse spoken label. |
 | **Loading** | `LoadingState.tsx` | A skeleton shaped like the player card, plus a locked-rung label ("Pulling today's player…"). |
 | **Error** | `ErrorState.tsx` | `offline`, `syncing` (gold, not red, because it's expected), `server`, `notFound` and `unknown`. Transient kinds retry on their own after a visible countdown. `role="alert"`. |

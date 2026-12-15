@@ -45,7 +45,8 @@ const EndlessPage: React.FC = () => {
         }}
       />
       <p className="settings-help">
-        Easy: veterans + 3 hints · Medium: 2 hints · Hard: anyone, 1 hint
+        Easy: veterans, up to 3 hints · Medium: up to 2 · Hard: anyone, 1. Hints stay
+        hidden until you ask.
       </p>
     </div>
   )
@@ -54,6 +55,7 @@ const EndlessPage: React.FC = () => {
     <div className="game-page">
       <div className="game-container">
         <StreakGame
+          hintMode="reveal"
           bestScoreKey={bestScoreKey.endless(league, difficulty)}
           loadingLabel="Finding a player…"
           settings={settings}

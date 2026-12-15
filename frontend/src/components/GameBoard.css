@@ -39,25 +39,47 @@
   margin-left: var(--space-2);
 }
 
-/* Small pill toggle (Show / Hide hints) */
-.toggle-hints-button {
+/* Show-hint button: dashed like a locked rung, so it reads as "the next
+   hint lives here". States: hover (accent border + tint), focus-visible
+   (gold outline), active (press). Hidden once every hint is shown. */
+.reveal-hint-button {
+  width: 100%;
+  margin-top: var(--space-3);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 2px dashed var(--perforation-strong);
+  border-radius: var(--radius-sm);
   background: transparent;
-  border: 2px solid var(--text);
-  padding: var(--space-1) var(--space-4);
-  min-height: var(--control-sm);
-  border-radius: var(--radius-pill);
   color: var(--text);
-  font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
+  box-shadow: none;
+  font-size: var(--text-sm);
+}
+.reveal-hint-button:hover:not(:disabled) {
+  background: var(--highlight);
+  border-color: var(--accent);
   box-shadow: none;
 }
-.toggle-hints-button:hover:not(:disabled) {
-  background: var(--chip-bg);
-  border-color: var(--chip-bg);
-  color: var(--chip-fg);
-  box-shadow: none;
-  transform: none;
+.reveal-hint-count {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--text-soft);
+}
+.hint-none {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-soft);
+  font-style: italic;
+}
+.rung:focus {
+  outline: none;
+}
+.rung:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
 }
 
 /* Hint ladder ---------------------------------------------------------- */
