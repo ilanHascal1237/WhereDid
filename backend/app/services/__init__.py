@@ -332,6 +332,7 @@ def invalidate_college_cache() -> None:
     """
     global _college_groups_cache
     _college_groups_cache = None
+    popularity.clear_candidate_cache()
 
 
 def _college_groups(match: dict = None) -> list:
@@ -394,7 +395,8 @@ class MascotService:
             c for c in _college_groups()
             if c.get("mascot") and c["players"] >= rules["min_players"]
         ]
-        fresh = [c for c in colleges if c["_id"] not in set(exclude or [])]
+        excluded = set(exclude or [])
+        fresh = [c for c in colleges if c["_id"] not in excluded]
         pool = fresh or colleges  # allow repeats once the pool is exhausted
         if not pool:
             raise DataNotReadyError("No colleges available yet. Player data may still be syncing.")

@@ -167,5 +167,8 @@ class FakeCollection:
     def insert_many(self, docs, ordered=True):
         self.docs.extend(dict(d) for d in docs)
 
+    def estimated_document_count(self):
+        return len(self.docs)
+
     def create_index(self, keys, **kwargs):
         self.indexes.append((keys, kwargs))

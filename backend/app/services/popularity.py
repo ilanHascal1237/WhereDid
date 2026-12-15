@@ -32,6 +32,8 @@ import json
 import math
 import random
 import re
+import threading
+import time
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -334,6 +336,38 @@ def pick_daily_player(players_collection, base_query: dict, seed: int, recent_id
     return players_collection.find_one({"_id": chosen["_id"]})
 
 
+# Candidate lists for Endless, keyed by collection and query. Each
+# /game/endless/next would otherwise fetch every player in the difficulty's
+# tiers (hundreds of documents) just to pick one. Rosters change only when
+# the ESPN sync runs, which calls clear_candidate_cache().
+CANDIDATE_TTL_SECONDS = 300
+_candidate_cache: dict = {}
+_candidate_lock = threading.Lock()
+
+
+def clear_candidate_cache() -> None:
+    with _candidate_lock:
+        _candidate_cache.clear()
+
+
+def _candidates(players_collection, query: dict) -> list:
+    name = getattr(players_collection, "full_name", None)
+    if not isinstance(name, str):  # test doubles: don't cache
+        return list(players_collection.find(query, {"_id": 1, "popularity": 1}))
+    key = (name, repr(sorted(query.items(), key=lambda kv: kv[0])))
+    now = time.monotonic()
+    with _candidate_lock:
+        hit = _candidate_cache.get(key)
+        if hit and now - hit[0] < CANDIDATE_TTL_SECONDS:
+            return hit[1]
+    rows = list(players_collection.find(query, {"_id": 1, "popularity": 1}))
+    with _candidate_lock:
+        if len(_candidate_cache) > 64:  # a handful of league x difficulty combos
+            _candidate_cache.clear()
+        _candidate_cache[key] = (now, rows)
+    return rows
+
+
 def sample_player(players_collection, match: dict, difficulty: str, exclude_oids=None) -> Optional[dict]:
     """Weighted random endless-mode player from the difficulty's tiers.
 
@@ -346,7 +380,7 @@ def sample_player(players_collection, match: dict, difficulty: str, exclude_oids
     query = {k: v for k, v in match.items() if k not in ("experience", "_id")}
     query["tier"] = {"$in": tiers}
 
-    candidates = list(players_collection.find(query, {"_id": 1, "popularity": 1}))
+    candidates = _candidates(players_collection, query)
     if not candidates:
         return None
 

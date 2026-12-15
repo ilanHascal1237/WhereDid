@@ -21,6 +21,7 @@ def app():
 @pytest.fixture(autouse=True)
 def fresh_limiter(monkeypatch):
     monkeypatch.setattr(admin, "_failed_auth", admin.RateLimiter(rate_per_min=10, burst=10))
+    monkeypatch.setattr(admin, "_failed_auth_global", admin.RateLimiter(rate_per_min=30, burst=60, max_keys=1))
 
 
 AUTH = {"Authorization": "Bearer s3cret-token"}
@@ -59,8 +60,11 @@ class TestAuth:
         codes = [call(app, "GET", "/admin/logs", headers={"Authorization": "Bearer x"})[0] for _ in range(12)]
         assert codes[:10] == [401] * 10
         assert codes[-1] == 429
-        # the real token still works
-        assert call(app, "GET", "/admin/logs", headers=AUTH)[0] == 200
+        # Security: during the lockout even the right token is refused, so a
+        # guesser can't just ignore the 429s and wait for a 200.
+        assert call(app, "GET", "/admin/logs", headers=AUTH)[0] == 429
+        # another client is unaffected
+        assert call(app, "GET", "/admin/logs", headers=AUTH, client_ip="10.0.0.2")[0] == 200
 
     def test_uses_constant_time_compare(self, app, monkeypatch):
         monkeypatch.setenv("ADMIN_TOKEN", "s3cret-token")

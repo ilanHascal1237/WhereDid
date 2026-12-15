@@ -28,6 +28,10 @@ REQUIRED_IN_PRODUCTION = ("MONGODB_URL", "ROUND_TOKEN_SECRET")
 
 # Shortest ROUND_TOKEN_SECRET accepted (e.g. `openssl rand -hex 32` gives 64).
 MIN_ROUND_TOKEN_SECRET_LENGTH = 32
+# Shortest ADMIN_TOKEN accepted in production (`secrets.token_urlsafe(32)`
+# gives 43). Long enough that guessing it online is hopeless even past the
+# lockout in app/routes/admin.py.
+MIN_ADMIN_TOKEN_LENGTH = 32
 
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
@@ -40,7 +44,8 @@ class ConfigError(RuntimeError):
 @dataclass(frozen=True)
 class Settings:
     app_env: str = "development"
-    mongodb_url: str = "mongodb://localhost:27017"
+    # Holds the Atlas password: kept out of repr so it never gets logged.
+    mongodb_url: str = field(default="mongodb://localhost:27017", repr=False)
     database_name: str = "wheredid"
     mongo_timeout_ms: int = 5000
     cors_origins: tuple = DEV_ORIGINS
@@ -55,6 +60,10 @@ class Settings:
     trusted_proxy_hops: int = 1
     guess_rate_limit_per_minute: int = 30
     espn_timeout_seconds: float = 10.0
+    # Abuse limits applied to every request (app/security.py).
+    max_body_bytes: int = 16 * 1024
+    rate_limit_per_minute: int = 300
+    heavy_rate_limit_per_minute: int = 60
     # HMAC key for round tokens (app/roundtoken.py). None outside production
     # means a random per-process key. Kept out of repr so it never gets logged.
     round_token_secret: Optional[str] = field(default=None, repr=False)
@@ -188,9 +197,17 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
             "(generate one with `openssl rand -hex 32`)"
         )
 
+    admin_token = _str(env, "ADMIN_TOKEN", None)
+    if production and admin_token is not None and len(admin_token) < MIN_ADMIN_TOKEN_LENGTH:
+        raise ConfigError(
+            f"ADMIN_TOKEN must be at least {MIN_ADMIN_TOKEN_LENGTH} characters in production "
+            "(generate one with `python -c \"import secrets; print(secrets.token_urlsafe(32))\"`), "
+            "or leave it unset to disable the admin API"
+        )
+
     return Settings(
         app_env=app_env,
-        mongodb_url=_str(env, "MONGODB_URL", Settings.mongodb_url),
+        mongodb_url=_str(env, "MONGODB_URL", "mongodb://localhost:27017"),
         database_name=_str(env, "DATABASE_NAME", Settings.database_name),
         mongo_timeout_ms=_number(env, "MONGO_TIMEOUT_MS", Settings.mongo_timeout_ms, minimum=100),
         cors_origins=_origins(env, production),
@@ -212,6 +229,11 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
             env, "ESPN_TIMEOUT_SECONDS", Settings.espn_timeout_seconds, cast=float, minimum=1
         ),
         round_token_secret=round_token_secret,
+        max_body_bytes=_number(env, "MAX_REQUEST_BODY_BYTES", Settings.max_body_bytes, minimum=1024),
+        rate_limit_per_minute=_number(env, "RATE_LIMIT_PER_MINUTE", Settings.rate_limit_per_minute),
+        heavy_rate_limit_per_minute=_number(
+            env, "HEAVY_RATE_LIMIT_PER_MINUTE", Settings.heavy_rate_limit_per_minute
+        ),
     )
 
 
