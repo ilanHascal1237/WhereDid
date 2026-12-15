@@ -170,6 +170,13 @@ Architecture, state machine and sequence diagrams (Mermaid) live in [docs/](docs
 - [docs/state-diagrams.md](docs/state-diagrams.md)
 - [docs/sequence-diagrams.md](docs/sequence-diagrams.md)
 - [docs/hosting.md](docs/hosting.md): hosting plan (Cloudflare Pages + Railway + MongoDB Atlas)
+- [docs/deploy.md](docs/deploy.md): step-by-step deploy runbook and post-deploy smoke test
+
+## CI and Deployment
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.11 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20.
+
+Production runs the backend on Railway (configured by [railway.json](railway.json)) and the frontend on Cloudflare Pages, with data in MongoDB Atlas. See [docs/deploy.md](docs/deploy.md).
 
 ## Contributing
 
