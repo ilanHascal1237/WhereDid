@@ -10,7 +10,7 @@ See backend/.env.example for the full list with descriptions.
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Mapping, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -24,7 +24,10 @@ DEV_ORIGINS = (
     "http://localhost:8000",
 )
 
-REQUIRED_IN_PRODUCTION = ("MONGODB_URL",)
+REQUIRED_IN_PRODUCTION = ("MONGODB_URL", "ROUND_TOKEN_SECRET")
+
+# Shortest ROUND_TOKEN_SECRET accepted (e.g. `openssl rand -hex 32` gives 64).
+MIN_ROUND_TOKEN_SECRET_LENGTH = 32
 
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
@@ -52,6 +55,9 @@ class Settings:
     trusted_proxy_hops: int = 1
     guess_rate_limit_per_minute: int = 30
     espn_timeout_seconds: float = 10.0
+    # HMAC key for round tokens (app/roundtoken.py). None outside production
+    # means a random per-process key. Kept out of repr so it never gets logged.
+    round_token_secret: Optional[str] = field(default=None, repr=False)
 
     @property
     def tz(self) -> ZoneInfo:
@@ -175,6 +181,13 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
     if log_level not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
         raise ConfigError(f"LOG_LEVEL must be DEBUG, INFO, WARNING or ERROR, got {log_level!r}")
 
+    round_token_secret = _str(env, "ROUND_TOKEN_SECRET", None)
+    if round_token_secret is not None and len(round_token_secret) < MIN_ROUND_TOKEN_SECRET_LENGTH:
+        raise ConfigError(
+            f"ROUND_TOKEN_SECRET must be at least {MIN_ROUND_TOKEN_SECRET_LENGTH} characters "
+            "(generate one with `openssl rand -hex 32`)"
+        )
+
     return Settings(
         app_env=app_env,
         mongodb_url=_str(env, "MONGODB_URL", Settings.mongodb_url),
@@ -198,6 +211,7 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
         espn_timeout_seconds=_number(
             env, "ESPN_TIMEOUT_SECONDS", Settings.espn_timeout_seconds, cast=float, minimum=1
         ),
+        round_token_secret=round_token_secret,
     )
 
 

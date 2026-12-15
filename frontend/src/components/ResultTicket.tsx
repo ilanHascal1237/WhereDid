@@ -20,6 +20,9 @@ interface ResultTicketProps {
   date: string | null
   stats: TicketStats
   onNewPuzzle?: () => void
+  // Next Daily reset from the API (ISO instant) and its time zone
+  resetAt?: string
+  timeZone?: string
   // Extra content under the answer (e.g. a "did you know" line later).
   extra?: React.ReactNode
   actions?: React.ReactNode
@@ -48,6 +51,8 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
   date,
   stats,
   onNewPuzzle,
+  resetAt,
+  timeZone,
   extra,
   actions,
   focusOnMount = false,
@@ -148,7 +153,12 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
           </div>
         </dl>
 
-        <Countdown label="Next player in" onComplete={onNewPuzzle} />
+        <Countdown
+          label="Next player in"
+          resetAt={resetAt}
+          timeZone={timeZone}
+          onComplete={onNewPuzzle}
+        />
 
         <button type="button" className="copy-button" onClick={copy}>
           Copy result

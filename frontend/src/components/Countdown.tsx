@@ -1,31 +1,46 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { describeDuration, formatHMS, secondsToMidnightET } from '../services/time'
+import { describeDuration, formatHMS, secondsUntilReset } from '../services/time'
 
 interface CountdownProps {
   label: string
+  // Server's next-reset instant (ISO); without it, midnight in timeZone.
+  resetAt?: string
+  timeZone?: string
   // Called once when the countdown reaches zero (new puzzle available).
   onComplete?: () => void
 }
 
 /**
- * Ticking HH:MM:SS countdown to the next Daily (midnight US Eastern). The
- * visible digits are hidden from screen readers, which get a coarse
- * "N hours, M minutes" label instead of a per-second announcement.
+ * Ticking HH:MM:SS countdown to the next Daily. The visible digits are
+ * hidden from screen readers, which get a coarse "N hours, M minutes"
+ * label instead of a per-second announcement.
  */
-const Countdown: React.FC<CountdownProps> = ({ label, onComplete }) => {
-  const [seconds, setSeconds] = useState(() => secondsToMidnightET())
+const Countdown: React.FC<CountdownProps> = ({ label, resetAt, timeZone, onComplete }) => {
+  const [seconds, setSeconds] = useState(() => secondsUntilReset(resetAt, timeZone))
 
   useEffect(() => {
-    const id = window.setInterval(() => setSeconds(secondsToMidnightET()), 1000)
+    const tick = () => setSeconds(secondsUntilReset(resetAt, timeZone))
+    tick()
+    const id = window.setInterval(tick, 1000)
     return () => window.clearInterval(id)
-  }, [])
+  }, [resetAt, timeZone])
 
-  // Midnight wraps the value back to ~86400; treat that jump as completion.
+  // With resetAt, completion is reaching zero (once per resetAt; the page
+  // retries if the server hasn't rolled over yet). Without it, midnight
+  // wraps the value back to ~86400, so treat that jump as completion.
   const prev = useRef(seconds)
+  const completedFor = useRef<string | null>(null)
   useEffect(() => {
-    if (seconds > prev.current + 60) onComplete?.()
+    if (resetAt) {
+      if (seconds === 0 && completedFor.current !== resetAt) {
+        completedFor.current = resetAt
+        onComplete?.()
+      }
+    } else if (seconds > prev.current + 60) {
+      onComplete?.()
+    }
     prev.current = seconds
-  }, [seconds, onComplete])
+  }, [seconds, resetAt, onComplete])
 
   return (
     <div className="countdown">

@@ -78,7 +78,7 @@ All constants (`TIER_THRESHOLDS`, `DIFFICULTY_TIERS`, `DIFFICULTY_WEIGHT_EXPONEN
 
 ## API additions (additive only)
 
-Every player payload (`/game/daily-challenge`, `/game/endless/next`, `/game/guess` when correct, `/game/reveal/{id}`) now also has:
+Every player payload (`/game/daily-challenge`, `/game/endless/next`, `/game/guess` once the round is won or lost, `/game/reveal/{id}?round_token=` for a finished round; see [round-tokens.md](round-tokens.md)) now also has:
 
 | Field | When | Example |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Hints are unchanged and already go from vague to specific (colors, then conferen
 For the frontend agent. Everything here works with the current API unless marked **needs backend**.
 
 1. **Richer player card before the guess.** Show headshot (`imageUrl`), `team`, `position` and `#jersey` under the name, e.g. "QB · #15 · Kansas City Chiefs". This is the biggest "oh, *that* guy" improvement and helps users recognize the player before they guess. Fields: `imageUrl`, `team`, `position`, `jersey`. Hide the line when the fields are null (pre-re-sync data).
-2. **Satisfying reveal screen.** After a win or loss, show the college logo (`collegeLogo`) and name (`college`) next to the headshot, plus a "Why this player" line built from `fameReasons` ("Starting QB · Max-contract player"). Fields: `/game/guess` (correct) or `/game/reveal/{id}` → `college`, `collegeLogo`, `imageUrl`, `team`, `position`, `fameReasons`, `experience`.
+2. **Satisfying reveal screen.** After a win or loss, show the college logo (`collegeLogo`) and name (`college`) next to the headshot, plus a "Why this player" line built from `fameReasons` ("Starting QB · Max-contract player"). Fields: the final `/game/guess` response (won or lost, with a round token) → `college`, `collegeLogo`, `imageUrl`, `team`, `position`, `fameReasons`, `experience`.
 3. **Progressive hint reveal in Daily.** Today all hints for the difficulty show at once. Instead, reveal one more hint after each wrong guess, up to the difficulty's cap: Easy starts with 1 and unlocks up to 3, Medium starts with 0–1 and unlocks up to 2. This makes each guess matter and stretches the round. Fields: `/game/hints/{id}?difficulty=` (already ordered vague → specific); slice on the client by wrong-guess count.
 4. **Share card / emoji grid.** Wordle-style copy-to-clipboard: `WhereDid 2026-12-15 🏈 3/6 🟥🟥🟩` plus streak, no spoilers. Optionally add the tier badge ("⭐ Star") so harder days feel earned. Fields: `date`, `maxGuesses`, `player.league`, `player.tier`, local guess history. Phase 2: an image share card (headshot + logo, after the day ends) needs a server-rendered OG image (**needs backend**).
 5. **Fame tier badge in Endless.** A small "⭐ Star / Starter / Role player" chip on each card, and scoring that rewards harder players (Role +3, Starter +2, Star +1) so Hard runs feel different. Fields: `player.tier`. Keep score rules client-side, or ask for a server-side multiplier later.

@@ -3,7 +3,12 @@ import pytest
 
 from app.config import DEV_ORIGINS, ConfigError, load_settings
 
-PROD = {"APP_ENV": "production", "MONGODB_URL": "mongodb+srv://u:p@cluster/x", "FRONTEND_URL": "https://wheredid.pages.dev"}
+PROD = {
+    "APP_ENV": "production",
+    "MONGODB_URL": "mongodb+srv://u:p@cluster/x",
+    "FRONTEND_URL": "https://wheredid.pages.dev",
+    "ROUND_TOKEN_SECRET": "x" * 64,
+}
 
 
 class TestDefaults:
@@ -39,6 +44,21 @@ class TestRequired:
         env = {k: v for k, v in PROD.items() if k != "FRONTEND_URL"}
         with pytest.raises(ConfigError, match="FRONTEND_URL"):
             load_settings(env)
+
+    def test_production_requires_round_token_secret(self):
+        env = {k: v for k, v in PROD.items() if k != "ROUND_TOKEN_SECRET"}
+        with pytest.raises(ConfigError, match="ROUND_TOKEN_SECRET"):
+            load_settings(env)
+
+    def test_short_round_token_secret_rejected(self):
+        with pytest.raises(ConfigError, match="at least 32"):
+            load_settings({**PROD, "ROUND_TOKEN_SECRET": "short"})
+
+    def test_round_token_secret_optional_in_development(self):
+        assert load_settings({}).round_token_secret is None
+
+    def test_round_token_secret_not_in_repr(self):
+        assert "x" * 64 not in repr(load_settings(PROD))
 
     def test_unknown_app_env_rejected(self):
         with pytest.raises(ConfigError, match="APP_ENV"):
@@ -138,5 +158,6 @@ class TestWildcardOrigin:
 
 
 def test_render_defaults_to_production():
-    s = load_settings({"RENDER": "true", "MONGODB_URL": "mongodb+srv://x", "FRONTEND_URL": "https://a.dev"})
+    s = load_settings({"RENDER": "true", "MONGODB_URL": "mongodb+srv://x", "FRONTEND_URL": "https://a.dev",
+                       "ROUND_TOKEN_SECRET": "x" * 64})
     assert s.is_production

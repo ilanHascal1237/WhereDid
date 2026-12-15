@@ -43,10 +43,12 @@ export const loadStreak = (): Streak =>
 
 /**
  * Record a Daily win for the server's canonical `date`. Idempotent: winning
- * the same date twice (e.g. replaying after a refresh) changes nothing.
+ * the same date twice (e.g. replaying after a refresh) changes nothing, and
+ * a win for an older date (a stale tab finishing yesterday's game) never
+ * moves the streak backwards.
  */
 export function recordDailyWin(streak: Streak, date: string): Streak {
-  if (streak.lastWonDate === date) return streak
+  if (streak.lastWonDate && date <= streak.lastWonDate) return streak
   const count =
     streak.lastWonDate && isNextCalendarDay(streak.lastWonDate, date) ? streak.count + 1 : 1
   const next = { count, lastWonDate: date, best: Math.max(streak.best ?? 0, count) }
@@ -58,10 +60,12 @@ export function recordDailyWin(streak: Streak, date: string): Streak {
  * The streak as of `date` (the challenge being shown). The stored count is
  * only live if the last win was that day or the day before; otherwise the
  * player missed a day and the streak is really 0, even though storage still
- * holds the old count until the next win resets it.
+ * holds the old count until the next win resets it. Likewise a loss on
+ * `date` (`lostOnDate`) ends the streak, though storage keeps the count
+ * (and `best`) until the next win starts a new one.
  */
-export function currentStreak(streak: Streak, date: string | null): number {
-  if (!streak.lastWonDate || !date) return 0
+export function currentStreak(streak: Streak, date: string | null, lostOnDate = false): number {
+  if (!streak.lastWonDate || !date || lostOnDate) return 0
   if (streak.lastWonDate === date || isNextCalendarDay(streak.lastWonDate, date)) {
     return streak.count
   }
@@ -147,7 +151,8 @@ export function computeDailyStats(today: string | null): DailyStats {
   const maxGuesses = Math.max(6, ...history.map((r) => r.maxGuesses))
   const distribution = Array.from({ length: maxGuesses }, () => 0)
   for (const r of won) if (r.guesses > 0) distribution[r.guesses - 1]++
-  const current = currentStreak(streak, today)
+  const lostToday = history.some((r) => r.date === today && r.status === 'lost')
+  const current = currentStreak(streak, today, lostToday)
   return {
     played: history.length,
     won: won.length,

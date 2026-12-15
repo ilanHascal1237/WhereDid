@@ -46,3 +46,8 @@ services:
       # generates it once so it stays stable across deploys.
       - key: ANALYTICS_SALT
         generateValue: true
+      # Signs round tokens so answers are only revealed when a round ends.
+      # Render generates it once; it must stay the same across restarts or
+      # in-progress rounds are rejected (see docs/round-tokens.md).
+      - key: ROUND_TOKEN_SECRET
+        generateValue: true

@@ -6,7 +6,8 @@ import {
   League,
   EndlessRound,
   MascotRound,
-  MascotCollege,
+  GuessResult,
+  MascotGuessResult,
 } from '../types'
 import { getClientId } from './clientId' // analytics
 
@@ -35,11 +36,20 @@ let allCollegesPromise: Promise<string[]> | null = null
 
 export const gameService = {
   /**
-   * Get the daily challenge player (today unless a YYYY-MM-DD date is given)
+   * Get the daily challenge player (today unless a YYYY-MM-DD date is given).
+   * `used` asks for a round token with that many guesses already spent, to
+   * resume a game saved before round tokens existed.
    */
-  getTodaysChallenge: async (difficulty: Difficulty, date?: string): Promise<DailyChallenge> => {
+  getTodaysChallenge: async (
+    difficulty: Difficulty,
+    opts: { date?: string; used?: number } = {}
+  ): Promise<DailyChallenge> => {
     const response = await api.get('/game/daily-challenge', {
-      params: date ? { date, difficulty } : { difficulty },
+      params: {
+        difficulty,
+        ...(opts.date ? { date: opts.date } : {}),
+        ...(opts.used ? { used: opts.used } : {}),
+      },
     })
     return response.data
   },
@@ -55,26 +65,34 @@ export const gameService = {
   },
 
   /**
-   * Submit a guess for the current player
+   * Submit a guess for the current player. With the round's token, the
+   * response carries the updated token, the outcome and (once the round is
+   * won or lost) the revealed player.
    */
   submitGuess: async (
     playerId: string,
     guessedCollege: string,
-    difficulty: string
-  ): Promise<{ correct: boolean; message: string; player?: Player; close?: boolean }> => {
+    difficulty: string,
+    roundToken?: string | null
+  ): Promise<GuessResult> => {
     const response = await api.post('/game/guess', {
       player_id: playerId,
       guessed_college: guessedCollege,
       difficulty,
+      ...(roundToken ? { round_token: roundToken } : {}),
     })
     return response.data
   },
 
   /**
-   * Reveal a player's college once the round is over
+   * Reveal a player's college once the round is over. The API requires the
+   * finished round's token; the final guess response normally includes the
+   * answer already, so this is only a fallback.
    */
-  revealAnswer: async (playerId: string): Promise<Player> => {
-    const response = await api.get(`/game/reveal/${playerId}`)
+  revealAnswer: async (playerId: string, roundToken?: string | null): Promise<Player> => {
+    const response = await api.get(`/game/reveal/${playerId}`, {
+      params: roundToken ? { round_token: roundToken } : {},
+    })
     return response.data
   },
 
@@ -107,17 +125,20 @@ export const gameService = {
   },
 
   /**
-   * Guess which school a mascot belongs to. The answer is always revealed.
+   * Guess which school a mascot belongs to (an empty guess is a skip). With
+   * the round's token the answer is always revealed.
    */
   submitMascotGuess: async (
     collegeId: string,
     guessedCollege: string,
-    difficulty: Difficulty
-  ): Promise<{ correct: boolean; college: MascotCollege }> => {
+    difficulty: Difficulty,
+    roundToken?: string | null
+  ): Promise<MascotGuessResult> => {
     const response = await api.post('/game/mascot/guess', {
       college_id: collegeId,
       guessed_college: guessedCollege,
       difficulty,
+      ...(roundToken ? { round_token: roundToken } : {}),
     })
     return response.data
   },
