@@ -15,7 +15,7 @@ flowchart TB
     subgraph Backend["FastAPI backend (uvicorn)"]
         Routes["Routes\n/game/*, /players/*"]
         Services["Services\nGameService, MascotService"]
-        Sync["espn.py\nbackground sync on startup"]
+        Sync["espn.py\nbackground sync loop\n(startup + every 6 h if stale)"]
         Routes --> Services
     end
 
@@ -35,7 +35,10 @@ flowchart TB
 
 Notes:
 
-- `game_sessions` is a defined-but-unused Mongo collection ([backend/app/db/\_\_init\_\_.py:42](../backend/app/db/__init__.py:42)) — no code path writes to it.
+- Configuration comes from environment variables, parsed and validated in [backend/app/config.py](../backend/app/config.py). See [hosting.md](hosting.md#environment-variables) for the list.
+- `GET /health` is liveness only; `GET /ready` checks Mongo and that player data exists. Indexes are created on startup by `ensure_indexes()` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py).
+- The daily puzzle date is "today" in `GAME_TZ` (default America/New_York), not the server's clock.
+- `POST /game/guess` and `POST /game/mascot/guess` are rate limited per IP in memory ([backend/app/ratelimit.py](../backend/app/ratelimit.py)), which assumes a single instance.
 - The frontend never talks to ESPN or Mongo directly; all of that is hidden behind the FastAPI routes.
 - `localStorage` is purely a client-side convenience (resume today's game, remember streak/best scores/settings) — it is not a source of truth for game data, which always comes from the backend.
 
@@ -52,7 +55,7 @@ flowchart LR
         game_s["GameService\ndaily pick, random pick,\nhints, guess checking"]
         mascot_s["MascotService\nmascot round + guess checking"]
         helpers["public_player / public_college\ndifficulty_rules\n(answer normalization)"]
-        espn_s["espn.py\nsync_players / needs_sync"]
+        espn_s["espn.py\nsync_players / needs_sync\nsync_loop (locked)"]
     end
 
     subgraph db["app/db"]
