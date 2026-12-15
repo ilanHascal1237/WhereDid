@@ -88,12 +88,18 @@ class TestErrorMapping:
                    return_value={"date": "2026-01-01", "player": player}):
             resp = client.get("/game/daily-challenge", params={"difficulty": "hard"})
         assert resp.status_code == 200
-        assert resp.json() == {
+        body = resp.json()
+        assert {k: body[k] for k in ("date", "difficulty", "maxGuesses")} == {
             "date": "2026-01-01",
-            "player": {"id": str(player["_id"]), "name": "P", "league": "NBA", "imageUrl": "u"},
             "difficulty": "hard",
             "maxGuesses": 3,
         }
+        # Original fields are unchanged; additive fame fields (team, tier...)
+        # may appear, but the answer must never leak before reveal.
+        expected = {"id": str(player["_id"]), "name": "P", "league": "NBA", "imageUrl": "u"}
+        assert {k: body["player"].get(k) for k in expected} == expected
+        assert "college" not in body["player"]
+        assert "collegeLogo" not in body["player"]
 
 
 class TestValidation:

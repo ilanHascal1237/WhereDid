@@ -190,6 +190,9 @@ class TestRandomPlayerNoData:
         class Empty:
             def aggregate(self, pipeline):
                 return iter([])
+
+            def find(self, *args, **kwargs):
+                return iter([])
         with patch("app.services.get_players_collection", return_value=Empty()):
             with pytest.raises(services.DataNotReadyError):
                 GameService.get_random_player("NBA", "easy")
