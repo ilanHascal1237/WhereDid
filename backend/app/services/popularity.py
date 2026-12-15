@@ -218,9 +218,18 @@ def depth_ranks(depthchart: Optional[dict]) -> dict:
     return ranks
 
 
-def fetch_depth_ranks(get_json: Callable, base_url: str, sport_path: str, team_id: str) -> dict:
-    """One extra request per team. Missing/failed charts just give {}."""
-    return depth_ranks(get_json(f"{base_url}/{sport_path}/teams/{team_id}/depthcharts"))
+def fetch_depth_ranks(get_json: Callable, base_url: str, sport_path: str, team_id: str) -> Optional[dict]:
+    """One extra request per team.
+
+    Returns None when the chart couldn't be fetched (request failed or
+    ESPN had no chart), so the caller can keep each player's stored depth
+    rank instead of demoting the whole team; {} means the chart loaded but
+    listed nobody.
+    """
+    doc = get_json(f"{base_url}/{sport_path}/teams/{team_id}/depthcharts")
+    if doc is None:
+        return None
+    return depth_ranks(doc)
 
 
 def max_salary(athlete: dict) -> int:

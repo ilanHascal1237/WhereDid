@@ -176,3 +176,12 @@ class TestCors:
             "Access-Control-Request-Method": "POST",
         })
         assert "access-control-allow-origin" not in resp.headers
+
+
+class TestPlayerSearch:
+    def test_search_skips_inactive_players(self):
+        coll = MagicMock()
+        coll.find.return_value.limit.return_value = []
+        with patch("app.routes.players.get_players_collection", return_value=coll):
+            assert client.get("/players/search", params={"q": "jam"}).status_code == 200
+        assert coll.find.call_args.args[0]["active"] == {"$ne": False}

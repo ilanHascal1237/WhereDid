@@ -81,6 +81,12 @@ EXCLUDED_POSITIONS = ["LS", "P"]
 
 LEAGUES = ["NBA", "NFL"]
 
+# Players an ESPN sync no longer finds on a roster (retired, cut) are kept
+# with active=false so past daily challenges still resolve, but are never
+# picked again. Records without the field (seed data, pre-flag syncs) count
+# as active.
+ACTIVE_ONLY = {"active": {"$ne": False}}
+
 # Mascot mode rules:
 #   hints       - extra clues shown alongside the mascot
 #   min_players - only schools with at least this many current pros, so easy
@@ -194,6 +200,7 @@ class GameService:
             "college": {"$ne": None},
             "experience": {"$gte": DAILY_MIN_EXPERIENCE},
             "position": {"$nin": EXCLUDED_POSITIONS},
+            **ACTIVE_ONLY,
         }
         league_query = {**base_query, "league": LEAGUES[seed % len(LEAGUES)]}
 
@@ -211,7 +218,7 @@ class GameService:
             return player
 
         # Fall back to broader pools (e.g. only one league synced)
-        for query in (league_query, base_query, {"college": {"$ne": None}}):
+        for query in (league_query, base_query, {"college": {"$ne": None}, **ACTIVE_ONLY}):
             count = players_collection.count_documents(query)
             if count:
                 break
@@ -229,6 +236,7 @@ class GameService:
             "college": {"$ne": None},
             "experience": {"$gte": rules["min_experience"]},
             "position": {"$nin": EXCLUDED_POSITIONS},
+            **ACTIVE_ONLY,
         }
         if league in LEAGUES:
             match["league"] = league
@@ -325,13 +333,17 @@ def _college_groups(match: dict = None) -> list:
     since it's recomputed on every mascot-mode request; a single-college
     lookup (match={"college_espn_id": ...}) is cheap/targeted already and
     isn't cached.
+
+    Only the "all colleges" listing (which picks rounds) skips inactive
+    players; targeted lookups used to check a guess see every record so a
+    round already in progress can still be answered.
     """
     global _college_groups_cache
     if match is None and _college_groups_cache is not None:
         return _college_groups_cache
 
     pipeline = [
-        {"$match": {"college_espn_id": {"$ne": None}, **(match or {})}},
+        {"$match": {"college_espn_id": {"$ne": None}, **(match or ACTIVE_ONLY)}},
         {"$group": {
             "_id": "$college_espn_id",
             "college": {"$first": "$college"},

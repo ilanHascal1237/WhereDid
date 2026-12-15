@@ -180,3 +180,153 @@ class TestSyncLoop:
         with patch("app.services.espn.sync_if_needed", return_value=False):
             espn.sync_loop(stop, timedelta(hours=6))
         stop.wait.assert_called_once_with(espn.SYNC_RETRY_AFTER_ERROR.total_seconds())
+
+
+# ---------------------------------------------------------------------------
+# Full sync against an in-memory players collection
+# ---------------------------------------------------------------------------
+
+def _matches(doc, query):
+    for key, cond in query.items():
+        value = doc.get(key)
+        if isinstance(cond, dict):
+            if "$in" in cond and value not in cond["$in"]:
+                return False
+            if "$ne" in cond and value == cond["$ne"]:
+                return False
+        elif value != cond:
+            return False
+    return True
+
+
+class _Result:
+    def __init__(self, n):
+        self.modified_count = self.deleted_count = n
+
+
+class _FakePlayersColl:
+    def __init__(self, docs=()):
+        self.docs = [dict(d) for d in docs]
+
+    def by_id(self, espn_id):
+        return next(d for d in self.docs if d.get("espn_id") == espn_id)
+
+    def find(self, query, projection=None):
+        return [dict(d) for d in self.docs if _matches(d, query)]
+
+    def count_documents(self, query):
+        return len(self.find(query))
+
+    def bulk_write(self, ops, ordered=True):
+        for op in ops:
+            existing = next((d for d in self.docs if _matches(d, op._filter)), None)
+            if existing is None:
+                existing = {}
+                self.docs.append(existing)
+            existing.update(op._doc["$set"])
+
+    def update_many(self, query, update):
+        hits = [d for d in self.docs if _matches(d, query)]
+        for d in hits:
+            d.update(update["$set"])
+        return _Result(len(hits))
+
+    def delete_many(self, query):
+        before = len(self.docs)
+        self.docs = [d for d in self.docs if not _matches(d, query)]
+        return _Result(before - len(self.docs))
+
+
+def _athlete(aid, depth_rank=None, depth_unknown=False):
+    a = {
+        "id": aid,
+        "displayName": f"Player {aid}",
+        "college": {"id": "c1", "name": "Duke"},
+        "position": {"abbreviation": "PG"},
+        "experience": {"years": 5},
+        "_team_name": "Team",
+    }
+    if depth_rank is not None:
+        a["_depth_rank"] = depth_rank
+    if depth_unknown:
+        a["_depth_unknown"] = True
+    return a
+
+
+def _stored(aid, **extra):
+    return {"espn_id": aid, "source": "espn", "league": "NBA", "name": f"Player {aid}", **extra}
+
+
+def _run_sync(coll, rosters):
+    """rosters: {team_id: list-of-athletes or None (failed fetch)}."""
+    with patch("app.services.espn.fetch_team_ids", return_value=list(rosters)), \
+         patch("app.services.espn.fetch_roster", side_effect=lambda league, tid: rosters[tid]), \
+         patch("app.services.espn.fetch_college", return_value={"colors_hex": [], "conferences": {}}), \
+         patch("app.services.espn.ensure_indexes"), \
+         patch("app.services.espn.get_players_collection", return_value=coll):
+        return espn.sync_players(["NBA"], log=lambda msg: None)
+
+
+class TestRetireMissingPlayers:
+    def test_complete_sync_flags_missing_players_inactive(self):
+        coll = _FakePlayersColl([_stored(str(i)) for i in range(1, 11)])
+        # 9 of 10 still on a roster: a complete sync within the 20% margin
+        _run_sync(coll, {"t1": [_athlete(str(i)) for i in range(1, 10)]})
+        assert coll.by_id("10")["active"] is False
+        assert all(coll.by_id(str(i))["active"] is True for i in range(1, 10))
+
+    def test_returning_player_is_reactivated(self):
+        coll = _FakePlayersColl([_stored("1", active=False)])
+        _run_sync(coll, {"t1": [_athlete("1")]})
+        assert coll.by_id("1")["active"] is True
+
+    def test_failed_roster_fetch_retires_nobody(self):
+        coll = _FakePlayersColl([_stored(str(i)) for i in range(1, 11)])
+        _run_sync(coll, {"t1": [_athlete(str(i)) for i in range(1, 10)], "t2": None})
+        assert coll.by_id("10").get("active") is not False
+
+    def test_large_drop_retires_nobody(self):
+        coll = _FakePlayersColl([_stored(str(i)) for i in range(1, 11)])
+        # Only 7 of 10 came back: looks like a partial ESPN response
+        _run_sync(coll, {"t1": [_athlete(str(i)) for i in range(1, 8)]})
+        assert all(coll.by_id(str(i)).get("active") is not False for i in range(8, 11))
+
+    def test_other_leagues_untouched(self):
+        nfl = {**_stored("99"), "league": "NFL"}
+        coll = _FakePlayersColl([_stored("1"), nfl])
+        _run_sync(coll, {"t1": [_athlete("1")]})
+        assert coll.by_id("99").get("active") is not False
+
+    def test_fetch_roster_reports_failure_as_none(self):
+        with patch("app.services.espn._get_json", return_value=None):
+            assert espn.fetch_roster("NBA", "1") is None
+
+
+class TestDepthChartFailure:
+    def test_failed_chart_keeps_stored_depth_rank(self):
+        coll = _FakePlayersColl([
+            _stored("1", depth_rank=0, starter=True),
+            _stored("2", depth_rank=2),
+        ])
+        _run_sync(coll, {"t1": [_athlete("1", depth_unknown=True), _athlete("2", depth_unknown=True),
+                                _athlete("3", depth_unknown=True)]})
+        p1, p2, p3 = coll.by_id("1"), coll.by_id("2"), coll.by_id("3")
+        assert p1["depth_rank"] == 0 and p1["starter"] is True
+        assert "Starting PG" in p1["fame_reasons"]
+        assert p2["depth_rank"] == 2 and p2["starter"] is False
+        # New player with no history: unknown depth
+        assert p3["depth_rank"] is None
+        assert "_depth_unknown" not in p1
+
+    def test_loaded_chart_still_overrides_stored_rank(self):
+        coll = _FakePlayersColl([_stored("1", depth_rank=0, starter=True)])
+        _run_sync(coll, {"t1": [_athlete("1")]})  # chart loaded; not listed
+        assert coll.by_id("1")["depth_rank"] is None
+        assert coll.by_id("1")["starter"] is False
+
+    def test_fetch_roster_marks_athletes_when_chart_fails(self):
+        roster = {"team": {"displayName": "T"}, "athletes": [{"id": "1"}]}
+        with patch("app.services.espn._get_json", side_effect=[roster, None]):
+            athletes = espn.fetch_roster("NBA", "1")
+        assert athletes[0]["_depth_unknown"] is True
+        assert "_depth_rank" not in athletes[0]

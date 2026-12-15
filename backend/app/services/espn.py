@@ -51,6 +51,10 @@ SYNC_MAX_AGE = timedelta(days=7)
 # sooner than the regular interval.
 SYNC_RETRY_AFTER_ERROR = timedelta(minutes=5)
 
+# A sync that returns fewer than this share of the previously active ESPN
+# players is treated as partial: players missing from it are NOT retired.
+MIN_COMPLETE_SYNC_RATIO = 0.8
+
 # Only one sync may run at a time in this process (startup sync, the
 # periodic check and a manual script call all go through sync_players).
 _sync_lock = threading.Lock()
@@ -146,11 +150,17 @@ def fetch_team_ids(league: str) -> list:
     return [t["team"]["id"] for t in teams]
 
 
-def fetch_roster(league: str, team_id: str) -> list:
-    """Return raw athlete dicts (with team name attached) for one team."""
+def fetch_roster(league: str, team_id: str) -> Optional[list]:
+    """Return raw athlete dicts (with team name attached) for one team.
+
+    Returns None if the roster couldn't be fetched, so the sync knows it is
+    incomplete (as opposed to [] for a team that really has no athletes).
+    Athletes get `_depth_unknown` when the team's depth chart failed, so
+    their stored depth rank is reused instead of treating them as backups.
+    """
     data = _get_json(f"{BASE_URL}/{LEAGUES[league]}/teams/{team_id}/roster")
     if not data:
-        return []
+        return None
 
     team_name = data.get("team", {}).get("displayName")
     athletes = []
@@ -165,11 +175,34 @@ def fetch_roster(league: str, team_id: str) -> list:
 
     # Depth chart rank feeds the popularity score (starter vs backup)
     ranks = fetch_depth_ranks(_get_json, BASE_URL, LEAGUES[league], team_id)
+    if ranks is None:
+        logger.warning("Depth chart unavailable; keeping stored depth ranks",
+                       extra={"league": league, "team_id": team_id})
     for a in athletes:
         a["_team_name"] = team_name
-        if str(a.get("id")) in ranks:
+        if ranks is None:
+            a["_depth_unknown"] = True
+        elif str(a.get("id")) in ranks:
             a["_depth_rank"] = ranks[str(a.get("id"))]
     return athletes
+
+
+def _apply_stored_depth_ranks(coll, athletes: list) -> None:
+    """For athletes whose team depth chart failed to load, reuse the
+    depth_rank stored from the last good sync (None for new players)."""
+    unknown = [a for a in athletes if a.pop("_depth_unknown", False)]
+    if not unknown:
+        return
+    stored = {
+        doc["espn_id"]: doc.get("depth_rank")
+        for doc in coll.find(
+            {"espn_id": {"$in": [a["id"] for a in unknown]}},
+            {"espn_id": 1, "depth_rank": 1},
+        )
+    }
+    for a in unknown:
+        if stored.get(a["id"]) is not None:
+            a["_depth_rank"] = stored[a["id"]]
 
 
 def fetch_college(college_id: str) -> dict:
@@ -263,36 +296,57 @@ def is_sync_running() -> bool:
 
 def _sync_players(leagues: Optional[list], log: Callable[[str], None]) -> int:
     leagues = leagues or list(LEAGUES)
+    # Problems that make this sync partial; retiring is skipped if any
+    incomplete = []
 
     with ThreadPoolExecutor(max_workers=16) as pool:
         jobs = []
         for league in leagues:
             team_ids = fetch_team_ids(league)
+            if not team_ids:
+                incomplete.append(f"{league}: team list unavailable")
             log(f"{league}: fetching {len(team_ids)} rosters")
             jobs += [(league, pool.submit(fetch_roster, league, tid)) for tid in team_ids]
 
-        athletes = [
-            (league, a)
-            for league, job in jobs
-            for a in job.result()
-            if (a.get("college") or {}).get("id")
-        ]
+        athletes = []
+        failed_rosters = 0
+        for league, job in jobs:
+            roster = job.result()
+            if roster is None:
+                failed_rosters += 1
+                continue
+            athletes += [(league, a) for a in roster if (a.get("college") or {}).get("id")]
+        if failed_rosters:
+            incomplete.append(f"{failed_rosters} roster(s) failed to load")
 
         college_ids = sorted({a["college"]["id"] for _, a in athletes})
         log(f"Fetching details for {len(college_ids)} colleges")
         colleges = dict(zip(college_ids, pool.map(fetch_college, college_ids)))
 
-    players = [_build_player(a, league, colleges[a["college"]["id"]]) for league, a in athletes]
-    if not players:
+    if not athletes:
         raise Exception("ESPN returned no players; check network access")
+
+    coll = get_players_collection()
+    _apply_stored_depth_ranks(coll, [a for _, a in athletes])
+    players = [_build_player(a, league, colleges[a["college"]["id"]]) for league, a in athletes]
+
+    # Measured before the upsert: how many ESPN players were active
+    league_filter = {"source": "espn", "league": {"$in": leagues}}
+    previously_active = coll.count_documents({**league_filter, "active": {"$ne": False}})
 
     # The unique espn_id index must exist before upserting, or two
     # concurrent writers could create duplicate players
     ensure_indexes()
-    coll = get_players_collection()
+    sync_id = datetime.now(timezone.utc).isoformat()
+    for p in players:
+        p["active"] = True
+        p["last_sync_id"] = sync_id
     coll.bulk_write([
         UpdateOne({"espn_id": p["espn_id"]}, {"$set": p}, upsert=True) for p in players
     ], ordered=False)
+
+    retire_players_not_in_sync(coll, league_filter, sync_id, len(players),
+                               previously_active, incomplete, log)
 
     # Drop hand-seeded sample players now that real data is available
     removed = coll.delete_many({"source": {"$ne": "espn"}}).deleted_count
@@ -302,6 +356,36 @@ def _sync_players(leagues: Optional[list], log: Callable[[str], None]) -> int:
     invalidate_college_cache()
 
     return len(players)
+
+
+def retire_players_not_in_sync(coll, league_filter: dict, sync_id: str, synced: int,
+                               previously_active: int, incomplete: list,
+                               log: Callable[[str], None]) -> int:
+    """Flag ESPN players missing from this sync (retired, cut, released) as
+    `active: false` so they stop being picked. Returns how many were flagged.
+
+    Players are flagged rather than deleted because daily_challenges stores
+    player ids, and a past daily's player must still resolve. Nothing is
+    flagged after a partial sync (a roster/team list failed to load, or the
+    player count dropped by more than MIN_COMPLETE_SYNC_RATIO), since then
+    "missing" may only mean "not fetched".
+    """
+    if previously_active and synced < previously_active * MIN_COMPLETE_SYNC_RATIO:
+        incomplete = incomplete + [
+            f"only {synced} players vs {previously_active} previously active"
+        ]
+    if incomplete:
+        logger.warning("Partial ESPN sync; not retiring missing players",
+                       extra={"reasons": incomplete})
+        log(f"Partial sync ({'; '.join(incomplete)}); kept missing players active")
+        return 0
+    retired = coll.update_many(
+        {**league_filter, "last_sync_id": {"$ne": sync_id}, "active": {"$ne": False}},
+        {"$set": {"active": False}},
+    ).modified_count
+    if retired:
+        log(f"Marked {retired} players no longer on a roster as inactive")
+    return retired
 
 
 def last_synced_at() -> Optional[datetime]:

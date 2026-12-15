@@ -7,10 +7,11 @@ fakes, so these run without a database and regardless of the host's TZ.
 import os
 import time
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from bson.objectid import ObjectId
+from pymongo.errors import DuplicateKeyError
 
 from app import config, services
 from app.services import GameService, InvalidInputError, game_today, validate_challenge_date
@@ -171,6 +172,40 @@ class TestGetDailyChallenge:
         result = self._run(challenges, [mine, theirs], picked=mine)
         assert result["player"] is theirs
 
+    def test_duplicate_key_on_upsert_returns_stored_pick(self):
+        """Two upserts racing on a new date: with the unique (kind, date)
+        index the loser's upsert raises DuplicateKeyError, and it must then
+        serve the winner's stored pick rather than its own."""
+        mine, theirs = _player("Mine"), _player("Theirs")
+        challenges = _FakeChallenges()
+
+        def racing_upsert(key, update, upsert=False):
+            challenges.docs.append({"_id": ObjectId(), **key, "player_id": str(theirs["_id"])})
+            raise DuplicateKeyError("E11000 duplicate key error")
+
+        challenges.update_one = racing_upsert
+        result = self._run(challenges, [mine, theirs], picked=mine)
+        assert result == {"date": self.DATE, "player": theirs}
+        assert len(challenges.docs) == 1
+
+    def test_duplicate_key_with_same_pick_keeps_it(self):
+        picked = _player("Same")
+        challenges = _FakeChallenges()
+
+        def racing_upsert(key, update, upsert=False):
+            challenges.docs.append({"_id": ObjectId(), **key, **update["$setOnInsert"]})
+            raise DuplicateKeyError("E11000 duplicate key error")
+
+        challenges.update_one = racing_upsert
+        assert self._run(challenges, [picked], picked=picked)["player"] is picked
+
+    def test_inactive_stored_player_still_resolves(self):
+        """Retired players are flagged inactive, not deleted, so a past
+        daily keeps its player."""
+        stored = {**_player("Retired"), "active": False}
+        challenges = _FakeChallenges([{"_id": ObjectId(), "kind": "daily", "date": self.DATE, "player_id": str(stored["_id"])}])
+        assert self._run(challenges, [stored], picked=_player("Other"))["player"] is stored
+
     def test_removed_player_is_repicked(self):
         picked = _player("New")
         challenges = _FakeChallenges([{"_id": ObjectId(), "kind": "daily", "date": self.DATE, "player_id": str(ObjectId())}])
@@ -196,3 +231,48 @@ class TestRandomPlayerNoData:
         with patch("app.services.get_players_collection", return_value=Empty()):
             with pytest.raises(services.DataNotReadyError):
                 GameService.get_random_player("NBA", "easy")
+
+
+class TestInactivePlayersExcluded:
+    """Every selection query skips players flagged active=false."""
+
+    def _players(self):
+        coll = MagicMock()
+        coll.find.return_value.sort.return_value = iter([])
+        coll.count_documents.return_value = 0
+        coll.aggregate.return_value = iter([])
+        return coll
+
+    def _queries(self, coll):
+        return [c.args[0] for c in coll.find.call_args_list] + \
+               [c.args[0] for c in coll.count_documents.call_args_list] + \
+               [c.args[0][0]["$match"] for c in coll.aggregate.call_args_list]
+
+    def test_daily_pick(self):
+        coll = self._players()
+        challenges = MagicMock()
+        challenges.find.return_value = []
+        with patch("app.services.get_players_collection", return_value=coll), \
+             patch("app.services.get_daily_challenges_collection", return_value=challenges):
+            with pytest.raises(services.DataNotReadyError):
+                GameService._pick_daily_player("2026-01-15")
+        queries = self._queries(coll)
+        assert queries and all(q.get("active") == {"$ne": False} for q in queries)
+
+    def test_endless_pick(self):
+        coll = MagicMock()
+        coll.find.return_value = []
+        coll.aggregate.return_value = iter([])
+        with patch("app.services.get_players_collection", return_value=coll):
+            with pytest.raises(services.DataNotReadyError):
+                GameService.get_random_player("NBA", "medium", [str(ObjectId())])
+        queries = self._queries(coll)
+        assert queries and all(q.get("active") == {"$ne": False} for q in queries)
+
+    def test_mascot_round_listing(self):
+        coll = MagicMock()
+        coll.aggregate.return_value = iter([])
+        with patch("app.services.get_players_collection", return_value=coll):
+            with pytest.raises(services.DataNotReadyError):
+                services.MascotService.get_round("hard")
+        assert coll.aggregate.call_args.args[0][0]["$match"]["active"] == {"$ne": False}
