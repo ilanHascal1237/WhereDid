@@ -5,10 +5,11 @@ import GameBoard, { outcomesFor } from '../components/GameBoard'
 import OptionPicker, { DIFFICULTY_OPTIONS } from '../components/OptionPicker'
 import LoadingState from '../components/LoadingState'
 import ErrorState from '../components/ErrorState'
-import StatusMessage from '../components/StatusMessage'
+import ResultTicket from '../components/ResultTicket'
 import { loadJSON, recordDailyResult, saveJSON } from '../services/storage'
 import { ApiErrorInfo, describeError } from '../services/errors'
 import {
+  computeDailyStats,
   currentStreak,
   dailyKey,
   formatShortDate,
@@ -80,6 +81,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const [loading, setLoading] = useState(!initial.saved)
   const [error, setError] = useState<ApiErrorInfo | null>(null)
   const [guessError, setGuessError] = useState<string | null>(null)
+  const [justFinished, setJustFinished] = useState(false)
 
   /**
    * Load today's challenge at the given difficulty. Difficulty changes the
@@ -142,6 +144,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
     // finished; today is only a fallback for the (shouldn't-happen) case it
     // ends before any challenge has ever been loaded.
     const date = state.date || today
+    setJustFinished(true)
     recordDailyResult(date, {
       won,
       guesses: state.guesses.length,
@@ -204,6 +207,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
 
   const streakNow = currentStreak(streak, gameState.date)
   const finished = gameState.gameStatus !== 'playing'
+  // Cheap (one localStorage scan) and only needed once the game is over.
+  const dailyStats = finished ? computeDailyStats(gameState.date) : null
 
   let body: React.ReactNode
   if (loading) {
@@ -233,11 +238,21 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
 
   return (
     <div className="game-page">
-      {!loading && !error && finished && (
-        <StatusMessage
-          variant={gameState.gameStatus === 'won' ? 'won' : 'lost'}
-          title={gameState.gameStatus === 'won' ? 'You got it!' : 'Out of guesses'}
-          logo={gameState.currentPlayer?.collegeLogo}
+      {!loading && !error && dailyStats && (
+        <ResultTicket
+          won={gameState.gameStatus === 'won'}
+          player={gameState.currentPlayer}
+          trail={outcomesFor(gameState)}
+          maxGuesses={gameState.maxGuesses}
+          difficulty={gameState.difficulty}
+          date={gameState.date}
+          stats={{
+            streak: dailyStats.current,
+            played: dailyStats.played,
+            winRate: dailyStats.winRate,
+          }}
+          focusOnMount={justFinished}
+          onNewPuzzle={() => loadDailyChallenge(gameState.difficulty)}
           actions={
             <>
               <button type="button" className="button-secondary" onClick={() => onSwitchMode('endless')}>
@@ -248,11 +263,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
               </button>
             </>
           }
-        >
-          <p>
-            {gameState.currentPlayer?.name} went to <strong>{gameState.currentPlayer?.college}</strong>
-          </p>
-        </StatusMessage>
+        />
       )}
       <div className="game-container">
         <div className="daily-status">
