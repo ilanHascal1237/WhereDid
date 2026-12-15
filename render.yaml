@@ -27,6 +27,10 @@ services:
       # Render's default web port; uvicorn binds to $PORT (Dockerfile CMD)
       - key: PORT
         value: "10000"
+      # Guesses per minute per player, shared by Daily, Endless and Mascot.
+      # 60 leaves room for fast Endless streaks; bots still hit it.
+      - key: GUESS_RATE_LIMIT_PER_MINUTE
+        value: "60"
       # Render's edge is Cloudflare, which sets CF-Connecting-IP to the real
       # client address and rejects requests that send their own. Used as the
       # per-IP rate-limit key; X-Forwarded-For is only a fallback.
