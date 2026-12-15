@@ -1,8 +1,17 @@
 """Owner-only admin API: overview, request metrics, logs, traces, analytics.
 
-Auth: ``Authorization: Bearer <ADMIN_TOKEN>``, compared in constant time.
-If ``ADMIN_TOKEN`` is unset every route here returns 404, as if it didn't
-exist. Repeated bad tokens from one client are rate limited (429).
+Auth: ``Authorization: Bearer <ADMIN_TOKEN>`` (header only, never a query
+parameter), compared in constant time. If ``ADMIN_TOKEN`` is unset every
+route here returns 404, as if it didn't exist.
+
+Lockout: after 10 bad tokens a client (an IPv4 address or an IPv6 /64) gets
+429 for every admin request, including one with the right token, until its
+bucket refills (1 attempt per 6 s). Checking the lockout *before* the token
+is what makes it a real limit: otherwise a guesser could ignore the 429s and
+still be let in by a correct guess. A global cap on failures from all
+clients stops an attacker who rotates IPs; while it's tripped, admin is
+locked for everyone (the game is unaffected). Production also requires
+ADMIN_TOKEN to be at least 32 characters (app/config.py).
 
 All responses are bounded: list endpoints cap ``limit`` and analytics caps
 the date range at 90 days.
@@ -27,10 +36,14 @@ from app.observability import (
     STARTED_AT, current_client, log_store, metrics_registry, otel, trace_store,
 )
 from app.analytics.events import today
+from app.ratelimit import rate_limit_key
 
 COMMIT_ENV_VARS = ("GIT_SHA", "RAILWAY_GIT_COMMIT_SHA", "RENDER_GIT_COMMIT")
 
 _failed_auth = RateLimiter(rate_per_min=10, burst=10, max_keys=2000)
+# All clients together: 60 failures in a burst, then 30 a minute.
+_failed_auth_global = RateLimiter(rate_per_min=30, burst=60, max_keys=1)
+_GLOBAL = "all"
 _db_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="admin-db")
 _cache: dict = {}
 
@@ -39,17 +52,22 @@ def require_admin(request: Request) -> None:
     expected = os.getenv("ADMIN_TOKEN") or ""
     if not expected:
         raise HTTPException(status_code=404, detail="Not Found")
+    key = rate_limit_key(current_client().ip or "unknown")
+    # Locked out: refuse before looking at the token, so a correct guess
+    # made during the lockout doesn't get in either.
+    if _failed_auth.blocked(key) or _failed_auth_global.blocked(_GLOBAL):
+        raise HTTPException(status_code=429, detail="Too many attempts", headers={"Retry-After": "60"})
     auth = request.headers.get("authorization") or ""
     scheme, _, token = auth.partition(" ")
     # Hash both sides so compare_digest sees equal-length inputs (no length leak)
     ok = scheme.lower() == "bearer" and hmac.compare_digest(
-        hashlib.sha256(token.strip().encode()).digest(),
+        hashlib.sha256(token.strip().encode("utf-8", "surrogateescape")).digest(),
         hashlib.sha256(expected.encode()).digest(),
     )
     if ok:
         return
-    if not _failed_auth.allow(current_client().ip or "unknown"):
-        raise HTTPException(status_code=429, detail="Too many attempts")
+    _failed_auth.allow(key)
+    _failed_auth_global.allow(_GLOBAL)
     raise HTTPException(status_code=401, detail="Invalid admin token", headers={"WWW-Authenticate": "Bearer"})
 
 

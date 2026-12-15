@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pymongo.errors import ConnectionFailure, PyMongoError
 from app.observability import setup_observability, install_observability  # noqa: E402  # observability
+from app.observability.middleware import printable  # noqa: E402
 
 # .env must be loaded before settings are read
 load_dotenv()
@@ -19,6 +20,7 @@ from app.config import ConfigError, get_settings  # noqa: E402
 from app.db import MongoDB, ensure_indexes, get_players_collection  # noqa: E402
 from app.logging_config import configure_logging  # noqa: E402
 from app.ratelimit import client_ip  # noqa: E402
+from app.security import BodyLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
 from app.routes import game, players  # noqa: E402
 from app.services import espn, DataNotReadyError, InvalidInputError, game_today  # noqa: E402
 
@@ -70,21 +72,33 @@ async def lifespan(app: FastAPI):
         MongoDB.close_db()
 
 
+# The interactive docs and schema are for local development. In production
+# they'd only hand a map of the API to scanners, so they're switched off.
+_docs = {} if not settings.is_production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
 app = FastAPI(
     title="WhereDid API",
     description="NBA & NFL Player Guessing Game API",
     version=VERSION,
     lifespan=lifespan,
+    **_docs,
 )
 
+# Middleware runs outermost-last-added. Inside CORS (so even a 429 or 413
+# carries CORS headers and the browser can read it): the per-client rate
+# limit first, then the body-size cap. See app/security.py.
+app.add_middleware(BodyLimitMiddleware)
+app.add_middleware(RateLimitMiddleware)
+
 # CORS origins come from CORS_ORIGINS / FRONTEND_URL (see app/config.py).
-# The API uses no cookies or auth headers, so credentials are not allowed.
+# No cookies are used, so credentials are not allowed. Authorization is
+# only sent by the admin page.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins),
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "Authorization", "X-Client-ID", "X-Request-ID"],
 )
 
 _QUIET_PATHS = {"/health", "/ready"}
@@ -101,15 +115,16 @@ async def log_requests(request: Request, call_next):
         return response
     finally:
         level = logging.DEBUG if request.url.path in _QUIET_PATHS and status < 400 else logging.INFO
+        path = printable(request.url.path)
         logger.log(
             level,
             "%s %s %s",
             request.method,
-            request.url.path,
+            path,
             status,
             extra={
                 "method": request.method,
-                "path": request.url.path,
+                "path": path,
                 "status": status,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                 "client_ip": client_ip(request),
@@ -118,6 +133,8 @@ async def log_requests(request: Request, call_next):
 
 
 install_observability(app)  # observability: request metrics/traces + /admin and /events routes
+# Outermost, so every response (including the ones above) gets the headers.
+app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.exception_handler(DataNotReadyError)
@@ -232,5 +249,6 @@ if __name__ == "__main__":
         workers=1,
         access_log=False,
         log_config=None,  # keep the logging set up by configure_logging
+        server_header=False,  # don't advertise "server: uvicorn"
         timeout_graceful_shutdown=10,
     )

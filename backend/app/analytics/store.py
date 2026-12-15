@@ -28,6 +28,18 @@ logger = logging.getLogger(__name__)
 EVENTS_COLLECTION = "events"
 META_COLLECTION = "analytics_meta"
 
+# Abuse guards (Atlas M0 holds 512 MB in total, shared with the game data):
+# - per day, all clients: ANALYTICS_MAX_EVENTS_PER_DAY
+# - per day, one client (IPv4 address or IPv6 /64): ANALYTICS_MAX_EVENTS_PER_CLIENT_PER_DAY
+# - stored in total: ANALYTICS_MAX_STORED_EVENTS. Checked every few minutes;
+#   above it, new events are dropped until the TTL index frees space.
+DEFAULT_MAX_EVENTS_PER_DAY = 50_000
+DEFAULT_MAX_EVENTS_PER_CLIENT_PER_DAY = 500
+DEFAULT_MAX_STORED_EVENTS = 1_000_000
+STORAGE_CHECK_INTERVAL = 600  # seconds
+# Distinct clients tracked per day; past this, events from new clients are dropped.
+MAX_TRACKED_CLIENTS = 100_000
+
 
 def _int_env(name: str, default: int) -> int:
     try:
@@ -105,19 +117,30 @@ class EventWriter:
         self._indexes_ready = False
         self._day = None
         self._day_count = 0
+        self._client_counts: dict = {}
         self._last_warn = 0.0
+        self._storage_checked = 0.0
+        self._storage_full = False
 
     def enqueue(self, doc: dict, client_id: str = "", ip: str = "", user_agent: str = "") -> bool:
         if not enabled():
             return False
+        from app.ratelimit import rate_limit_key  # local import: avoids a config import cycle
+
+        who = rate_limit_key(ip) if ip else f"c:{client_id}"
         with self._lock:
             d = today()
             if d != self._day:
-                self._day, self._day_count = d, 0
-            if self._day_count >= _int_env("ANALYTICS_MAX_EVENTS_PER_DAY", 100_000):
+                self._day, self._day_count, self._client_counts = d, 0, {}
+            per_client = self._client_counts.get(who, 0)
+            if (self._day_count >= _int_env("ANALYTICS_MAX_EVENTS_PER_DAY", DEFAULT_MAX_EVENTS_PER_DAY)
+                    or per_client >= _int_env("ANALYTICS_MAX_EVENTS_PER_CLIENT_PER_DAY",
+                                              DEFAULT_MAX_EVENTS_PER_CLIENT_PER_DAY)
+                    or (per_client == 0 and len(self._client_counts) >= MAX_TRACKED_CLIENTS)):
                 self.stats["dropped"] += 1
                 return False
             self._day_count += 1
+            self._client_counts[who] = per_client + 1
         try:
             self.queue.put_nowait((doc, client_id, ip, user_agent))
         except queue.Full:
@@ -176,6 +199,9 @@ class EventWriter:
             if not self._indexes_ready:
                 ensure_indexes(coll)
                 self._indexes_ready = True
+            if self._over_storage_cap(coll):
+                self.stats["dropped"] += len(docs)
+                return 0
             coll.insert_many(docs, ordered=False)
             self.stats["written"] += len(docs)
             self.stats["last_write"] = time.time()
@@ -188,9 +214,24 @@ class EventWriter:
                 logger.warning("analytics: failed to write %d events: %s", len(docs), self.stats["last_error"])
             return 0
 
+    def _over_storage_cap(self, coll) -> bool:
+        """True while the events collection holds more than
+        ANALYTICS_MAX_STORED_EVENTS documents. Re-checked every
+        STORAGE_CHECK_INTERVAL seconds (a metadata count, not a scan)."""
+        if time.time() - self._storage_checked >= STORAGE_CHECK_INTERVAL:
+            self._storage_checked = time.time()
+            cap = _int_env("ANALYTICS_MAX_STORED_EVENTS", DEFAULT_MAX_STORED_EVENTS)
+            full = coll.estimated_document_count() >= cap
+            if full and not self._storage_full:
+                logger.warning("analytics: events collection is at its cap (%d documents); "
+                               "dropping new events until old ones expire", cap)
+            self._storage_full = full
+        return self._storage_full
+
     def status(self) -> dict:
         return {**self.stats, "pending": self.queue.qsize(), "enabled": enabled(),
-                "today_count": self._day_count}
+                "today_count": self._day_count, "clients_today": len(self._client_counts),
+                "storage_full": self._storage_full}
 
 
 writer = EventWriter()

@@ -15,6 +15,12 @@ os.environ["TRUST_PROXY_HEADERS"] = "false"
 os.environ["GAME_TZ"] = "America/New_York"
 os.environ["GUESS_RATE_LIMIT_PER_MINUTE"] = "30"
 os.environ["LOG_FORMAT"] = "text"
+# The app-wide per-client limits (app/security.py) would trip over a whole
+# test session sharing one client address; tests/test_security.py builds
+# its own limited apps.
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"
+os.environ["HEAVY_RATE_LIMIT_PER_MINUTE"] = "0"
+os.environ.pop("ADMIN_TOKEN", None)
 os.environ.pop("CLIENT_IP_HEADER", None)
 os.environ.pop("TRUSTED_PROXY_HOPS", None)
 os.environ.pop("CORS_ORIGINS", None)

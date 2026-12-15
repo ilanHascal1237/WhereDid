@@ -60,6 +60,15 @@ def _client_ip(scope) -> str:
         return client[0] if client else ""
 
 
+def printable(text: str, limit: int = 200) -> str:
+    """Escape control characters (newlines, ANSI escapes) so a crafted path
+    can't forge extra lines in a log viewer or terminal."""
+    text = text[:limit]
+    if text.isprintable():
+        return text
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+
+
 def route_template(scope) -> str:
     route = scope.get("route")
     path = getattr(route, "path", None) or getattr(route, "path_format", None)
@@ -87,9 +96,10 @@ class ObservabilityMiddleware:
         client_token = client_var.set(client)
 
         method = scope.get("method", "GET")
-        path = scope.get("path", "")
-        tracked = not path.startswith(UNTRACKED_PREFIXES)
-        traced = tracked and method != "OPTIONS" and path not in UNTRACED_PATHS
+        raw_path = scope.get("path", "")
+        path = printable(raw_path, 400)
+        tracked = not raw_path.startswith(UNTRACKED_PREFIXES)
+        traced = tracked and method != "OPTIONS" and raw_path not in UNTRACED_PATHS
 
         trace = tokens = None
         if traced:

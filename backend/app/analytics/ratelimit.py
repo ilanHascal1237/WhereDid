@@ -37,5 +37,16 @@ class RateLimiter:
                 return True
             return False
 
+    def blocked(self, key: str, now: Optional[float] = None) -> bool:
+        """True if ``key`` has no tokens left right now. Doesn't spend one
+        and doesn't create a bucket for an unknown key."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            bucket = self._buckets.get(key)
+            if bucket is None:
+                return False
+            tokens, last = bucket
+            return min(self.burst, tokens + (now - last) * self.rate) < 1.0
+
     def __len__(self) -> int:
         return len(self._buckets)

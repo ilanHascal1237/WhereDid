@@ -88,7 +88,8 @@ def _opt_choice(payload: dict, key: str, allowed: set) -> Optional[str]:
     v = payload.get(key)
     if v is None:
         return None
-    if v not in allowed:
+    # isinstance first: a dict or list isn't hashable, and `in set` would raise
+    if not isinstance(v, str) or v not in allowed:
         raise EventValidationError(f"{key} must be one of {sorted(allowed)}")
     return v
 
@@ -106,7 +107,7 @@ def validate_client_event(payload: Any, now: Optional[date] = None) -> Tuple[dic
     if not isinstance(payload, dict):
         raise EventValidationError("event must be a JSON object")
     etype = payload.get("type")
-    if etype not in CLIENT_EVENT_TYPES:
+    if not isinstance(etype, str) or etype not in CLIENT_EVENT_TYPES:
         raise EventValidationError(f"type must be one of {sorted(CLIENT_EVENT_TYPES)}")
 
     now = now or today()

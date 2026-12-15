@@ -22,12 +22,19 @@ class RateLimiter:
     # Drop expired entries once the table gets this big, so a flood of
     # distinct IPs can't grow memory without bound.
     SWEEP_THRESHOLD = 10_000
+    # Hard cap on keys. If a sweep can't get under it (a flood of fresh keys
+    # inside one window), the oldest windows are evicted. Evicting lets the
+    # flooding keys start over, but memory stays bounded on a 512 MB box.
+    MAX_KEYS = 50_000
 
     def __init__(self, limit: int, window: float = 60.0, clock: Callable[[], float] = time.monotonic):
         self.limit = limit
         self.window = window
         self._clock = clock
         self._hits = {}  # key -> (window_start, count)
+        # After a sweep that leaves many live keys, wait until the table
+        # doubles before sweeping again, so sweeps stay amortized O(1).
+        self._next_sweep = 0
         self._lock = threading.Lock()
 
     def hit(self, key: str) -> float:
@@ -42,12 +49,16 @@ class RateLimiter:
             if count >= self.limit:
                 return max(self.window - (now - start), 0.001)
             self._hits[key] = (start, count + 1)
-            if len(self._hits) > self.SWEEP_THRESHOLD:
+            if len(self._hits) > max(self.SWEEP_THRESHOLD, self._next_sweep):
                 self._sweep(now)
             return 0.0
 
     def _sweep(self, now: float) -> None:
         self._hits = {k: v for k, v in self._hits.items() if now - v[0] < self.window}
+        if len(self._hits) > self.MAX_KEYS:
+            keep = sorted(self._hits.items(), key=lambda kv: kv[1][0])[-(self.MAX_KEYS // 2):]
+            self._hits = dict(keep)
+        self._next_sweep = 2 * len(self._hits)
 
     def reset(self) -> None:
         with self._lock:
@@ -60,6 +71,25 @@ def _valid_ip(value: str):
         return str(ipaddress.ip_address(value.strip()))
     except ValueError:
         return None
+
+
+def rate_limit_key(ip: str) -> str:
+    """Key for per-client limits: the IPv4 address, or the /64 for IPv6.
+
+    One IPv6 subscriber usually gets a whole /64 (2^64 addresses), so keying
+    by full address would let a single client rotate addresses to dodge
+    every per-IP limit and fill the limiter tables. IPv4-mapped addresses
+    are treated as IPv4.
+    """
+    try:
+        addr = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return ip or "unknown"
+    if addr.version == 6:
+        if addr.ipv4_mapped:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return str(addr)
 
 
 def client_ip(request: Request) -> str:
@@ -113,7 +143,7 @@ def reset_guess_limiter() -> None:
 
 async def limit_guesses(request: Request) -> None:
     """FastAPI dependency for the guess endpoints: 429 when over the limit."""
-    retry_after = get_guess_limiter().hit(client_ip(request))
+    retry_after = get_guess_limiter().hit(rate_limit_key(client_ip(request)))
     if retry_after:
         raise HTTPException(
             status_code=429,
