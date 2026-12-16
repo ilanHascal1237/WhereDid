@@ -15,7 +15,7 @@ The code diagrams (architecture, state, sequence) reflect the current code; upda
 - [data-migration.md](data-migration.md) — what to carry over when the Render plan, the backend host, the database or the frontend domain changes
 - [security.md](security.md) — threat model, controls, attack-pass findings, residual risks and the owner's security checklist
 - [testing.md](testing.md) — unit tests and the Playwright end-to-end suite: running it, seed data, debugging with the trace viewer, and regenerating the README screenshots
-- [ci-agents.md](ci-agents.md) — the AI review and test agents that run on PRs: guardrails, switches, fix mode and turning them off
+- [ci-agents.md](ci-agents.md) — the AI review-and-fix and test agents on PRs into main: when they run, where fixes go, guardrails, switches, cost and turning them off
 - [observability.md](observability.md) — the owner-only admin view, request logs, metrics, traces and gameplay analytics
 - [gameplay.md](gameplay.md) — popularity score, tiers and how each mode picks players
 - [design-system.md](design-system.md) — colors, type, spacing and components used by the frontend

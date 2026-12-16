@@ -7,12 +7,21 @@ name: AI tests
 # copied. Any failure fails this workflow. See docs/ci-agents.md.
 #
 # The agent may only add or change test files. The collect step drops any
-# other change, and the tests reach the regression as a patch artifact. They
-# are committed to the PR branch only when AI_REVIEW_FIX is "true" and the
-# whole regression passed.
+# other change, and the tests reach the regression as a patch artifact. If
+# the whole regression passed and fixes are on (AI_REVIEW_FIX isn't "false"),
+# they're committed to the run's ai-fix branch, never to the PR's branch.
 
 on:
   workflow_call:
+    inputs:
+      fix-branch:
+        description: The run's ai-fix branch, where passing tests are committed
+        type: string
+        default: ""
+    outputs:
+      tests-pushed:
+        description: '"true" if tests were pushed to the fix branch'
+        value: ${{ jobs.push-tests.outputs.pushed }}
     secrets:
       ANTHROPIC_API_KEY:
         required: false
@@ -188,17 +197,20 @@ jobs:
     name: Commit the AI tests
     needs: [write-tests, unit, e2e]
     if: >-
-      vars.AI_REVIEW_FIX == 'true'
+      vars.AI_REVIEW_FIX != 'false'
+      && inputs.fix-branch != ''
       && needs.write-tests.outputs.patch != ''
       && needs.unit.result == 'success'
       && needs.e2e.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write # push to the PR branch only (checked below)
+      contents: write # the ai-fix branch only (checked below)
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
     steps:
-      # The PR head this run was for, with full history so --3way can find
-      # the merge-commit blobs the patch was made from.
+      # Full history, so --3way can find the merge-commit blobs the patch
+      # was made from.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -210,27 +222,27 @@ jobs:
           name: ai-tests
           path: ${{ runner.temp }}/ai-tests
 
-      - name: Commit and push
+      - name: Commit and push to the ai-fix branch
+        id: push
         env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          FIX_BRANCH: ${{ inputs.fix-branch }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          case "$HEAD_REF" in
-            main) echo "::error::Refusing to push to main."; exit 1 ;;
-          esac
+          if ! printf '%s' "$FIX_BRANCH" | grep -qE '^ai-fix/pr-[0-9]+-r[0-9]+-a[0-9]+$'; then
+            echo "::error::Unexpected fix branch name."; exit 1
+          fi
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          gitauth() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" "$@"; }
+          # On top of the review's fix commits, if it pushed any.
+          if gitauth ls-remote --exit-code --heads origin "$FIX_BRANCH" >/dev/null; then
+            gitauth fetch -q origin "refs/heads/$FIX_BRANCH"
+            git checkout -q FETCH_HEAD
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git apply --3way --whitespace=nowarn "$RUNNER_TEMP/ai-tests/ai-tests.patch"
           git commit -q -m "Add tests written by the AI test agent" \
-            -m "Written by the test agent in ai-tests.yml for PR #${{ github.event.pull_request.number }}. The full regression passed with them on the PR's merge commit."
-          # Fast-forward only. If the branch moved (for example the review
-          # pushed fix commits), skip: the tests are in the ai-tests artifact,
-          # and the next run writes them again against the new code.
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-            push origin "HEAD:refs/heads/$HEAD_REF"; then
-            echo "::warning::The PR branch moved since this run started, so the AI tests weren't pushed. They're in the ai-tests artifact."
-            exit 0
-          fi
-          echo "::notice::Pushed the AI tests. Commits pushed with GITHUB_TOKEN don't start new workflow runs: push again, or close and reopen the PR, to run the checks on them."
+            -m "Written by the test agent in ai-tests.yml for PR #${{ github.event.pull_request.number }}. The regression passed with them on the PR's merge commit; the fix PR's checks run them with the fixes."
+          gitauth push origin "HEAD:refs/heads/$FIX_BRANCH"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
