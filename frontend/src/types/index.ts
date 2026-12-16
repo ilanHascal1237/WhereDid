@@ -52,8 +52,9 @@ export interface GameState {
   // logic — never the browser's locally-computed date, which can disagree
   // with the server's when client and server are in different timezones.
   date: string | null
-  // Signed round state from the API, sent back with every guess. Optional:
-  // games saved before round tokens existed don't have one.
+  // Signed round state from the API, sent back with every guess. Saves from
+  // before round tokens existed don't have one; an unfinished one of those
+  // is replaced by a fresh board (see GamePage).
   roundToken?: string | null
 }
 
@@ -65,8 +66,7 @@ export interface DailyChallenge {
   player: Player
   difficulty: Difficulty
   maxGuesses: number
-  // Newer API only (absent on an older backend)
-  roundToken?: string
+  roundToken: string
   timeZone?: string
   // ISO instant of the next daily rollover
   nextResetAt?: string
@@ -75,20 +75,19 @@ export interface DailyChallenge {
 export interface EndlessRound {
   player: Player
   hints: string[]
-  roundToken?: string
+  roundToken: string
 }
 
 export interface GuessResult {
   correct: boolean
   message: string
-  // Present on a correct guess, and once the round is over when a token was sent
+  // Present once the round is over (won or lost)
   player?: Player | null
   close?: boolean
-  // Present when the guess carried a round token
-  roundToken?: string | null
-  outcome?: RoundOutcome | null
-  guessesUsed?: number | null
-  maxGuesses?: number | null
+  roundToken: string
+  outcome: RoundOutcome
+  guessesUsed: number
+  maxGuesses: number
 }
 
 export interface MascotCollege {
@@ -102,12 +101,12 @@ export interface MascotCollege {
 export interface MascotRound {
   college: MascotCollege
   hints: string[]
-  roundToken?: string
+  roundToken: string
 }
 
 export interface MascotGuessResult {
   correct: boolean
   college: MascotCollege
-  roundToken?: string
-  outcome?: RoundOutcome
+  roundToken: string
+  outcome: RoundOutcome
 }

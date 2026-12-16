@@ -1,18 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { GameState } from '../types'
-import { hintsRevealedOf, restoreSavedGame, roundStatus } from './daily'
+import { hintsRevealedOf, mustResume, restoreSavedGame } from './daily'
 
-describe('roundStatus', () => {
-  it("trusts the server's outcome", () => {
-    expect(roundStatus({ correct: false, outcome: 'playing' }, 4, 4)).toBe('playing')
-    expect(roundStatus({ correct: false, outcome: 'lost' }, 1, 4)).toBe('lost')
-    expect(roundStatus({ correct: true, outcome: 'won' }, 1, 4)).toBe('won')
+describe('mustResume', () => {
+  const save = {
+    currentPlayer: { id: 'p1', name: 'Stephen Curry' },
+    difficulty: 'medium',
+    guesses: ['Duke'],
+    maxGuesses: 4,
+    gameStatus: 'playing',
+    hints: [],
+    date: '2026-12-15',
+    roundToken: 'tok',
+  } as unknown as GameState
+
+  it('resumes a started game that has its round token', () => {
+    expect(mustResume(save)).toBe(true)
   })
 
-  it('falls back to the guess count without one (older backend)', () => {
-    expect(roundStatus({ correct: true }, 2, 4)).toBe('won')
-    expect(roundStatus({ correct: false }, 3, 4)).toBe('playing')
-    expect(roundStatus({ correct: false }, 4, 4)).toBe('lost')
+  it('resumes a finished game, token or not', () => {
+    expect(mustResume({ ...save, gameStatus: 'lost', roundToken: null })).toBe(true)
+    expect(mustResume({ ...save, gameStatus: 'won', roundToken: undefined })).toBe(true)
+  })
+
+  it('replaces an unfinished save without a token (from before round tokens)', () => {
+    expect(mustResume({ ...save, roundToken: undefined })).toBe(false)
+    expect(mustResume({ ...save, roundToken: null })).toBe(false)
+  })
+
+  it('does not lock an untouched board or a missing save', () => {
+    expect(mustResume({ ...save, guesses: [] })).toBe(false)
+    expect(mustResume(null)).toBe(false)
   })
 })
 
