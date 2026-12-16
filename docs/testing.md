@@ -21,7 +21,7 @@ Browser analytics (`POST /events`) are recorded by the test harness instead of b
 
 ### Running locally
 
-You need MongoDB, Python 3.12 with `backend/requirements.txt` installed, and Node 20.
+You need MongoDB, Python 3.15 with `backend/requirements.txt` installed, and Node 20.
 
 ```bash
 cd frontend
