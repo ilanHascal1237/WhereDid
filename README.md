@@ -79,7 +79,7 @@ Set `AUTO_SYNC=false` in `backend/.env` to turn off the startup sync. `scripts/s
 
 ### Prerequisites
 
-- Node.js 18+ (for frontend)
+- Node.js 20.19+ (for frontend; Vite 8 and ESLint 10 need it)
 - Python 3.15 (for backend; matches CI, Docker and `backend/.python-version`)
 - MongoDB 5.0+ (local or Atlas)
 

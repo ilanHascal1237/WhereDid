@@ -59,6 +59,7 @@ The architecture review (2026-12-15, "When to scale up" in `docs/hosting.md`) fo
   - "Did you know" facts on reveal
 - [ ] **Global daily stats.** A `GET /game/daily-stats?date=` endpoint, so the ticket can show "62% of players solved today's".
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
+- [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before; the full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. Style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
 
 ## Accessibility and testing follow-ups
@@ -87,7 +88,6 @@ The threat model, findings and the full owner checklist are in `docs/security.md
 - [ ] **Confirm `/docs` returns 404 in production** and the site loads with no CSP errors in devtools.
 - [ ] **Narrow the CSP `connect-src`** in `frontend/public/_headers` from `https://*.onrender.com` to the exact API URL once it's known.
 - [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned.
-- [ ] **Major upgrades of dev tooling** (vite, vitest, eslint, esbuild) to clear their remaining npm advisories. These are dev-only, so the site isn't exposed.
 
 ## Accepted trade-offs (don't "fix" without a decision)
 
