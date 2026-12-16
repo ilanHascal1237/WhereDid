@@ -95,7 +95,12 @@ _Last updated: 2026-12-16._
 - [ ] **Coverage reports.** Publish pytest and vitest coverage on PRs and track the trend; don't block on a threshold at first.
 - [ ] **Faster CI.** Cache Playwright browsers and pip/npm, run backend and frontend jobs in parallel, and skip jobs when only docs changed (path filters).
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
-- [ ] **Release notes and versioning.** Tag releases on merge to `main`. (The admin view already shows the running commit on Render, which sets `RENDER_GIT_COMMIT`; `GIT_SHA` is only needed on other hosts.)
+- [ ] **Changelog, release tags and a revert guide.** There's no record today of what each release to `main` shipped, apart from PR titles and git history.
+  - Add a `CHANGELOG.md` with one entry per merge into `main`: date, PR number, merge commit, what changed in plain words, and anything a revert would need to know (data or config changes, env vars, one-way migrations).
+  - Backfill it from the release PRs into `main` (#18 onward).
+  - Tag each release on merge (e.g. `v2026.12.16`) and create a GitHub Release from it, so every deploy has a name.
+  - Add a short "How to roll back" section to `docs/deploy.md`: `git revert -m 1 <merge commit>` through a PR into `main`, or Render's and Cloudflare Pages' "roll back to a previous deploy" for an emergency.
+  - The admin view already shows the running commit on Render, which sets `RENDER_GIT_COMMIT`; `GIT_SHA` is only needed on other hosts.
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
 - [ ] **[YOU] Repair the local dev setup.** `backend/venv` is broken (built for Python 3.13; `pydantic_core` won't import), so local pytest and e2e need another Python (`E2E_PYTHON=...`). Rebuild it with the Python version in `backend/Dockerfile`. The shell's default `node` is 20.11, but the tooling needs 20.19+ (`nvm use 20.20.2`).
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
