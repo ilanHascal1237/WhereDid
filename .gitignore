@@ -29,3 +29,4 @@ ENV/
 
 # TypeScript incremental build cache (tsc -b)
 *.tsbuildinfo
+frontend/vite.config.d.ts
