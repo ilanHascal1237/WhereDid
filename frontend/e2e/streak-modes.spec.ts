@@ -2,6 +2,7 @@ import {
   test,
   expect,
   API_URL,
+  choose,
   collegeOfMascot,
   collegeOfPlayer,
   difficultyPicker,
@@ -84,7 +85,7 @@ test.describe('Endless', () => {
     const nextRound = () =>
       page.waitForRequest((r) => r.url().startsWith(`${API_URL}/game/endless/next`))
 
-    await difficultyPicker(page).getByRole('radio', { name: 'Hard' }).click()
+    await choose(difficultyPicker(page), 'Hard')
     let request = nextRound()
     await startRun(page)
     expect(new URL((await request).url()).searchParams.get('difficulty')).toBe('hard')
@@ -97,7 +98,7 @@ test.describe('Endless', () => {
     }
     await expect(page.getByRole('heading', { name: 'Game over' })).toBeVisible()
 
-    await difficultyPicker(page).getByRole('radio', { name: 'Easy' }).click()
+    await choose(difficultyPicker(page), 'Easy')
     request = nextRound()
     await startRun(page)
     expect(new URL((await request).url()).searchParams.get('difficulty')).toBe('easy')

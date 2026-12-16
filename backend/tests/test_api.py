@@ -28,6 +28,16 @@ class TestHealth:
     def test_root(self):
         assert client.get("/").json()["message"] == "Welcome to WhereDid API"
 
+    # Uptime monitors often probe with HEAD; these used to answer 405.
+    @pytest.mark.parametrize("path", ["/health", "/"])
+    def test_head_is_200_with_no_body(self, path):
+        with patch("main.MongoDB.ping") as ping:
+            resp = client.head(path)
+        assert resp.status_code == 200
+        assert resp.content == b""
+        assert resp.headers["content-type"].startswith("application/json")
+        ping.assert_not_called()
+
 
 class TestReady:
     def test_db_down_is_503(self):
