@@ -81,6 +81,7 @@ _Last updated: 2026-12-15._
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
 - [ ] **Release notes and versioning.** Tag releases on merge to `main`, and set `GIT_SHA` so the admin view shows the running commit.
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
+- [ ] **[YOU] Repair the local dev setup.** `backend/venv` is broken (built for Python 3.13; `pydantic_core` won't import), so local pytest and e2e need another Python (`E2E_PYTHON=...`). Rebuild it with the Python version in `backend/Dockerfile`. The shell's default `node` is 20.11, but the tooling needs 20.19+ (`nvm use 20.20.2`).
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
 
 ## When triggered (scaling and paid plans)

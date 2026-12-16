@@ -26,3 +26,6 @@ ENV/
 .env
 .DS_Store
 *.log
+
+# TypeScript incremental build cache (tsc -b)
+*.tsbuildinfo
