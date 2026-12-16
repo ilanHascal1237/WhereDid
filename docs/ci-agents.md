@@ -68,7 +68,7 @@ Without fix mode, the agent's tests are still in the run's `ai-tests` artifact (
 
 1. Add the API key as an Actions secret. Copy the key, then run `pbpaste | gh secret set ANTHROPIC_API_KEY && pbcopy </dev/null`.
 2. No GitHub App is needed, because the action uses the workflow's `GITHUB_TOKEN`.
-3. After the agents have proved themselves on a few PRs, add the regression checks as required in branch protection. The check names start with `AI review / AI tests / Regression / ...`.
+3. After the agents have proved themselves on a few PRs, add the regression checks as required in branch protection. The check names start with `AI tests / Regression / ...`.
 
 ## Turning it off
 

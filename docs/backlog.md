@@ -82,7 +82,7 @@ _Last updated: 2026-12-16._
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
 - [ ] **[YOU] Switch on the AI review and test agents** (built in `ai-review.yml` and `ai-tests.yml`, see `docs/ci-agents.md`). Remaining steps:
   1. Add the `ANTHROPIC_API_KEY` Actions secret. Until then both agents skip, and only the regression runs.
-  2. Once the review's findings have proved accurate on a few PRs, make the `AI review / AI tests / Regression / ...` checks required in branch protection.
+  2. Once the review's findings have proved accurate on a few PRs, make the `AI tests / Regression / ...` checks required in branch protection.
   3. Then consider turning on fix commits (`AI_REVIEW_FIX=true`).
 - [ ] **Run e2e on a schedule against `maxbranch`** (e.g. nightly), so breakage is caught before the PR into `main`, without slowing every push.
 - [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before. The full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. They're style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
