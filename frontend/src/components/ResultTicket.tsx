@@ -75,6 +75,8 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
     won,
     streak: stats.streak,
     hintsUsed,
+    // The address the player is on, so the link follows a custom domain.
+    url: window.location.origin,
   })
 
   useEffect(() => {

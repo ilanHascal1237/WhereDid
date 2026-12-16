@@ -201,6 +201,7 @@ export function formatShortDate(date: string | null): string {
  *   WhereDid · Dec 15 · Easy
  *   🟥 🟥 🟩  3/6 · 💡1   (the 💡 part only when hints were used)
  *   🔥 12 day streak
+ *   https://wheredid.pages.dev   (when a url is given, so friends can play)
  */
 export function buildShareText(opts: {
   date: string | null
@@ -212,6 +213,9 @@ export function buildShareText(opts: {
   // Hints revealed. Shown as "· 💡N" only when at least one was used, so a
   // no-hint solve reads clean.
   hintsUsed?: number
+  // Link to the game, added as the last line so the shared result invites
+  // others to play. The caller passes the site's own origin.
+  url?: string
 }): string {
   const lines = [
     ['WhereDid', formatShortDate(opts.date), DIFFICULTY_LABEL[opts.difficulty]]
@@ -221,5 +225,6 @@ export function buildShareText(opts: {
       (opts.hintsUsed ? ` · 💡${opts.hintsUsed}` : ''),
   ]
   if (opts.streak > 0) lines.push(`🔥 ${opts.streak} day streak`)
+  if (opts.url) lines.push(opts.url)
   return lines.join('\n')
 }
