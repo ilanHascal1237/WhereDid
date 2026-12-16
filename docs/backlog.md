@@ -20,9 +20,8 @@ _Last updated: 2026-12-15._
 
 ## P0: now (security and launch-critical)
 
-- [ ] **Narrow the CSP `connect-src`** in `frontend/public/_headers` from `https://*.onrender.com` to `https://wheredid-api.onrender.com`. The URL is final now. Today any Render-hosted site is an allowed destination for the page's requests.
 - [ ] **Remove the tokenless guess path and the `used` query param** on `/game/daily-challenge` (see `docs/round-tokens.md`, Compatibility). Today they let a script reach the answer in two requests. The plan was to wait one release after the round-token frontend went live, so old saved games could migrate. The site only started reaching the API on 2026-12-15, so there are effectively no old saves to protect. Do it in the next release.
-- [ ] **Ship `maxbranch` to `main`** (the share-text link). After the merge, check that Render's deploy starts only **after** every check on the merge commit is green. The #19 merge deployed about 40 seconds in, before CodeQL, npm audit and the frontend job finished, probably because that commit itself added `checksPass`.
+- [ ] **Ship `maxbranch` to `main`** (the share-text link, and the CSP `connect-src` narrowed to `https://wheredid-api.onrender.com`). After the merge, check that Render's deploy starts only **after** every check on the merge commit is green. The #19 merge deployed about 40 seconds in, before CodeQL, npm audit and the frontend job finished, probably because that commit itself added `checksPass`.
 - [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15:
   - the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev`
   - the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, and there are no console errors. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.

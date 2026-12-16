@@ -84,7 +84,7 @@ flowchart LR
 
 `frontend/public/_headers` is copied into `dist/` and applied by Cloudflare Pages. Check it after a deploy with `curl -sI https://wheredid.pages.dev | grep -i content-security`.
 
-- **`connect-src`** allows `https://*.onrender.com`, because `VITE_API_URL` is only known at build time. To tighten it, or if the API moves to a custom domain, put the exact API origin there.
+- **`connect-src`** allows only `'self'` and the production API origin, `https://wheredid-api.onrender.com` (narrowed from `https://*.onrender.com` on 2026-12-15). A Cloudflare Pages build fails if `VITE_API_URL`'s origin isn't listed there (`vite.config.ts`), so moving the API can't silently block every request. Change both in the same PR.
 - **`script-src`** allows the theme-before-paint snippet in `index.html` by its SHA-256 hash. `frontend/src/security/headers.test.ts` fails, and prints the new hash, if the snippet changes without `_headers` being updated.
 - **Fonts and images:** `fonts.googleapis.com` (stylesheet), `fonts.gstatic.com` (font files), and `a.espncdn.com`, the only image host in the synced data.
 
@@ -220,7 +220,7 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
   - Slow-header attacks are left to that edge, since uvicorn has no header-read timeout.
 - **R5. Admin lockout as a nuisance.** The global failure cap means anyone can lock the admin view (not the game) for a few minutes by sending bad tokens. That's the price of stopping IP-rotating brute force. If it happens, the same data is in Render's logs.
 - **R6. Atlas is open to `0.0.0.0/0`.** The password is the only barrier, so it must be long, random and scoped to `readWrite` on `wheredid` (see the checklist). M0 has no backups.
-- **R7. The admin token lives in the browser** (`sessionStorage`) while the `#admin` tab is open. An XSS on the site would expose it. The CSP makes that hard, but `connect-src https://*.onrender.com` is broad. Narrow it to the exact API origin once it's known.
+- **R7. The admin token lives in the browser** (`sessionStorage`) while the `#admin` tab is open. An XSS on the site would expose it. The CSP makes that hard, and since 2026-12-15 `connect-src` allows only the API's own origin, so injected script can't send the token to an attacker's Render service.
 - **R8. Dependencies.**
   - `requirements.txt` pins direct dependencies only. Transitive ones (starlette, anyio, ...) float, and there are no hashes. Moving to `pip-compile --generate-hashes` would close that gap.
   - The remaining npm advisories are in dev tooling (vite, vitest, eslint, esbuild). They need major upgrades, affect only local dev and CI, and are reported, not blocking.
@@ -258,7 +258,7 @@ Steps only you can take, roughly in order of value.
 
 - [x] **[YOU]** After the next Pages deploy, check the headers with `curl -sI https://wheredid.pages.dev | grep -iE "content-security|strict-transport"`, and play a round with devtools open to confirm there are no CSP errors in the console. Verified 2026-12-15: HSTS and CSP present, and no console errors while loading the daily.
 - [ ] **[YOU]** `*.pages.dev` isn't a zone you control, so zone-level tools (WAF rules, Bot Fight Mode, rate-limiting rules) aren't available there. If you add a custom domain as a Cloudflare zone, then on the free plan turn on **Bot Fight Mode** (Security > Bots), **Always Use HTTPS**, and keep **Under Attack mode** in mind for emergencies. Also consider one free rate-limiting rule on `/game/*`. Check Cloudflare's current free-plan features, which change.
-- [ ] **[YOU]** If you move the API to a custom domain, update `connect-src` in `frontend/public/_headers` (see [deploy.md step 7](deploy.md#7-custom-domain-optional)).
+- [ ] **[YOU]** If you move the API to a custom domain, update `connect-src` in `frontend/public/_headers` (see [deploy.md step 7](deploy.md#7-custom-domain-optional)). The Pages build fails until you do.
 
 ### Rotating secrets
 

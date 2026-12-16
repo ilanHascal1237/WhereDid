@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -22,6 +23,24 @@ export default defineConfig(({ command, mode }) => {
     }
     if (!/^https?:\/\/[^\s/]+/.test(apiUrl)) {
       throw new Error(`VITE_API_URL must be an http(s) URL, got "${apiUrl}"`)
+    }
+    // On Cloudflare Pages (CF_PAGES=1), public/_headers is served, and its CSP
+    // connect-src lists the one API origin the page may call. If VITE_API_URL
+    // points anywhere else, every API request would be blocked in the browser,
+    // so fail the build instead. CI and e2e builds use other API URLs and
+    // don't serve _headers, so they skip this.
+    if (process.env.CF_PAGES === '1') {
+      const headers = readFileSync(new URL('./public/_headers', import.meta.url), 'utf8')
+      // Only the header line itself; the comments above it mention connect-src too.
+      const connectSrc =
+        /^\s*Content-Security-Policy:.*?connect-src([^;]*)/m.exec(headers)?.[1].trim().split(/\s+/) ?? []
+      const origin = new URL(apiUrl).origin
+      if (!connectSrc.includes(origin)) {
+        throw new Error(
+          `VITE_API_URL's origin ${origin} is not in the CSP connect-src in ` +
+            `public/_headers (${connectSrc.join(' ')}). Add it there, or the site can't reach the API.`
+        )
+      }
     }
   }
 

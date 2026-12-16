@@ -46,8 +46,12 @@ describe('Cloudflare Pages _headers', () => {
     expect(directive('font-src')).toContain('https://fonts.gstatic.com')
   })
 
-  it('allows the API and ESPN images', () => {
-    expect(directive('connect-src')).toContain('https://*.onrender.com')
+  it('allows only the production API, not every Render service', () => {
+    expect(directive('connect-src')).toEqual(["'self'", 'https://wheredid-api.onrender.com'])
+    expect(directive('connect-src').join(' ')).not.toContain('*')
+  })
+
+  it('allows ESPN images', () => {
     expect(directive('img-src')).toContain('https://a.espncdn.com')
   })
 
