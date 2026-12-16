@@ -6,12 +6,19 @@ Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everythin
 
 _Last updated: 2026-12-15._
 
+## Next up
+
+The API is live at https://wheredid-api.onrender.com and the site at https://wheredid.pages.dev. `VITE_API_URL` and `NODE_VERSION=20` are set in Pages for Production and Preview, and both sites were verified loading the daily on 2026-12-15. Both deploy from `main`. **Anything merged into `main` deploys.** `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` were copied from Render into the Keychain (`wheredid-round-token-secret`, `wheredid-analytics-salt`) on 2026-12-15, so a host change doesn't depend on Render alone. UptimeRobot has watched the API since 2026-12-15: an HTTP(s) monitor on `/health` every 5 minutes (also the keep-alive), and a Keyword monitor on `/ready` every 30 minutes that alerts by email when `"status":"ready"` is missing (`/ready` answers HEAD with 405, so it can't be a plain HTTP(s) monitor). Both showed Up. The post-launch PR #19 merged on 2026-12-15: `HEAD /health` returns 200 and Pages built the merge commit.
+
+- [ ] **[YOU] Confirm Render waits for checks.** The #19 merge deployed about 40 seconds after merging, before CodeQL, npm audit and the frontend job had finished. That's probably because the commit that adds `autoDeployTrigger: checksPass` was itself deployed under the old rule. Render > `wheredid-api` > **Settings > Build & Deploy** shows Auto-Deploy **After CI checks pass** (confirmed 2026-12-15). On the next merge, check that the deploy starts only after every check on the merge commit is green.
+- [ ] **[YOU] Optional: schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Backups are set up as of 2026-12-15: a read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Until this is scheduled, run `backend/scripts/backup_db.sh` by hand now and then.
+- [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
+
 ## CI/CD: strengthen the pipeline end to end
 
-Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest, plus frontend lint, unit tests (vitest) and build. Playwright end-to-end tests (`e2e.yml`) run only on PRs into `main` and by hand. Render and Cloudflare Pages deploy on their own when `main` changes, whether or not CI passed.
+Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest, plus frontend lint, unit tests (vitest) and build. Playwright end-to-end tests (`e2e.yml`) run only on PRs into `main` and by hand. Render deploys only after every GitHub check on the `main` commit passes (`autoDeployTrigger: checksPass` in `render.yaml`). Cloudflare Pages still deploys on every push to `main`, whatever CI says. Since 2026-12-15, `main` is protected: merging needs a PR with `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)` green, and force-pushes and deletion are blocked (admins can still bypass in an emergency). The audit jobs are left optional so a new upstream advisory doesn't block every merge.
 
-- [ ] **Gate deploys on CI.** Set Render's `autoDeployTrigger` in `render.yaml` to deploy only after GitHub checks pass (`checksPass`), so a red build never goes live. Check Cloudflare Pages has an equivalent, or deploy Pages from a workflow step after CI instead of its own Git integration.
-- [ ] **[YOU] Branch protection on `main`.** Require `ci.yml` and `e2e.yml` to pass, require a PR (no direct pushes), and block force-pushes.
+- [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
 - [ ] **Post-deploy smoke test.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. Covers config mistakes that tests can't see (env vars, CORS, CSP).
 - [ ] **Run e2e on a schedule against `maxbranch`** (e.g. nightly), so breakage is caught before the PR into `main`, without slowing every push.
 - [ ] **Preview environment for PRs.** Point the Pages preview (`maxbranch.wheredid.pages.dev`) at a separate backend and database instead of production, then run e2e against the preview URL.
@@ -21,16 +28,25 @@ Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
 - [ ] **Release notes and versioning.** Tag releases on merge to `main`, and set `GIT_SHA` so the admin view shows the running commit.
 
-## Deployment (go live)
+## Deployment
 
-See `docs/deploy.md` for the step-by-step runbook.
+Atlas, Render and Pages were set up on 2026-12-15; see `docs/deploy.md`. UptimeRobot was set up the same day. For plan, host, database or domain changes, see `docs/data-migration.md`.
 
-- [ ] **[YOU] MongoDB Atlas M0:** create the cluster, a database user with readWrite on `wheredid` only, and copy the `mongodb+srv://` string.
-- [ ] **[YOU] Render:** create the service from the `render.yaml` Blueprint, and paste the `MONGODB_URL` and `ADMIN_TOKEN` secrets.
-- [ ] **[YOU] Cloudflare Pages:** set `VITE_API_URL` to the Render URL and redeploy. The `wheredid` project already exists.
-- [ ] **[YOU] UptimeRobot** (free): ping `/health` every 5 minutes so the free Render instance doesn't sleep.
-- [ ] **After the first deploy:** check that `client_ip` in Render's request logs differs between visitors (if not, see `docs/deploy.md`, step 6). Watch the first daily rollover at midnight US Eastern.
-- [ ] **[YOU] Install the GitHub CLI** (`brew install gh`, then `gh auth login`) so PRs and CI status can be handled from the terminal.
+- [ ] **[YOU] Upgrade Render to Starter (~$7/month) once there are real users.** The free instance depends on the UptimeRobot keep-alive, restarts often (wiping rate limits, admin logs and traces), and has 0.1 CPU for the morning burst. Starter never sleeps and has 0.5 CPU. Change `plan: free` to `plan: starter` in `render.yaml` in the same PR. See "When to scale up" in `docs/hosting.md`.
+
+## Scaling (only when traffic calls for it)
+
+The architecture review (2026-12-15, "When to scale up" in `docs/hosting.md`) found the stack right for 1K daily players and able to reach 50–100K without a redesign. Start each item only when its trigger appears.
+
+- [ ] **Size the analytics caps to traffic.** Trigger: daily players pass about 2K, or the admin view shows events dropped. `ANALYTICS_MAX_EVENTS_PER_DAY` (50K default) is reached at roughly 2–5K daily players. On M0 the real limit is storage (`ANALYTICS_MAX_STORED_EVENTS`, 1M, about 200 MB), so sample guess events, shorten `ANALYTICS_GUESS_TTL_DAYS`, or move to Atlas Flex before raising the caps.
+- [ ] **Phase 1: in-memory player and daily cache.** Trigger: about 5–10K daily players, or Atlas M0 nearing about 100 ops/s. Hold active players and colleges in memory, refreshed after each sync and on a TTL, and cache each date's daily pick. Today each daily-challenge request does 2 uncached reads (`GameService.get_daily_challenge`).
+- [ ] **Phase 2: prepare for several instances.** Trigger: about 25K daily players, or Starter CPU steadily above 70%.
+  - move the ESPN sync to a Render Cron Job (`scripts/sync_players.py`) and set `AUTO_SYNC=false` on web instances
+  - move rate limiting to Cloudflare WAF rules on a custom API domain (Redis only if per-player limits are still needed)
+  - replace sync-triggered cache invalidation (`invalidate_college_cache`) with a TTL or version check
+  - decide whether admin logs and traces stay per instance or go out through `app/observability/otel.py`
+  - then drop the one-worker rule (Dockerfile `CMD`, README) and run 2–3 instances
+- [ ] **[YOU] Atlas Flex, then M10.** Flex (~$8–30/month) when M0's ops/s or 512 MB becomes the limit; M10 (~$57/month) when backups and an SLA matter.
 
 ## Code follow-ups
 
@@ -64,15 +80,14 @@ The threat model, findings and the full owner checklist are in `docs/security.md
 
 - [ ] **[YOU] Owner security checklist** from `docs/security.md`:
   - 2FA on GitHub, Render, Cloudflare and Atlas
-  - GitHub secret scanning with push protection, and Dependabot alerts
+  - Dependabot alerts and Dependabot security updates (deliberately deferred on 2026-12-15; still off). Secret scanning and push protection are on.
   - read-only Actions permissions by default
   - an Atlas user limited to `wheredid`
   - an `ADMIN_TOKEN` of at least 32 characters (production refuses to start otherwise)
-- [ ] **After the first deploy:** confirm a spoofed `CF-Connecting-IP` is rejected or overwritten by Render's edge, since every per-client limit trusts it. Also confirm `/docs` returns 404 and the site loads with no CSP errors in devtools.
+- [ ] **Confirm `/docs` returns 404 in production** and the site loads with no CSP errors in devtools.
 - [ ] **Narrow the CSP `connect-src`** in `frontend/public/_headers` from `https://*.onrender.com` to the exact API URL once it's known.
 - [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned.
 - [ ] **Major upgrades of dev tooling** (vite, vitest, eslint, esbuild) to clear their remaining npm advisories. These are dev-only, so the site isn't exposed.
-- [ ] **Database backups:** Atlas M0 has none. Add a scheduled `mongodump`, e.g. a weekly GitHub Action to a private artifact, or accept that the data can be rebuilt from ESPN. Only the analytics and daily-pick history can't be rebuilt.
 
 ## Accepted trade-offs (don't "fix" without a decision)
 

@@ -41,17 +41,19 @@ API=https://wheredid-api.onrender.com
 
 - [ ] **[YOU]** Make sure CI is green on `main` (the Actions tab on GitHub). Render and Cloudflare both deploy from `main`.
 - [ ] **[YOU]** Choose the daily-puzzle time zone. `render.yaml` sets `GAME_TZ=America/New_York`. To change it, edit `render.yaml` and push.
-- [ ] **[YOU]** Optional: in GitHub, Settings > Branches, add a protection rule on `main` that requires the `Backend (pytest)` and `Frontend (lint + build)` checks to pass.
+- [ ] **[YOU]** Optional: in GitHub, Settings > Branches, add a protection rule on `main` that requires the `Backend (pytest)`, `Frontend (lint + build)` and `Playwright (Chromium)` checks to pass (see backlog.md).
 
 ## 1. MongoDB Atlas (M0, free)
 
 All **[YOU]**, because Atlas has to be set up in its web UI.
 
 1. Sign in at <https://cloud.mongodb.com> and create a project called `WhereDid`.
-2. **Create a cluster:** choose **M0 (Free)**, provider **AWS**, region **us-east-1 (N. Virginia)**. That's the region `render.yaml` uses for the API (`region: virginia`). Keep the two in the same region.
+2. **Create a cluster:** choose **M0 (Free)**, provider **AWS**, region **us-east-1 (N. Virginia)**. That's the region `render.yaml` uses for the API (`region: virginia`). Keep the two in the same region. **Untick "Automate security setup"**. Otherwise Atlas creates a quickstart admin user with access to every database, and adds your current IP.
 3. **Database Access > Add New Database User:**
-   - Authentication: password. Username `wheredid`, with a long generated password.
-   - Privileges: **Read and write to any database**. For tighter access, use a custom role with `readWrite` on the `wheredid` database only.
+   - Authentication: password. Username `wheredid-app`, with a long generated password.
+   - Privileges: **Specific Privileges** > `readWrite` on database `wheredid`. Not "Read and write to any database", and not `atlasAdmin`.
+   - If a quickstart admin user was created anyway, **delete it**. The app only needs `wheredid-app`.
+   - For backups, also create a read-only `wheredid-backup` user. See [backups.md](backups.md).
 4. **Network Access > Add IP Address:** `0.0.0.0/0`. Render's outbound addresses are shared and can change, so this is the simple option, and the strong password is what protects the database. If you'd rather allowlist, Render publishes outbound IP ranges per region (look for "outbound IPs" in the Render docs or the service's **Connect** menu). Add those instead, and update them if Render changes them.
 5. **Connect > Drivers > Python:** copy the `mongodb+srv://...` string and put the real password in place of `<password>`. URL-encode any special characters in the password. This is your `MONGODB_URL`.
 6. Optional check from your laptop:
@@ -112,6 +114,7 @@ To change one of the non-secret values, edit `render.yaml` and push to `main`. V
 
 - The service spins down after 15 minutes without inbound requests, and the next request waits about a minute while it starts. Step 3 prevents that.
 - Each workspace gets 750 free instance hours a month. One service kept awake all month uses at most 744, so **don't keep a second free service awake** in the same workspace, or both get suspended near the end of the month.
+- `render.yaml` sets `autoDeployTrigger: checksPass`: a push to `main` deploys only after every GitHub check on that commit (CI, CodeQL) passes. If a check fails, Render skips the deploy and the old version keeps running. Cloudflare Pages still builds on every push, whatever CI says.
 - Render may restart free services at any time. That's harmless here: data lives in Atlas, and the in-memory rate-limit table just resets.
 
 ## 3. Keep-alive (UptimeRobot, free)
@@ -120,12 +123,14 @@ The keep-alive also keeps the weekly ESPN sync running, because the sync loop on
 
 1. **[YOU]** Sign up at <https://uptimerobot.com> (free plan).
 2. **[YOU]** **Add New Monitor:**
-   - Type **HTTP(s)**
-   - URL `https://<your-render-url>/health`
+   - Type **Keyword**. It sends GET and checks the body, so it works whether or not the deployed API supports HEAD.
+   - URL `https://<your-render-url>/health`, keyword `healthy`, alert when the keyword is **not** found.
    - Interval **5 minutes**. Anything under 15 minutes keeps Render awake.
 
+   Since PR #19 (2026-12-15), `/` and `/health` also answer HEAD, so a plain **HTTP(s)** monitor (which sends HEAD) works too. Either type is fine.
+
    `/health` never touches the database, so a Mongo blip won't look like an outage.
-3. **[YOU]** Optional: add a second monitor on `/ready`, at a 15–30 minute interval, with alerts on. It returns 503 when Atlas is unreachable or there are no players, so it catches the problems `/health` deliberately ignores.
+3. **[YOU]** Optional: add a second monitor on `/ready`, at a 15–30 minute interval, with alerts on. Make it a **Keyword** monitor for `"status":"ready"` with **Start incident when keyword does not exist**: `/ready` answers HEAD with 405, so a plain HTTP(s) monitor would always show Down. It returns 503 when Atlas is unreachable or there are no players, so it catches the problems `/health` deliberately ignores.
 
 ## 4. Cloudflare Pages (frontend)
 
@@ -142,7 +147,7 @@ Pages is configured in the dashboard, not from a file in the repo.
    | Build command | `npm run build` |
    | Build output directory | `dist` |
 
-3. **[YOU]** Environment variables. Set them for **Production**, and also for **Preview** if you want preview deploys to work:
+3. **[YOU]** Environment variables. Set them for **Production** *and* **Preview**. A production build now **fails** if `VITE_API_URL` is unset or isn't an `http(s)` URL (see `frontend/vite.config.ts`), and Pages builds preview branches in production mode too. Pick the environment with the **Production / Preview** dropdown at the top right of the project's **Settings** page, then use **Variables and secrets > Add** (type **Text**) in each:
 
    | Variable | Value |
    | --- | --- |
@@ -189,6 +194,8 @@ Guesses are rate-limited per client IP (`GUESS_RATE_LIMIT_PER_MINUTE`, default 3
 - Render's [PocketBase guide](https://render.com/articles/host-pocketbase-on-render) says Cloudflare adds `CF-Connecting-IP` when it forwards a request to a public Render web service. If a client sends its own `CF-Connecting-IP`, Cloudflare rejects the request with a 403. The same guide says `X-Forwarded-For` is *appended to*, so its leftmost entry is client-controlled.
 - Render's [analytics proxy article](https://render.com/articles/how-to-proxy-analytics-through-your-own-domain) found the visitor IP in `True-Client-Ip` and `CF-Connecting-Ip`, and appended to `X-Forwarded-For`.
 - Render's [header-test demo](https://github.com/johnbeynon/header-test) shows the same behavior. The `X-Forwarded-For` it shows looks like `<spoofed>, <client>, <cloudflare>, <render internal>`.
+
+> **Verified on 2026-12-15** against `wheredid-api.onrender.com`: `CF-Connecting-IP` carries the real client IP, a spoofed `X-Forwarded-For` is ignored (the logged `client_ip` stays the real one), and a client-supplied `CF-Connecting-IP` gets a 403 from Cloudflare. Re-run the checks below if you change hosts or put another proxy in front.
 
 Render doesn't seem to have a reference page for these headers, so check them yourself after the first deploy. `render.yaml` sets `CLIENT_IP_HEADER=CF-Connecting-IP`. If that header is missing, the API falls back to the rightmost `X-Forwarded-For` entry (`TRUSTED_PROXY_HOPS=1`), then to the TCP peer.
 
@@ -257,4 +264,4 @@ Run this after the first deploy, and after any deploy that changes env vars, COR
 
 - **Backend:** Render > service > **Events** (or **Deploys**) > pick the last good deploy > **Rollback**.
 - **Frontend:** Cloudflare Pages > Deployments > pick the last good deployment > **Rollback to this deployment**.
-- **Data:** Atlas M0 has no backups. Now and then, run `mongodump --uri "$MONGODB_URL" --db wheredid` locally and keep the output, mainly for the `daily_challenges` history.
+- **Data:** Atlas M0 has no backups. Restore from `backend/scripts/backup_db.sh` archives; see [backups.md](backups.md). For plan, host, database or domain changes, see [data-migration.md](data-migration.md).

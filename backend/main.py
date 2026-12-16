@@ -180,7 +180,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     )
 
 
-@app.get("/")
+# HEAD too: uptime monitors (e.g. UptimeRobot HTTP checks) often send HEAD.
+@app.api_route("/", methods=["GET", "HEAD"])
 def read_root():
     return {
         "message": "Welcome to WhereDid API",
@@ -188,7 +189,7 @@ def read_root():
     }
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health_check():
     """Liveness: the process is up and serving. Never touches the database,
     so a Mongo outage doesn't get the container restarted."""

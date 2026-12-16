@@ -2,6 +2,7 @@ import {
   test,
   expect,
   API_URL,
+  choose,
   browserFetch,
   copiedResult,
   dailyCollege,
@@ -266,7 +267,7 @@ test.describe('Daily difficulty', () => {
     const mediumRequest = page.waitForRequest((r) => r.url().includes('difficulty=medium'))
     await page.reload()
     await mediumRequest
-    await difficultyPicker(page).getByRole('radio', { name: 'Hard' }).click()
+    await choose(difficultyPicker(page), 'Hard')
     await expect(page.getByText('3 guesses left')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Show hint, 1 available' })).toBeVisible()
 
