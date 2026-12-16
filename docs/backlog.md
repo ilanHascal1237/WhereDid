@@ -13,7 +13,7 @@ The API is live at https://wheredid-api.onrender.com and the site at https://whe
 - [ ] **[YOU] Confirm Render waits for checks.** The #19 merge deployed about 40 seconds after merging, before CodeQL, npm audit and the frontend job had finished. That's probably because the commit that adds `autoDeployTrigger: checksPass` was itself deployed under the old rule. In Render > `wheredid-api` > **Settings > Build & Deploy**, Auto-Deploy should say **After CI checks pass**. On the next merge, check that the deploy starts only after every check on the merge commit is green.
 - [ ] **[YOU] Copy `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` from Render** (service > Environment) into the Keychain as `wheredid-round-token-secret` and `wheredid-analytics-salt`. Today they exist only in Render, and a host change needs them (see `docs/data-migration.md`).
 - [ ] **[YOU] Optional: schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Backups are set up as of 2026-12-15: a read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Until this is scheduled, run `backend/scripts/backup_db.sh` by hand now and then.
-- [ ] **[YOU] UptimeRobot isn't set up yet.** Add a monitor on `/health` every 5 minutes (a plain HTTP(s) monitor works now that `/health` answers HEAD; a Keyword monitor for `healthy` works too), plus one on `/ready` every 15–30 minutes with alerts on. Until then, the free Render instance sleeps after 15 idle minutes and the weekly ESPN sync can be missed. See `docs/deploy.md`, step 3.
+- [ ] **[YOU] UptimeRobot isn't set up yet.** Add a monitor on `/health` every 5 minutes (a plain HTTP(s) monitor works now that `/health` answers HEAD; a Keyword monitor for `healthy` works too), plus one on `/ready` every 15–30 minutes with alerts on. Until then, the free Render instance sleeps after 15 idle minutes and the weekly ESPN sync can be missed. See `docs/deploy.md`, step 3. `/ready` answers GET with 200 but HEAD with 405 (checked 2026-12-15), so its monitor must be a **Keyword** monitor (keyword `"status":"ready"`), not a plain HTTP(s) one.
 - [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
 
 ## CI/CD: strengthen the pipeline end to end
@@ -82,7 +82,7 @@ The threat model, findings and the full owner checklist are in `docs/security.md
 
 - [ ] **[YOU] Owner security checklist** from `docs/security.md`:
   - 2FA on GitHub, Render, Cloudflare and Atlas
-  - GitHub secret scanning with push protection, and Dependabot alerts
+  - Dependabot alerts and Dependabot security updates (deliberately deferred on 2026-12-15; still off). Secret scanning and push protection are on.
   - read-only Actions permissions by default
   - an Atlas user limited to `wheredid`
   - an `ADMIN_TOKEN` of at least 32 characters (production refuses to start otherwise)
