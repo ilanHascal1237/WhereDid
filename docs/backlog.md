@@ -49,14 +49,7 @@ _Last updated: 2026-12-16._
   - add an override table for schools whose official names differ from the nearest color (black and gold, cardinal and gold…), checked first
   - add a unit test with real ESPN hex values (Iowa, Georgia, Wake Forest, Michigan State's real dark green `#173f35`, Texas burnt orange, and so on)
   - re-sync, or run a one-off update of `college_colors` in production, then re-run the audit (every college's hex against its name) and review the list by eye. Today's stored values stay wrong until then.
-- [ ] **End-to-end tests that streaks persist.** Streaks live only in each player's `localStorage`, so a regression silently wipes them, and that's the main reason people come back. The unit tests in `stats.test.ts` cover the streak logic, but the e2e suite only checks one win (`daily.spec.ts`, stats dialog). Add Playwright tests that seed `localStorage` with earlier days (`page.addInitScript`) and check:
-  - yesterday's win plus today's win shows a 2-day streak, on the ticket, in the stats dialog and in the share text
-  - the streak and the finished ticket survive a reload and a new tab
-  - a missed day resets the streak to 0 but keeps the best streak
-  - a loss today ends the streak
-  - after the midnight-Eastern rollover the streak is still live, and it shows as 0 a day later (use `page.clock` with the API's `GAME_TZ` date)
-  - saved games in the old format still load (see `services/daily.ts`)
-  - with `localStorage` blocked, the game still plays and shows no streak, without crashing
+- [ ] **Streak gaps left after the e2e streak tests** (`frontend/e2e/streak-persistence.spec.ts`). The stats dialog judges the streak against the newest saved Daily board, so a player who missed days and opens Stats from Endless or Mascot, before Daily has loaded that day, still sees the old streak. Fixing it needs the server's date outside the Daily page (lift it into `App`, or fetch it for the dialog). The e2e rollover test also can't move the API's clock: it rewrites the daily-challenge date, so guessing on the next day after a real midnight isn't covered.
 - [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
 
 ## P2: next (accessibility, testing, player-facing features)

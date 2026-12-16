@@ -72,6 +72,27 @@ export function currentStreak(streak: Streak, date: string | null, lostOnDate = 
   return 0
 }
 
+/**
+ * The newest date with a saved Daily board, finished or not. The Daily page
+ * saves the board as soon as the server's challenge loads, so this is the
+ * server's "today" as of the player's last visit to Daily. Null when storage
+ * holds no Daily or is blocked.
+ */
+export function latestDailyDate(): string | null {
+  let latest: string | null = null
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i)
+      if (!key?.startsWith(DAILY_PREFIX)) continue
+      const date = key.slice(DAILY_PREFIX.length)
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && (!latest || date > latest)) latest = date
+    }
+  } catch {
+    // Storage blocked.
+  }
+  return latest
+}
+
 export interface DailyRecord {
   date: string
   status: 'won' | 'lost'
