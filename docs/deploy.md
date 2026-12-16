@@ -17,6 +17,7 @@ Steps marked **[YOU]** need a person signed in to a provider dashboard, or a dec
 | `backend/Dockerfile` | API image: Python 3.15, a **single** uvicorn worker on `$PORT` (see hosting.md, "Run one worker") |
 | `.github/workflows/ci.yml` | On push and PR to `main` / `maxbranch`: backend `pytest` (Python 3.15, no live Mongo), frontend `npm ci`, `npm run lint`, `npm test` (vitest), `npm run build` (Node 20), plus `pip-audit` and `npm audit` jobs |
 | `.github/workflows/e2e.yml` | Playwright e2e against a MongoDB service container: on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand |
+| `.github/workflows/ai-review.yml`, `ai-tests.yml` | On same-repo PRs into `main`: a Claude review agent comments on the diff, then a test agent writes tests, which run through `ci.yml` and `e2e.yml` (called as reusable workflows). Needs the `ANTHROPIC_API_KEY` secret; see [ci-agents.md](ci-agents.md) |
 | `.github/dependabot.yml` | Weekly pip, npm and Docker base-image update PRs, monthly GitHub Actions updates, all targeting `maxbranch` |
 | `.github/workflows/codeql.yml` | CodeQL security analysis (Python, JavaScript/TypeScript) on push, PR and weekly. CI also runs `pip-audit` and `npm audit` |
 | `frontend/public/_headers` | Security headers for Cloudflare Pages, including the Content-Security-Policy (see [security.md](security.md#frontend-headers)) |

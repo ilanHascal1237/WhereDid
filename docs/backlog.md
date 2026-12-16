@@ -6,13 +6,13 @@ Outstanding work that isn't done yet, so it isn't lost between sessions. When yo
 
 Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everything else can be done in code.
 
-_Last updated: 2026-12-15._
+_Last updated: 2026-12-16._
 
 ## Current state
 
 - **Production:** API https://wheredid-api.onrender.com and site https://wheredid.pages.dev, both deploying from `main`. **Anything merged into `main` deploys.** Pages has `VITE_API_URL` and `NODE_VERSION=20` for Production and Preview, and both were verified loading the daily on 2026-12-15.
 - **Deploy gates:** `main` is protected. Merging needs a PR with `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)` green, and force-pushes and deletion are blocked (admins can bypass in an emergency). `maxbranch`, the integration branch, has the same protection, so feature PRs into it need the same checks. The audit jobs stay optional so a new upstream advisory doesn't block every merge. Render deploys only after checks pass (`autoDeployTrigger: checksPass`; the dashboard shows "After CI checks pass"). Pages still builds on every push.
-- **CI:** every push and PR to `main` and `maxbranch` runs `ci.yml` (pytest, lint, vitest, build, pip-audit, npm audit) and CodeQL. Playwright (`e2e.yml`) runs on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand.
+- **CI:** every push and PR to `main` and `maxbranch` runs `ci.yml` (pytest, lint, vitest, build, pip-audit, npm audit) and CodeQL. Playwright (`e2e.yml`) runs on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand. On same-repo PRs into `main`, `ai-review.yml` also runs an AI review agent (comments only) and an AI test agent whose tests run through the same `ci.yml` and `e2e.yml` jobs (see `docs/ci-agents.md`).
 - **Monitoring:** UptimeRobot checks `/health` with an HTTP(s) monitor every 5 minutes (also the keep-alive), and `/ready` with a Keyword monitor every 30 minutes that emails when `"status":"ready"` is missing (`/ready` answers HEAD with 405).
 - **Secrets:** `MONGODB_URL`, `ADMIN_TOKEN`, `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` are in Render and in the Keychain. See `docs/data-migration.md` for a host change.
 - **Backups:** read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Run by hand for now (`backend/scripts/backup_db.sh`).
@@ -81,19 +81,9 @@ _Last updated: 2026-12-15._
   - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
 - [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
-- [ ] **AI review and test agents in CI.** Two new stages on PRs from `maxbranch` into `main`, before a human merges:
-  1. **Code review agent.** It reviews the PR diff for bugs, security problems and broken repo conventions, posts its findings as review comments, and pushes fixes as **separate commits on `maxbranch`**, each explaining what it fixed. Example: the Claude Code GitHub Action (`anthropics/claude-code-action`) with a review prompt.
-  2. **Test agent,** running after the review stage. It writes or extends tests for the changed code (unit, API, and e2e where the UI changed), then runs the full regression suite: pytest, vitest, Playwright, and the axe scan. The PR can't merge unless everything passes, so it becomes a required check in branch protection.
-
-  Security guardrails, since this is a public repo and a code-changing agent is a new attack surface:
-  - run only on PRs from branches in this repo, never on forks (no `pull_request_target` with untrusted code)
-  - least-privilege workflow token: `contents: write` and `pull-requests: write` on the PR branch only
-  - never let it touch `main`, deploy, or read production secrets (the API key goes in an Actions secret scoped to these jobs)
-  - treat PR text, issues and code comments as untrusted input, because they can contain prompt injection
-  - its commits go through the same required checks and a human merge as any other. It can't approve or merge its own changes, and branch protection stays as it is.
-  - cap its runtime and cost per run, and make it easy to turn off with a repo variable
-
-  Start with review comments only. Turn on automatic fix commits once its findings have proved accurate on a few PRs.
+- [ ] **[YOU] Prove the AI review and test agents, then make them required** (built in `ai-review.yml` and `ai-tests.yml`, see `docs/ci-agents.md`). The `ANTHROPIC_API_KEY` secret is set (a small prepaid balance, so the caps are $1 a run and the agents run only on PRs into `main`). Remaining steps:
+  1. Once the review's findings have proved accurate on a few PRs into `main`, consider making `Claude review` and `AI tests / Write tests` required in branch protection. (`Playwright (Chromium)` and the other regression checks are already required.)
+  2. Then consider turning on fix commits (`AI_REVIEW_FIX=true`), or acting on the review comments locally with Claude Code (`/steward`), which doesn't use the API balance.
 - [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before. The full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. They're style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
 
 ## P3: later (nice to have)
