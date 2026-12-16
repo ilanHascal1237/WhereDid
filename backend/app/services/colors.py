@@ -83,6 +83,11 @@ COLLEGE_COLOR_OVERRIDES = {
     "166": "Crimson and White",     # New Mexico State
     "194": "Scarlet and Gray",      # Ohio State
     "225": "Brown and Red",         # Brown
+    # Found reviewing the production recolor on 2026-12-16: the nearest
+    # anchor read these as Royal Blue, Maroon and Crimson.
+    "2617": "Purple and White",     # Stephen F. Austin
+    "2329": "Brown and White",      # Lehigh
+    "113": "Maroon and White",      # Massachusetts
 }
 
 
