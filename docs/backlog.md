@@ -61,6 +61,11 @@ _Last updated: 2026-12-16._
 
 ## P2: next (accessibility, testing, player-facing features)
 
+- [ ] **Show how many people played today** (and, from the same data, "62% solved it"). A public `GET /game/daily-stats?date=` that returns `{players, solved}` for one date, shown on the Daily screen and the result ticket ("1,204 players today · 62% solved").
+  - Count distinct anonymous player hashes (`c` in `events`, already salted per day) on Daily start and finish events. No new tracking, and no per-player data in the response.
+  - It counts only browsers that send analytics, so players whose ad blocker stops `/events` are missed. The number runs a little low, which is fine for this.
+  - Cache the result for about a minute, so the endpoint isn't a free database query on every page load. Rate-limit it like the other game routes, and only allow today and past dates.
+  - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
 - [ ] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Each needs a palette decision, so show the proposed colors before changing anything. They're tracked in `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts`, and any *new* violation still fails the test. Remove entries there as they're fixed.
   - Wrong-guess rows: cream on brick `#c1453a` (4.3:1; the "Wrong" label at 90% opacity is 3.7:1).
   - "Correct" label on grass `#3f9d5d` (3.0:1).
@@ -73,10 +78,6 @@ _Last updated: 2026-12-16._
   - the copy-result fallback textarea (when the clipboard is blocked)
   - a real 503 from an empty database (currently mocked)
   - analytics events posted to the real API (currently recorded in the browser)
-- [ ] **Show how many people played today** (and, from the same data, "62% solved it"). A public `GET /game/daily-stats?date=` that returns `{players, solved}` for one date, shown on the Daily screen and the result ticket ("1,204 players today · 62% solved").
-  - Count distinct anonymous player hashes (`c` in `events`, already salted per day) on Daily start and finish events. No new tracking, and no per-player data in the response.
-  - Cache the result for about a minute, so the endpoint isn't a free database query on every page load. Rate-limit it like the other game routes, and only allow today and past dates.
-  - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
 - [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
 - [ ] **[YOU] Prove the AI review-and-fix and test agents on the next release PR** (`ai-review.yml`, `ai-tests.yml`, see `docs/ci-agents.md`). Check that the fixes on its `ai-fix/...` branch are right before merging them, and check the run's cost in the Anthropic Console. Then raise or lower `AI_REVIEW_MAX_USD` and `AI_TESTS_MAX_USD`. After a few good releases, consider making `Claude review` a required check (not the `AI tests / ...` checks, which only run when code changed).
@@ -94,7 +95,12 @@ _Last updated: 2026-12-16._
 - [ ] **Coverage reports.** Publish pytest and vitest coverage on PRs and track the trend; don't block on a threshold at first.
 - [ ] **Faster CI.** Cache Playwright browsers and pip/npm, run backend and frontend jobs in parallel, and skip jobs when only docs changed (path filters).
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
-- [ ] **Release notes and versioning.** Tag releases on merge to `main`. (The admin view already shows the running commit on Render, which sets `RENDER_GIT_COMMIT`; `GIT_SHA` is only needed on other hosts.)
+- [ ] **Changelog, release tags and a revert guide.** There's no record today of what each release to `main` shipped, apart from PR titles and git history.
+  - Add a `CHANGELOG.md` with one entry per merge into `main`: date, PR number, merge commit, what changed in plain words, and anything a revert would need to know (data or config changes, env vars, one-way migrations).
+  - Backfill it from the release PRs into `main` (#18 onward).
+  - Tag each release on merge (e.g. `v2026.12.16`) and create a GitHub Release from it, so every deploy has a name.
+  - Add a short "How to roll back" section to `docs/deploy.md`: `git revert -m 1 <merge commit>` through a PR into `main`, or Render's and Cloudflare Pages' "roll back to a previous deploy" for an emergency.
+  - The admin view already shows the running commit on Render, which sets `RENDER_GIT_COMMIT`; `GIT_SHA` is only needed on other hosts.
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
 - [ ] **[YOU] Repair the local dev setup.** `backend/venv` is broken (built for Python 3.13; `pydantic_core` won't import), so local pytest and e2e need another Python (`E2E_PYTHON=...`). Rebuild it with the Python version in `backend/Dockerfile`. The shell's default `node` is 20.11, but the tooling needs 20.19+ (`nvm use 20.20.2`).
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
