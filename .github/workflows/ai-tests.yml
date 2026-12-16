@@ -197,10 +197,12 @@ jobs:
     permissions:
       contents: write # push to the PR branch only (checked below)
     steps:
-      # The branch as it is now, which may include the review's fix commits.
+      # The PR head this run was for, with full history so --3way can find
+      # the merge-commit blobs the patch was made from.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -221,8 +223,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git apply --3way --whitespace=nowarn "$RUNNER_TEMP/ai-tests/ai-tests.patch"
           git commit -q -m "Add tests written by the AI test agent" \
-            -m "Written by the test agent in ai-tests.yml for PR #${{ github.event.pull_request.number }}. The full regression passed with them."
+            -m "Written by the test agent in ai-tests.yml for PR #${{ github.event.pull_request.number }}. The full regression passed with them on the PR's merge commit."
+          # Fast-forward only. If the branch moved (for example the review
+          # pushed fix commits), skip: the tests are in the ai-tests artifact,
+          # and the next run writes them again against the new code.
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-            push origin "HEAD:refs/heads/$HEAD_REF"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push origin "HEAD:refs/heads/$HEAD_REF"; then
+            echo "::warning::The PR branch moved since this run started, so the AI tests weren't pushed. They're in the ai-tests artifact."
+            exit 0
+          fi
           echo "::notice::Pushed the AI tests. Commits pushed with GITHUB_TOKEN don't start new workflow runs: push again, or close and reopen the PR, to run the checks on them."

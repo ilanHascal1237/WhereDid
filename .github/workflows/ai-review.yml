@@ -56,7 +56,7 @@ jobs:
         Do not edit files, commit or push.
       FIX_MODE_PROMPT: |
         ## Fixes (fix mode is on)
-        After commenting, fix the problems you are confident about. Make one git commit per fix (`git add` then `git commit -m`), with a subject that says what you fixed and a body that says why. Change only the files a fix needs. Never change anything in .github/, render.yaml, Dockerfiles, package.json, lock files, requirements files, .env files, pytest.ini, conftest.py, *.config.* files or the e2e harness (frontend/e2e/fixtures.ts, global-setup.ts, env.ts, fixtures/), or anything to do with secrets or deployment. Do not push: the workflow checks your commits and pushes them.
+        After commenting, fix the problems you are confident about. Make one git commit per fix (`git add` then `git commit -m`), with a subject that says what you fixed and a body that says why. Change only the files a fix needs. Never change anything in .github/, render.yaml, Dockerfiles, package.json, lock files, requirements files, .env files, pytest.ini, conftest.py, *.config.* files the e2e harness (frontend/e2e/fixtures.ts, global-setup.ts, env.ts, fixtures/), frontend/public/_headers, frontend/index.html or .gitmodules, never add symlinks or submodules, and never change anything to do with secrets or deployment. Do not push: the workflow checks your commits and pushes them.
     steps:
       - name: Check for the API key
         id: key
@@ -179,9 +179,13 @@ jobs:
           fi
           # Files the agent must never change.
           blocked=$(git diff --name-only "$HEAD_SHA" "$tip" \
-            | grep -E '^\.github/|(^|/)(\.env[^/]*|render\.yaml|Dockerfile|package(-lock)?\.json|requirements[^/]*\.txt|pytest\.ini|conftest\.py|[^/]+\.config\.(ts|js|mjs|cjs))$|^frontend/e2e/(fixtures\.ts|global-setup\.ts|env\.ts|fixtures/)' || true)
+            | grep -E '^\.github/|(^|/)(\.env[^/]*|render\.yaml|Dockerfile|package(-lock)?\.json|requirements[^/]*\.txt|pytest\.ini|conftest\.py|[^/]+\.config\.(ts|js|mjs|cjs))$|^frontend/e2e/(fixtures\.ts|global-setup\.ts|env\.ts|fixtures/)|^frontend/public/_headers$|^frontend/index\.html$|^\.gitmodules$' || true)
           if [ -n "$blocked" ]; then
             echo "::error::The fix commits change protected files:"; echo "$blocked"; exit 1
+          fi
+          # No symlinks or submodules (file modes 120000 and 160000).
+          if git diff --raw "$HEAD_SHA" "$tip" | grep -qE ' (120000|160000) '; then
+            echo "::error::The fix commits add a symlink or submodule."; exit 1
           fi
           git log --format='- %h %s' "$HEAD_SHA..$tip"
           # Fast-forward only: if someone pushed meanwhile, this fails and
