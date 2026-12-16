@@ -93,7 +93,7 @@ Every player payload (`/game/daily-challenge`, `/game/endless/next`, `/game/gues
 
 Team, position and tier don't give away the college, so they're safe to show before the guess. They help the user place who the player is.
 
-Hints are unchanged and already go from vague to specific (colors, then conference, then mascot, then spelling padding). Player-context facts (team, position) don't narrow down the *college*, so they belong on the player card, not in the hint list.
+Hints are unchanged and already go from vague to specific (colors, then conference, then mascot, then spelling padding). The color hint's names come from `backend/app/services/colors.py`: an override table of official names comes first (Iowa "Black and Gold", Michigan "Maize and Blue"), then near-black reads Black and the rest goes to the nearest named color in the OKLab color space. The ESPN sync stores the result in `college_colors`. After changing the rules, run `backend/scripts/recolor_colleges.py` (a dry run unless `--write`) to rewrite stored players, including inactive ones the sync never touches. Player-context facts (team, position) don't narrow down the *college*, so they belong on the player card, not in the hint list.
 
 ## Proposed frontend UX changes (prioritized)
 

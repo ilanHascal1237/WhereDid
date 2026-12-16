@@ -15,7 +15,7 @@ Nothing here makes the game impossible to attack. The aim is to make cheap attac
 | `ANALYTICS_SALT` | Lets the daily client hashes be linked back to client ids/IPs | Render env var (generated) |
 | Atlas data (512 MB M0) | Players, daily-challenge history (no backups on M0), analytics | Atlas, network-open to `0.0.0.0/0` |
 | Availability | One free Render instance: 0.1 CPU, 512 MB RAM. UptimeRobot pings `/health` every 5 minutes to keep it awake; it sleeps after 15 idle minutes if that stops | Render |
-| The code and build pipeline | A poisoned dependency or action runs with access to the repo and the deploy | GitHub, npm, PyPI, Docker Hub |
+| The code and build pipeline | A poisoned dependency or action runs with access to the repo and the deploy | GitHub, npm, PyPI, Docker Hub, AWS ECR Public (CI's MongoDB image) |
 
 ## Attackers
 
