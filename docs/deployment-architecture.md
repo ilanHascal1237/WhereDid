@@ -19,6 +19,7 @@ flowchart LR
     Pages["Cloudflare Pages<br/>wheredid.pages.dev<br/>static build"]
     Pinger["UptimeRobot<br/>pings /health"]
     ESPN["ESPN site API<br/>rosters, colleges"]
+    CDN["ESPN image CDN<br/>headshots, logos"]
 
     subgraph Render["Render free: 0.1 CPU, 512 MB, sleeps after 15 idle min"]
         Edge["Render edge (Cloudflare)<br/>sets CF-Connecting-IP"]
@@ -35,15 +36,18 @@ flowchart LR
         Players[("players")]
         Daily[("daily_challenges")]
         Events[("events<br/>TTL 30-90 days")]
-        Meta[("analytics_meta")]
+        Meta[("analytics_meta<br/>only if ANALYTICS_SALT unset")]
     end
 
     Browser -- "site files" --> Pages
     Browser -- "API calls, HTTPS" --> Edge
+    Browser -- "images" --> CDN
     Pinger -. "keep-alive" .-> Edge
     Routes <--> Players
     Routes <--> Daily
+    Routes -- "POST /events" --> Queue
     Queue --> Events
+    Routes -- "admin reports" --> Events
     Sync -- "fetch" --> ESPN
     Sync -- "upsert" --> Players
 ```
@@ -62,10 +66,10 @@ flowchart LR
     PR1 --> Checks1["GitHub checks<br/>pytest, lint, Vitest, build,<br/>CodeQL, audits, Playwright"]
     Checks1 -- "merge" --> Int["maxbranch<br/>(integration)"]
     Int --> PR["PR into main"]
-    PR --> Checks["Same checks again"]
+    PR --> Checks["Same checks again,<br/>plus AI review and test agents"]
     Checks -- "merge" --> Main["main"]
     Main --> PagesBuild["Cloudflare Pages build<br/>needs VITE_API_URL"]
-    Main --> CI2["Checks on the main commit"]
+    Main --> CI2["CI + CodeQL on the main commit<br/>(no Playwright)"]
     CI2 -- "all pass" --> RenderDeploy["Render builds<br/>backend/Dockerfile"]
     CI2 -- "any fail" --> Skip["Render skips the deploy"]
     PagesBuild --> Site["wheredid.pages.dev"]

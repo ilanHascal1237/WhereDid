@@ -31,21 +31,25 @@ Nothing here makes the game impossible to attack. The aim is to make cheap attac
 
 ```mermaid
 flowchart LR
-    P["Player's browser\n(untrusted: everything it sends)"]
-    O["Owner's browser\n(#admin, token in sessionStorage)"]
-    CFP["Cloudflare Pages\nstatic files + _headers"]
-    CFR["Render edge (Cloudflare)\nsets CF-Connecting-IP"]
-    API["FastAPI container\n(one process, in-memory limits)"]
-    DB[("Atlas M0\nopen to 0.0.0.0/0,\npassword-protected")]
-    ESPN["ESPN API\n(semi-trusted data)"]
+    P["Player's browser<br/>(untrusted: everything it sends)"]
+    O["Owner's browser<br/>(#admin, token in sessionStorage)"]
+    CFP["Cloudflare Pages<br/>static files + _headers"]
+    CFR["Render edge (Cloudflare)<br/>sets CF-Connecting-IP"]
+    API["FastAPI container<br/>(one process, in-memory limits)"]
+    DB[("Atlas M0<br/>open to 0.0.0.0/0,<br/>password-protected")]
+    ESPN["ESPN API<br/>(semi-trusted data)"]
     GH["GitHub: code, CI, Dependabot"]
+    FONTS["Google Fonts"]
+    CDN["ESPN image CDN<br/>a.espncdn.com: headshots, logos"]
 
     P -- "HTTPS" --> CFP
     P -- "HTTPS JSON" --> CFR
+    P -- "CSS, fonts (CSP-allowed)" --> FONTS
+    P -- "images (CSP-allowed)" --> CDN
     O -- "Bearer ADMIN_TOKEN" --> CFR
     CFR --> API
     API -- "TLS + password" --> DB
-    API -- "sync every 6 h" --> ESPN
+    API -- "checks every 6 h,<br/>syncs if over 7 days old" --> ESPN
     GH -- "deploy main" --> CFP
     GH -- "deploy main" --> API
 ```
