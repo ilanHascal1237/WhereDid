@@ -53,7 +53,7 @@ jobs:
         Do not edit files, commit or push.
       FIX_MODE_PROMPT: |
         ## Fixes (fix mode is on)
-        After commenting, fix the problems you are confident about. Make one git commit per fix (`git add` then `git commit -m`), with a subject that says what you fixed and a body that says why. Change only the files a fix needs. Never change anything in .github/, render.yaml, Dockerfiles, lock files or requirements files, or anything to do with secrets or deployment. Do not push: the workflow checks your commits and pushes them.
+        After commenting, fix the problems you are confident about. Make one git commit per fix (`git add` then `git commit -m`), with a subject that says what you fixed and a body that says why. Change only the files a fix needs. Never change anything in .github/, render.yaml, Dockerfiles, package.json, lock files, requirements files, .env files, pytest.ini, conftest.py, *.config.* files or the e2e harness (frontend/e2e/fixtures.ts, global-setup.ts, env.ts, fixtures/), or anything to do with secrets or deployment. Do not push: the workflow checks your commits and pushes them.
     steps:
       - name: Check for the API key
         id: key
@@ -111,8 +111,8 @@ jobs:
             --model ${{ vars.AI_REVIEW_MODEL || 'claude-opus-5-5' }}
             --max-turns 40
             --max-budget-usd ${{ vars.AI_REVIEW_MAX_USD || '3' }}
-            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)${{ vars.AI_REVIEW_FIX == 'true' && ',Edit,Write,Bash(git add:*),Bash(git commit:*),Bash(git status:*)' || '' }}"
-            --disallowedTools "WebFetch,WebSearch"
+            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)${{ vars.AI_REVIEW_FIX == 'true' && ',Edit,Write,Bash(git add:*),Bash(git commit:*),Bash(git status:*)' || '' }}"
+            --disallowedTools "WebFetch,WebSearch,Read(//proc/**),Read(//sys/**)"
 
       # Fix mode: hand the agent's commits to push-fixes as a git bundle.
       - name: Collect fix commits
@@ -176,7 +176,7 @@ jobs:
           fi
           # Files the agent must never change.
           blocked=$(git diff --name-only "$HEAD_SHA" "$tip" \
-            | grep -E '^(\.github/|render\.yaml$|.*Dockerfile$|.*package-lock\.json$|.*requirements.*\.txt$|\.env)' || true)
+            | grep -E '^\.github/|(^|/)(\.env[^/]*|render\.yaml|Dockerfile|package(-lock)?\.json|requirements[^/]*\.txt|pytest\.ini|conftest\.py|[^/]+\.config\.(ts|js|mjs|cjs))$|^frontend/e2e/(fixtures\.ts|global-setup\.ts|env\.ts|fixtures/)' || true)
           if [ -n "$blocked" ]; then
             echo "::error::The fix commits change protected files:"; echo "$blocked"; exit 1
           fi

@@ -113,8 +113,8 @@ jobs:
             --model ${{ vars.AI_TESTS_MODEL || 'claude-sonnet-5-5' }}
             --max-turns 60
             --max-budget-usd ${{ vars.AI_TESTS_MAX_USD || '5' }}
-            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(cd backend && python -m pytest:*),Bash(python -m pytest:*),Bash(cd frontend && npx vitest run:*),Bash(npx vitest run:*),Bash(cd frontend && npx eslint:*),Bash(npx eslint:*)"
-            --disallowedTools "WebFetch,WebSearch"
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(cd backend && python -m pytest:*),Bash(python -m pytest:*),Bash(cd frontend && npx vitest run:*),Bash(npx vitest run:*),Bash(cd frontend && npx eslint:*),Bash(npx eslint:*)"
+            --disallowedTools "WebFetch,WebSearch,Read(//proc/**),Read(//sys/**)"
 
       # Keep only new or changed test files; drop everything else.
       - name: Collect the tests
@@ -122,16 +122,16 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: |
           set -euo pipefail
-          git add -A -- \
-            ':(glob)backend/tests/**/*.py' \
-            ':(glob)frontend/src/**/*.test.ts' \
-            ':(glob)frontend/src/**/*.test.tsx' \
-            ':(glob)frontend/e2e/*.spec.ts'
-          # No deleted tests.
-          if [ -n "$(git diff --cached --name-only --diff-filter=D)" ]; then
-            echo "::warning::Ignoring deleted test files:"
-            git diff --cached --name-only --diff-filter=D
-            git diff --cached --name-only --diff-filter=D -z | xargs -0 git reset -q --
+          # Added or modified test files only: no deletions, and no
+          # conftest.py, which pytest loads as configuration for every test.
+          allowed='^(backend/tests/.+\.py|frontend/src/.+\.test\.tsx?|frontend/e2e/[^/]+\.spec\.ts)$'
+          keep="$RUNNER_TEMP/ai-tests-keep.txt"
+          git add -A
+          git diff --cached --name-only --diff-filter=AM \
+            | grep -E "$allowed" | grep -Ev '(^|/)conftest\.py$' > "$keep" || true
+          git reset -q
+          if [ -s "$keep" ]; then
+            tr '\n' '\0' < "$keep" | xargs -0 git add --
           fi
           dropped=$(git status --porcelain --untracked-files=all | grep -v '^[AM] ' || true)
           if [ -n "$dropped" ]; then
