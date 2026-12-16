@@ -8,11 +8,10 @@ _Last updated: 2026-12-15._
 
 ## Next up
 
-The API is live at https://wheredid-api.onrender.com and the site at https://wheredid.pages.dev. `VITE_API_URL` and `NODE_VERSION=20` are set in Pages for Production and Preview, and both sites were verified loading the daily on 2026-12-15. Both deploy from `main`. **Anything merged into `main` deploys.** `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` were copied from Render into the Keychain (`wheredid-round-token-secret`, `wheredid-analytics-salt`) on 2026-12-15, so a host change doesn't depend on Render alone. The post-launch PR #19 merged on 2026-12-15: `HEAD /health` returns 200 and Pages built the merge commit.
+The API is live at https://wheredid-api.onrender.com and the site at https://wheredid.pages.dev. `VITE_API_URL` and `NODE_VERSION=20` are set in Pages for Production and Preview, and both sites were verified loading the daily on 2026-12-15. Both deploy from `main`. **Anything merged into `main` deploys.** `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` were copied from Render into the Keychain (`wheredid-round-token-secret`, `wheredid-analytics-salt`) on 2026-12-15, so a host change doesn't depend on Render alone. UptimeRobot has watched the API since 2026-12-15: an HTTP(s) monitor on `/health` every 5 minutes (also the keep-alive), and a Keyword monitor on `/ready` every 30 minutes that alerts by email when `"status":"ready"` is missing (`/ready` answers HEAD with 405, so it can't be a plain HTTP(s) monitor). Both showed Up. The post-launch PR #19 merged on 2026-12-15: `HEAD /health` returns 200 and Pages built the merge commit.
 
 - [ ] **[YOU] Confirm Render waits for checks.** The #19 merge deployed about 40 seconds after merging, before CodeQL, npm audit and the frontend job had finished. That's probably because the commit that adds `autoDeployTrigger: checksPass` was itself deployed under the old rule. Render > `wheredid-api` > **Settings > Build & Deploy** shows Auto-Deploy **After CI checks pass** (confirmed 2026-12-15). On the next merge, check that the deploy starts only after every check on the merge commit is green.
 - [ ] **[YOU] Optional: schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Backups are set up as of 2026-12-15: a read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Until this is scheduled, run `backend/scripts/backup_db.sh` by hand now and then.
-- [ ] **[YOU] UptimeRobot isn't set up yet.** Add a monitor on `/health` every 5 minutes (a plain HTTP(s) monitor works now that `/health` answers HEAD; a Keyword monitor for `healthy` works too), plus one on `/ready` every 15–30 minutes with alerts on. Until then, the free Render instance sleeps after 15 idle minutes and the weekly ESPN sync can be missed. See `docs/deploy.md`, step 3. `/ready` answers GET with 200 but HEAD with 405 (checked 2026-12-15), so its monitor must be a **Keyword** monitor (keyword `"status":"ready"`), not a plain HTTP(s) one.
 - [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
 
 ## CI/CD: strengthen the pipeline end to end
@@ -31,7 +30,7 @@ Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest
 
 ## Deployment
 
-Atlas, Render and Pages were set up on 2026-12-15; see `docs/deploy.md`. UptimeRobot is still to do (under Next up). For plan, host, database or domain changes, see `docs/data-migration.md`.
+Atlas, Render and Pages were set up on 2026-12-15; see `docs/deploy.md`. UptimeRobot was set up the same day. For plan, host, database or domain changes, see `docs/data-migration.md`.
 
 - [ ] **[YOU] Upgrade Render to Starter (~$7/month) once there are real users.** The free instance depends on the UptimeRobot keep-alive, restarts often (wiping rate limits, admin logs and traces), and has 0.1 CPU for the morning burst. Starter never sleeps and has 0.5 CPU. Change `plan: free` to `plan: starter` in `render.yaml` in the same PR. See "When to scale up" in `docs/hosting.md`.
 
