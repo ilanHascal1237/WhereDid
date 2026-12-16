@@ -53,7 +53,7 @@ function OptionPicker<T extends string>({
         return (
           <button
             key={o.value}
-            ref={(el) => (refs.current[i] = el)}
+            ref={(el) => { refs.current[i] = el }}
             type="button"
             role="radio"
             aria-checked={selected}
