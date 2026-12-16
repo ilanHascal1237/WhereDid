@@ -37,6 +37,14 @@ _Last updated: 2026-12-15._
 - [ ] **Docker image build and scan in CI.** Build `backend/Dockerfile` on every PR and scan it (e.g. Trivy), so the image is never first built by Render and base-image CVEs show up in review.
 - [ ] **Post-deploy smoke test in CI.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. It covers config mistakes that tests can't see (env vars, CORS, CSP).
 - [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
+- [ ] **End-to-end tests that streaks persist.** Streaks live only in each player's `localStorage`, so a regression silently wipes them, and that's the main reason people come back. The unit tests in `stats.test.ts` cover the streak logic, but the e2e suite only checks one win (`daily.spec.ts`, stats dialog). Add Playwright tests that seed `localStorage` with earlier days (`page.addInitScript`) and check:
+  - yesterday's win plus today's win shows a 2-day streak, on the ticket, in the stats dialog and in the share text
+  - the streak and the finished ticket survive a reload and a new tab
+  - a missed day resets the streak to 0 but keeps the best streak
+  - a loss today ends the streak
+  - after the midnight-Eastern rollover the streak is still live, and it shows as 0 a day later (use `page.clock` with the API's `GAME_TZ` date)
+  - saved games in the old format still load (see `services/daily.ts`)
+  - with `localStorage` blocked, the game still plays and shows no streak, without crashing
 - [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
 
 ## P2: next (accessibility, testing, player-facing features)
@@ -51,9 +59,12 @@ _Last updated: 2026-12-15._
   - the copy-result fallback textarea (when the clipboard is blocked)
   - a real 503 from an empty database (currently mocked)
   - analytics events posted to the real API (currently recorded in the browser)
+- [ ] **Show how many people played today** (and, from the same data, "62% solved it"). A public `GET /game/daily-stats?date=` that returns `{players, solved}` for one date, shown on the Daily screen and the result ticket ("1,204 players today · 62% solved").
+  - Count distinct anonymous player hashes (`c` in `events`, already salted per day) on Daily start and finish events. No new tracking, and no per-player data in the response.
+  - Cache the result for about a minute, so the endpoint isn't a free database query on every page load. Rate-limit it like the other game routes, and only allow today and past dates.
+  - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
 - [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
-- [ ] **Global daily stats.** A `GET /game/daily-stats?date=` endpoint, so the ticket can show "62% of players solved today's".
 - [ ] **Run e2e on a schedule against `maxbranch`** (e.g. nightly), so breakage is caught before the PR into `main`, without slowing every push.
 - [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before. The full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. They're style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
 
