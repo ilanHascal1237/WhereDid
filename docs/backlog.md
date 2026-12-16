@@ -21,7 +21,7 @@ _Last updated: 2026-12-15._
 ## P0: now (security and launch-critical)
 
 - [ ] **Remove the tokenless guess path and the `used` query param** on `/game/daily-challenge` (see `docs/round-tokens.md`, Compatibility). Today they let a script reach the answer in two requests. The plan was to wait one release after the round-token frontend went live, so old saved games could migrate. The site only started reaching the API on 2026-12-15, so there are effectively no old saves to protect. Do it in the next release.
-- [ ] **Ship `maxbranch` to `main`** (the share-text link, and the CSP `connect-src` narrowed to `https://wheredid-api.onrender.com`). After the merge, check that Render's deploy starts only **after** every check on the merge commit is green. The #19 merge deployed about 40 seconds in, before CodeQL, npm audit and the frontend job finished, probably because that commit itself added `checksPass`.
+- [ ] **[YOU] Confirm Render waits for checks.** PR #21 merged at 02:40:57 UTC on 2026-12-16 (`efefb2d`). Its CodeQL jobs were still running at 02:41:30. In Render > `wheredid-api` > **Events**, check that the deploy for `efefb2d` started only after the last check finished. If it started earlier, `checksPass` isn't working, and that needs fixing before the next backend change. (The #19 merge deployed about 40 seconds in, before its checks finished.)
 - [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15:
   - the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev`
   - the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, and there are no console errors. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
@@ -40,6 +40,17 @@ _Last updated: 2026-12-15._
 - [ ] **Docker image build and scan in CI.** Build `backend/Dockerfile` on every PR and scan it (e.g. Trivy), so the image is never first built by Render and base-image CVEs show up in review.
 - [ ] **Post-deploy smoke test in CI.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. It covers config mistakes that tests can't see (env vars, CORS, CSP).
 - [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
+- [ ] **Bug: wrong college-color hints.** Seen live on 2026-12-15: Keegan Murray's hint said Iowa is "Dark Green and Yellow" (it's black and gold). The cause is `_color_name()` in `backend/app/services/espn.py`, which picks the nearest of 19 named colors by plain RGB distance. ESPN's near-black `#231f20` is closer to "Dark Green" `(0,70,40)` than to "Black" `(0,0,0)`. An audit of all 257 colleges in production found the same "Dark Green" mislabel on six:
+  - **Georgia** (`#2c2a29`)
+  - **Iowa**, **New Mexico State** and **Southern Miss** (`#231f20`)
+  - **Wake Forest** (`#2c2a29`)
+  - **Wichita State** (`#27251f`)
+
+  Gold colors also come out as "Yellow" (Iowa, Iowa State "Crimson and Yellow", for cardinal and gold). The fix:
+  - classify very dark colors (low lightness) as Black, and match the rest in a perceptual space (e.g. CIELAB/ΔE or hue, saturation and lightness) instead of raw RGB
+  - add an override table for schools whose official names differ from the nearest color (black and gold, cardinal and gold…), checked first
+  - add a unit test with real ESPN hex values (Iowa, Georgia, Wake Forest, Michigan State's real dark green `#173f35`, Texas burnt orange, and so on)
+  - re-sync, or run a one-off update of `college_colors` in production, then re-run the audit (every college's hex against its name) and review the list by eye. Today's stored values stay wrong until then.
 - [ ] **End-to-end tests that streaks persist.** Streaks live only in each player's `localStorage`, so a regression silently wipes them, and that's the main reason people come back. The unit tests in `stats.test.ts` cover the streak logic, but the e2e suite only checks one win (`daily.spec.ts`, stats dialog). Add Playwright tests that seed `localStorage` with earlier days (`page.addInitScript`) and check:
   - yesterday's win plus today's win shows a 2-day streak, on the ticket, in the stats dialog and in the share text
   - the streak and the finished ticket survive a reload and a new tab
