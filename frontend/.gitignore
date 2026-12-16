@@ -8,3 +8,5 @@ dist-e2e/
 playwright-report/
 test-results/
 blob-report/
+dist-shots/
+test-results-shots/
