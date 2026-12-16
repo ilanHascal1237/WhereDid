@@ -35,7 +35,10 @@ jobs:
     timeout-minutes: 15
     services:
       mongo:
-        image: mongo:7
+        # The official image from AWS's public mirror of Docker Hub's library.
+        # Docker Hub rate-limits anonymous pulls from shared runners (429 and
+        # "authentication required" on 2026-12-16, which blocked every E2E run).
+        image: public.ecr.aws/docker/library/mongo:7
         ports:
           - 27017:27017
         options: >-

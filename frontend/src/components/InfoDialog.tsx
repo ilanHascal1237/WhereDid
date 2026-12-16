@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import OptionPicker, { Option } from './OptionPicker'
 import { CloseIcon } from './icons'
-import { computeDailyStats, bestScoreKey, loadBestScore, formatShortDate } from '../services/stats'
+import {
+  computeDailyStats,
+  bestScoreKey,
+  latestDailyDate,
+  loadBestScore,
+  formatShortDate,
+} from '../services/stats'
 import { ThemePreference } from '../services/theme'
 import { Difficulty, League } from '../types'
 import './InfoDialog.css'
@@ -97,10 +103,14 @@ const HowToPlay: React.FC = () => (
 
 const Stats: React.FC = () => {
   const daily = computeDailyStats(null)
-  // Streak "as of today" needs a date; the most recent game is the best
-  // stand-in here, since the dialog doesn't know the server's date.
-  const lastDate = daily.recent.length ? daily.recent[daily.recent.length - 1].date : null
-  const current = lastDate ? computeDailyStats(lastDate).current : 0
+  // Streak "as of today" needs the server's date, which the dialog doesn't
+  // have. The newest saved Daily board is the day the server last served
+  // (an unplayed day after a missed one ends the streak); the most recent
+  // finished game is the fallback.
+  const lastGame = daily.recent.length ? daily.recent[daily.recent.length - 1].date : null
+  const lastShown = latestDailyDate()
+  const asOf = lastShown && (!lastGame || lastShown > lastGame) ? lastShown : lastGame
+  const current = asOf ? computeDailyStats(asOf).current : 0
   const maxDist = Math.max(1, ...daily.distribution)
 
   return (

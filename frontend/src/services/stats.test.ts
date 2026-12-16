@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { buildShareText, currentStreak, recordDailyWin, Streak } from './stats'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildShareText, currentStreak, latestDailyDate, recordDailyWin, Streak } from './stats'
 
 // No DOM here: storage helpers swallow the missing localStorage, so these
 // exercise the pure streak rules only.
@@ -109,5 +109,37 @@ describe('buildShareText hint count', () => {
       hintsUsed: 3,
     })
     expect(text.split('\n')[1]).toBe('🟥 🟥 🟥  X/3 · 💡3')
+  })
+})
+
+describe('latestDailyDate', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const stubStorage = (keys: string[]) =>
+    vi.stubGlobal('window', {
+      localStorage: { length: keys.length, key: (i: number) => keys[i] ?? null },
+    })
+
+  it('is the newest saved Daily date, ignoring other keys', () => {
+    stubStorage([
+      'wheredid:daily:2026-12-14',
+      'wheredid:dailyResults',
+      'wheredid:daily:2026-12-16',
+      'wheredid:streak',
+      'wheredid:daily:2026-12-15',
+      'wheredid:daily:not-a-date',
+    ])
+    expect(latestDailyDate()).toBe('2026-12-16')
+  })
+
+  it('is null with no Daily saved or storage blocked', () => {
+    stubStorage(['wheredid:streak'])
+    expect(latestDailyDate()).toBeNull()
+    vi.stubGlobal('window', {
+      get localStorage(): Storage {
+        throw new DOMException('blocked', 'SecurityError')
+      },
+    })
+    expect(latestDailyDate()).toBeNull()
   })
 })

@@ -12,7 +12,7 @@ On same-repo PRs into `main`, an AI agent also reviews and fixes the PR, and whe
 
 Playwright drives Chromium against the real app: the built frontend (`vite preview`), the real FastAPI backend and a real MongoDB database, `wheredid_e2e`, loaded with a small fixed dataset. Each test runs twice, in a desktop browser and in a 360×740 phone-sized one with touch emulation.
 
-The suite covers Daily (winning with keyboard autocomplete, losing, repeated guesses, hints, reload and resume, stats, share text), round-token protection of the answer, Endless and Mascot, the offline and "data syncing" error states, the theme toggle, horizontal scroll at 360px, the admin view, and axe accessibility checks.
+The suite covers Daily (winning with keyboard autocomplete, losing, repeated guesses, hints, reload and resume, stats, share text), streaks kept in `localStorage` (seeded earlier days, reload and a second tab, a missed day, a loss, the midnight rollover with `page.clock`, old save formats, blocked storage), round-token protection of the answer, Endless and Mascot, the offline and "data syncing" error states, the theme toggle, horizontal scroll at 360px, the admin view, and axe accessibility checks.
 
 Every test also fails on:
 
@@ -84,6 +84,14 @@ npx playwright show-trace test-results/<test-folder>/trace.zip # one trace
 The trace viewer shows every action with DOM snapshots before and after, plus console output, network requests (including the API's responses) and the test source. Start at the failed step and look at the network tab for the API call behind it.
 
 In CI, a failed run uploads `playwright-report/` and `test-results/` as the `playwright-report` artifact. Download it from the run's summary page, unzip it, then run `npx playwright show-report playwright-report` or open a `trace.zip` at <https://trace.playwright.dev>. The trace is processed in your browser and isn't uploaded.
+
+### When a CI run fails
+
+Before re-running, open the failed job and see which step failed (`gh run view <run-id> --log-failed`):
+
+- **"Set up job" or "Initialize containers"** (for example, the Mongo image pull): an infrastructure problem, not your change. A re-run gets the same result while the outside service is down, and every attempt sends another failure email. Wait, or fix the cause, such as the image source in `e2e.yml`.
+- **"Install …" steps** (`npm ci`, `pip install`): usually a dependency conflict, such as a Dependabot bump that needs a partner package. Fix the versions; a re-run won't help.
+- **"Run Playwright"**: a real test failure. Read the report and traces as above. The suite has no retries on purpose, so treat a one-off failure as a bug to find, not something to re-run away.
 
 ### Writing tests
 

@@ -6,6 +6,9 @@ updates:
       interval: weekly
     target-branch: maxbranch
     open-pull-requests-limit: 5
+    groups:
+      pip-minor-and-patch:
+        update-types: [minor, patch]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -14,6 +17,12 @@ updates:
     target-branch: maxbranch
     open-pull-requests-limit: 5
     groups:
+      # Vite and its React plugin must move together: a Vite major on its own
+      # fails `npm ci` with ERESOLVE (seen with vite 8 and plugin-react 4.7).
+      # Listed first because an update joins the first group that matches,
+      # and with no update-types this group includes majors.
+      vite:
+        patterns: ["vite", "@vitejs/*", "vitest", "@vitest/*"]
       npm-minor-and-patch:
         update-types: [minor, patch]
 
@@ -22,6 +31,9 @@ updates:
     schedule:
       interval: monthly
     target-branch: maxbranch
+    groups:
+      github-actions:
+        patterns: ["*"]
 
   # Base image digest pinned in backend/Dockerfile
   - package-ecosystem: docker

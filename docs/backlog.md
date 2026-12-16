@@ -38,25 +38,11 @@ _Last updated: 2026-12-16._
 - [ ] **Docker image build and scan in CI.** Build `backend/Dockerfile` on every PR and scan it (e.g. Trivy), so the image is never first built by Render and base-image CVEs show up in review.
 - [ ] **Post-deploy smoke test in CI.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. It covers config mistakes that tests can't see (env vars, CORS, CSP).
 - [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
-- [ ] **Bug: wrong college-color hints.** Seen live on 2026-12-15: Keegan Murray's hint said Iowa is "Dark Green and Yellow" (it's black and gold). The cause is `_color_name()` in `backend/app/services/espn.py`, which picks the nearest of 19 named colors by plain RGB distance. ESPN's near-black `#231f20` is closer to "Dark Green" `(0,70,40)` than to "Black" `(0,0,0)`. An audit of all 257 colleges in production found the same "Dark Green" mislabel on six:
-  - **Georgia** (`#2c2a29`)
-  - **Iowa**, **New Mexico State** and **Southern Miss** (`#231f20`)
-  - **Wake Forest** (`#2c2a29`)
-  - **Wichita State** (`#27251f`)
-
-  Gold colors also come out as "Yellow" (Iowa, Iowa State "Crimson and Yellow", for cardinal and gold). The fix:
-  - classify very dark colors (low lightness) as Black, and match the rest in a perceptual space (e.g. CIELAB/ΔE or hue, saturation and lightness) instead of raw RGB
-  - add an override table for schools whose official names differ from the nearest color (black and gold, cardinal and gold…), checked first
-  - add a unit test with real ESPN hex values (Iowa, Georgia, Wake Forest, Michigan State's real dark green `#173f35`, Texas burnt orange, and so on)
-  - re-sync, or run a one-off update of `college_colors` in production, then re-run the audit (every college's hex against its name) and review the list by eye. Today's stored values stay wrong until then.
-- [ ] **End-to-end tests that streaks persist.** Streaks live only in each player's `localStorage`, so a regression silently wipes them, and that's the main reason people come back. The unit tests in `stats.test.ts` cover the streak logic, but the e2e suite only checks one win (`daily.spec.ts`, stats dialog). Add Playwright tests that seed `localStorage` with earlier days (`page.addInitScript`) and check:
-  - yesterday's win plus today's win shows a 2-day streak, on the ticket, in the stats dialog and in the share text
-  - the streak and the finished ticket survive a reload and a new tab
-  - a missed day resets the streak to 0 but keeps the best streak
-  - a loss today ends the streak
-  - after the midnight-Eastern rollover the streak is still live, and it shows as 0 a day later (use `page.clock` with the API's `GAME_TZ` date)
-  - saved games in the old format still load (see `services/daily.ts`)
-  - with `localStorage` blocked, the game still plays and shows no streak, without crashing
+- [ ] **[YOU] Correct the stored college-color hints in production.** The naming bug ("Dark Green and Yellow" for Iowa's black and gold) is fixed in code (`backend/app/services/colors.py`: near-blacks are Black, perceptual OKLab matching, official-name overrides), but players already in the database keep their old `college_colors` until rewritten. The weekly ESPN sync recomputes it for current rosters only; inactive players (past dailies) are never resynced. After the fix is deployed:
+  - from `backend/`, run `python ./scripts/recolor_colleges.py` against production (dry run: prints old -> new per college), check the list, then rerun with `--write`
+  - restart the API (or wait for the next sync), since mascot mode caches the college list in memory
+  - re-run the audit (every college's hex against its hint) and review the names by eye; add any official names that still read wrong to `COLLEGE_COLOR_OVERRIDES`
+- [ ] **Streak gaps left after the e2e streak tests** (`frontend/e2e/streak-persistence.spec.ts`). The stats dialog judges the streak against the newest saved Daily board, so a player who missed days and opens Stats from Endless or Mascot, before Daily has loaded that day, still sees the old streak. Fixing it needs the server's date outside the Daily page (lift it into `App`, or fetch it for the dialog). The e2e rollover test also can't move the API's clock: it rewrites the daily-challenge date, so guessing on the next day after a real midnight isn't covered.
 - [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
 
 ## P2: next (accessibility, testing, player-facing features)
@@ -93,7 +79,7 @@ _Last updated: 2026-12-16._
   - a tier badge in Endless
   - "Did you know" facts on reveal
 - [ ] **Coverage reports.** Publish pytest and vitest coverage on PRs and track the trend; don't block on a threshold at first.
-- [ ] **Faster CI.** Cache Playwright browsers and pip/npm, run backend and frontend jobs in parallel, and skip jobs when only docs changed (path filters).
+- [ ] **Skip e2e on docs-only PRs (optional).** Measured on 2026-12-16: CI isn't slow. Jobs start within seconds, caches hit, jobs already run in parallel, and push to all checks green takes about 2 minutes (63 s without e2e). Skipping e2e when only `docs/` or `*.md` changed would save about 55 s per docs PR. It can't be a `paths:` filter, because `Playwright (Chromium)` is a required check and would stay pending; it needs a first step in the job that checks the changed files and exits early with success. Small gain, so only if docs PRs start to feel slow.
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
 - [ ] **Changelog, release tags and a revert guide.** There's no record today of what each release to `main` shipped, apart from PR titles and git history.
   - Add a `CHANGELOG.md` with one entry per merge into `main`: date, PR number, merge commit, what changed in plain words, and anything a revert would need to know (data or config changes, env vars, one-way migrations).
