@@ -60,7 +60,14 @@ archive="$backup_dir_abs/${DB_NAME}-${stamp}.archive.gz"
 partial="$archive.partial"
 
 echo "Backing up database '$DB_NAME' to $archive"
-mongodump --config="$config" --db="$DB_NAME" --archive="$partial" --gzip --quiet
+# --quiet would also hide the reason for a failure (e.g. "bad auth"), so keep
+# mongodump's log and show its last lines only if it fails, with any
+# credentials in a connection string masked.
+if ! dump_log="$(mongodump --config="$config" --db="$DB_NAME" --archive="$partial" --gzip 2>&1)"; then
+  rm -f "$partial"
+  die "mongodump failed:
+$(printf '%s\n' "$dump_log" | sed -E 's#(mongodb(\+srv)?://)[^@[:space:]]*@#\1***@#g' | tail -n 5)"
+fi
 gzip -t "$partial" || die "the archive failed its gzip integrity check; kept as $partial"
 [[ -s "$partial" ]] || die "the archive is empty; kept as $partial"
 mv "$partial" "$archive"

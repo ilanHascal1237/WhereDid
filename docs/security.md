@@ -244,9 +244,9 @@ Steps only you can take, roughly in order of value.
 
 ### GitHub
 
-- [ ] **[YOU]** Settings > Code security: enable **Secret scanning** and **Push protection**, **Dependabot alerts** and **Dependabot security updates**. Enable **CodeQL** results (the workflow uploads to the Security tab; on a private repo this needs GitHub Advanced Security).
-- [ ] **[YOU]** Settings > Branches: protect `main`. Require a pull request, require the status checks `Backend (pytest)`, `Frontend (lint + build)`, `Audit (pip-audit)`, `Audit (npm)` and `Analyze (python)` / `Analyze (javascript-typescript)`, and block force pushes and deletion.
-- [ ] **[YOU]** Settings > Actions > General: set workflow permissions to **Read repository contents**, and don't allow Actions to approve pull requests.
+- [ ] **[YOU]** (Secret scanning and push protection on as of 2026-12-15; Dependabot alerts and security updates deliberately deferred.) Settings > Code security: enable **Secret scanning** and **Push protection**, **Dependabot alerts** and **Dependabot security updates**. Enable **CodeQL** results (the workflow uploads to the Security tab; on a private repo this needs GitHub Advanced Security).
+- [x] **[YOU]** Settings > Branches: protect `main` (done 2026-12-15). Require a pull request, require the status checks `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)`, and block force pushes and deletion. The `Audit (pip-audit)` and `Audit (npm)` jobs still run but aren't required, so a new upstream advisory doesn't block every merge.
+- [x] **[YOU]** (verified 2026-12-15) Settings > Actions > General: set workflow permissions to **Read repository contents**, and don't allow Actions to approve pull requests.
 
 ### Render
 

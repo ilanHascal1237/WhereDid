@@ -79,8 +79,8 @@ Set `AUTO_SYNC=false` in `backend/.env` to turn off the startup sync. `scripts/s
 
 ### Prerequisites
 
-- Node.js 18+ (for frontend)
-- Python 3.12 (for backend; matches CI, Docker and `backend/.python-version`)
+- Node.js 20.19+ (for frontend; Vite 8 and ESLint 10 need it)
+- Python 3.15 (for backend; matches CI, Docker and `backend/.python-version`)
 - MongoDB 5.0+ (local or Atlas)
 
 ### Backend Setup
@@ -192,7 +192,7 @@ In CI they run on pull requests into `main` and can be started by hand from the 
 
 ## CI and Deployment
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.12 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and on manual dispatch.
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.15 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and on manual dispatch.
 
 Production runs the backend on Render's free tier (configured by [render.yaml](render.yaml), building `backend/Dockerfile`) and the frontend on Cloudflare Pages at <https://wheredid.pages.dev>, with data in MongoDB Atlas M0. An UptimeRobot monitor on `/health` keeps the free Render service awake. See [docs/deploy.md](docs/deploy.md).
 

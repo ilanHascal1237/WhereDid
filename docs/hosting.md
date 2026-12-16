@@ -1,6 +1,6 @@
 # Hosting plan
 
-_Proposal as of 2026-11-04, sized for about 1,000 users. Updated 2026-12-15: the owner picked the $0 stack. Not deployed yet. Setup steps are in [deploy.md](deploy.md)._
+_Proposal as of 2026-11-04, sized for about 1,000 users. Updated 2026-12-15: the owner picked the $0 stack. Deployed 2026-12-15. Growth to 50–100K players is covered in [When to scale up](#when-to-scale-up). Setup steps are in [deploy.md](deploy.md)._
 
 ## Recommendation
 
@@ -64,7 +64,7 @@ The backend changes are done (backend items below); the rest is configuration.
 2. **Run one worker, not four.** Done. The Dockerfile runs a single `uvicorn` worker bound to `$PORT`. Startup work (Mongo client, index build, ESPN sync) moved from import time into FastAPI's lifespan, and the sync is guarded by a lock. Don't run several workers (for example `gunicorn -w 4`): each would run its own sync loop and rate-limit table.
 3. **Set the CORS origin.** Done in code. `FRONTEND_URL` accepts a comma-separated list (for example `https://wheredid.pages.dev,https://wheredid.com`); `FRONTEND_URLS` and `CORS_ORIGINS` are accepted aliases. With `APP_ENV=production` (the Docker default, and automatic on Render and Railway) localhost origins are dropped, `*` is rejected, and the app refuses to start without an origin or `MONGODB_URL`.
 4. **Point the frontend at the API.** Set `VITE_API_URL` to the Render URL in Cloudflare Pages' build settings. It's baked in at build time, so changing it means rebuilding the site.
-5. **Pin the Python version.** Done: `backend/.python-version` is 3.12 and the Dockerfile uses `python:3.12-slim`.
+5. **Pin the Python version.** Done: `backend/.python-version` is 3.15 and the Dockerfile uses `python:3.15-slim`.
 6. **Health checks.** `GET /health` is a liveness probe that never touches the database. Render's health check (`healthCheckPath` in `render.yaml`) and the UptimeRobot keep-alive both use it. `GET /ready` returns 200 only when Mongo answers and player data exists (503 otherwise), with sync status in the body: point an alerting monitor at it.
 7. **Keep rosters fresh.** Done. With `AUTO_SYNC=true` the app checks staleness at startup and every `SYNC_CHECK_INTERVAL_HOURS` (default 6), and re-syncs when data is older than 7 days. Previously the sync only ran at process start, so an always-on container would never refresh.
 
@@ -140,10 +140,53 @@ The biggest risk is ESPN, not the hosting: the whole dataset depends on an unoff
 
 ## When to scale up
 
-Nothing needs to change until roughly 20–50x the 1K-user target. Approximate triggers:
+_Reviewed 2026-12-15 for growth from 1K to 50–100K daily players. Prices and limits were checked against third-party summaries of the Render and Atlas pricing pages in December 2026; confirm on the providers' own pages before upgrading._
 
-| Signal | Move | Approx. added cost / month |
-| --- | --- | --- |
-| Atlas storage near 400 MB, or slow queries | Atlas Flex tier | ~$8–30 |
-| API p95 latency over ~300 ms, or CPU steadily over 70% (the free plan has 0.1 CPU) | Move to Render's Starter instance (or Railway), then add a second replica (move the sync to a scheduled job first so replicas don't all sync, and move the in-memory rate limit to Redis or the edge) | ~$5–20 |
-| Need for backups or a stated uptime | Atlas M10 dedicated cluster | ~$57 |
+The architecture scales up without a redesign. Three things make that possible: the dataset is tiny (about 2,600 players, a few MB), round tokens are HMAC-signed so any instance can check any guess (`app/roundtoken.py`), and player progress lives in the browser. What has to change is the hosting tier, plus a small amount of process-local state.
+
+### Capacity estimate
+
+Assumes 20–40 API calls per daily player, with a morning burst of about 10x the average.
+
+| Players/day | Requests/day | Avg / peak req/s | Fits on |
+| --- | --- | --- | --- |
+| 1K | 20–40K | <1 / ~5 | Today's free stack (Starter recommended once there are real users) |
+| 10K | 200–400K | ~4 / ~40 | Render Starter plus the in-memory cache (phase 1). Atlas M0 is borderline without the cache |
+| 50–100K | 1–4M | 12–46 / 200–500 | 2–3 paid instances, Atlas Flex or M10, rate limiting at the edge (phase 2) |
+
+### What breaks first, in order
+
+1. **Atlas M0 throughput.** M0 allows about 100 operations per second and 500 connections, and queues or throttles past that. Each daily-challenge request does 2 uncached reads (`GameService.get_daily_challenge`), and Endless and Mascot read candidates on each pick, so a ~40 req/s burst reaches the limit.
+2. **One worker on 0.1 CPU.** The free plan has no headroom for a burst. The Dockerfile's `--limit-concurrency 100` answers 503 rather than running out of memory.
+3. **Process-local state blocks a second instance:**
+   - the ESPN sync loop (each replica would run its own)
+   - the rate-limit table (`app/ratelimit.py`)
+   - the admin logs and traces (`app/observability/ringbuffer.py`)
+   - the college and candidate caches, which only the process that ran the sync invalidates (`invalidate_college_cache`)
+4. **Analytics volume.** Events share M0's 512 MB with the game data (see below).
+
+### Analytics caps
+
+`ANALYTICS_MAX_EVENTS_PER_DAY` defaults to 50,000 per process (see [observability.md](observability.md)). At roughly 10–30 events per player per day, that's reached at about 2–5K daily players. After that, events are dropped silently. Gameplay is unaffected, but the admin stats undercount.
+
+Raising the cap is an env var change, but storage is the real limit on M0. `ANALYTICS_MAX_STORED_EVENTS` (1M, about 200 MB) stops writes before the 512 MB disk fills. To grow, either sample guess events, shorten `ANALYTICS_GUESS_TTL_DAYS`, or move to Atlas Flex (5 GB) and raise both caps.
+
+### Scaling path
+
+Each phase starts only when its trigger shows up in the admin view or in Render's metrics.
+
+**Phase 0, now (1K, $0–7/month).** Keep the stack. Finish the go-live items in [backlog.md](backlog.md). Once there are real users, move Render to **Starter** (about $7/month: 0.5 CPU, 512 MB, never sleeps). That removes the dependence on the UptimeRobot keep-alive, stops the frequent restarts that wipe the in-memory state, and gives 5x the CPU.
+
+**Phase 1, about 5–10K daily players (~$7–15/month). Small code changes:**
+- Hold the active players and colleges **in memory** (a few MB). Refresh them after each sync and on a TTL, and cache each date's daily pick. Hot-path Mongo reads drop to nearly zero, which keeps M0 under its operations limit.
+- Size the analytics caps to the traffic (above).
+
+**Phase 2, about 25K+ daily players (~$50–100/month). Ready for multiple instances:**
+- Move the ESPN sync out of the web process into a **Render Cron Job** running `scripts/sync_players.py`, and set `AUTO_SYNC=false` on web instances.
+- Move rate limiting to the **edge**: put the API behind a custom domain on Cloudflare and use WAF rate-limiting rules. Use Redis only if per-player limits are still needed.
+- Replace the sync-triggered cache invalidation with a TTL or a data-version check, so every replica refreshes.
+- Admin logs and traces: either accept that they're per instance, or export them through the existing OpenTelemetry hook (`app/observability/otel.py`).
+- Then drop the "exactly one worker" rule (the Dockerfile `CMD` and the README), and run 2–3 instances.
+- Database: Atlas **Flex** (about $8–30/month for up to 500 ops/s, 5 GB), then **M10** (about $57/month) once backups and an SLA matter.
+
+**Not recommended:** fully static hosting (see "Later, maybe" in [backlog.md](backlog.md)). It's cheap at any scale, but it ships the answers to the browser and undoes the round-token anti-cheat work.

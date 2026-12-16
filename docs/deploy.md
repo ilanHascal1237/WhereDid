@@ -14,8 +14,8 @@ Steps marked **[YOU]** need a person signed in to a provider dashboard, or a dec
 | File | Purpose |
 | --- | --- |
 | `render.yaml` | Render Blueprint: one free web service, Docker runtime (`backend/Dockerfile`, context `backend/`), health check on `/health`, auto-deploy on every commit to `main`, and all non-secret env vars. `MONGODB_URL` is a secret (`sync: false`), so Render asks for it |
-| `backend/Dockerfile` | API image: Python 3.12, a **single** uvicorn worker on `$PORT` (see hosting.md, "Run one worker") |
-| `.github/workflows/ci.yml` | On push and PR to `main` / `maxbranch`: backend `pytest` (Python 3.12, no live Mongo), and frontend `npm ci`, `npm run lint`, `npm run build` (Node 20) |
+| `backend/Dockerfile` | API image: Python 3.15, a **single** uvicorn worker on `$PORT` (see hosting.md, "Run one worker") |
+| `.github/workflows/ci.yml` | On push and PR to `main` / `maxbranch`: backend `pytest` (Python 3.15, no live Mongo), and frontend `npm ci`, `npm run lint`, `npm run build` (Node 20) |
 | `.github/dependabot.yml` | Weekly pip, npm and Docker base-image update PRs, monthly GitHub Actions updates, all targeting `maxbranch` |
 | `.github/workflows/codeql.yml` | CodeQL security analysis (Python, JavaScript/TypeScript) on push, PR and weekly. CI also runs `pip-audit` and `npm audit` |
 | `frontend/public/_headers` | Security headers for Cloudflare Pages, including the Content-Security-Policy (see [security.md](security.md#frontend-headers)) |
@@ -127,10 +127,10 @@ The keep-alive also keeps the weekly ESPN sync running, because the sync loop on
    - URL `https://<your-render-url>/health`, keyword `healthy`, alert when the keyword is **not** found.
    - Interval **5 minutes**. Anything under 15 minutes keeps Render awake.
 
-   Use this type until the post-launch PR is deployed. After that, `/` and `/health` also answer HEAD, so a plain **HTTP(s)** monitor (which sends HEAD) works too.
+   Since PR #19 (2026-12-15), `/` and `/health` also answer HEAD, so a plain **HTTP(s)** monitor (which sends HEAD) works too. Either type is fine.
 
    `/health` never touches the database, so a Mongo blip won't look like an outage.
-3. **[YOU]** Optional: add a second monitor on `/ready`, at a 15–30 minute interval, with alerts on. It returns 503 when Atlas is unreachable or there are no players, so it catches the problems `/health` deliberately ignores.
+3. **[YOU]** Optional: add a second monitor on `/ready`, at a 15–30 minute interval, with alerts on. Make it a **Keyword** monitor for `"status":"ready"` with **Start incident when keyword does not exist**: `/ready` answers HEAD with 405, so a plain HTTP(s) monitor would always show Down. It returns 503 when Atlas is unreachable or there are no players, so it catches the problems `/health` deliberately ignores.
 
 ## 4. Cloudflare Pages (frontend)
 
@@ -147,7 +147,7 @@ Pages is configured in the dashboard, not from a file in the repo.
    | Build command | `npm run build` |
    | Build output directory | `dist` |
 
-3. **[YOU]** Environment variables. Set them for **Production** *and* **Preview**. A production build now **fails** if `VITE_API_URL` is unset or isn't an `http(s)` URL (see `frontend/vite.config.ts`), and Pages builds preview branches in production mode too:
+3. **[YOU]** Environment variables. Set them for **Production** *and* **Preview**. A production build now **fails** if `VITE_API_URL` is unset or isn't an `http(s)` URL (see `frontend/vite.config.ts`), and Pages builds preview branches in production mode too. Pick the environment with the **Production / Preview** dropdown at the top right of the project's **Settings** page, then use **Variables and secrets > Add** (type **Text**) in each:
 
    | Variable | Value |
    | --- | --- |

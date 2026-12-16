@@ -13,7 +13,7 @@ export const MODE_COLORS = {
   mascot: 'var(--viz-mascot)',
 } as const
 
-function useWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
+function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null)
   const [width, setWidth] = useState(0)
   useEffect(() => {
