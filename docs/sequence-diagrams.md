@@ -93,7 +93,9 @@ sequenceDiagram
     Note over Svc,DB: $match + $sample(1) only if no players<br/>have been scored yet
     Svc->>DB: find chosen player
     DB-->>Svc: player
-    Svc-->>API: player + hints
+    Svc-->>API: player
+    API->>Svc: get_hints(player_id, difficulty)
+    Svc-->>API: hints[]
     API-->>Page: 200 {player, hints, roundToken}
     Page-->>SG: {id, prompt, hints, token}
     SG-->>U: render round (phase = playing)
@@ -120,7 +122,7 @@ sequenceDiagram
 
     U->>SG: click "Next" (or "See results")
     alt lives remaining
-        SG->>Page: fetchRound(seenIds + roundId)
+        SG->>Page: fetchRound(seenIds), which already includes this round
         Note over SG,Page: repeats the fetch-round steps above
     else lives exhausted
         SG-->>U: Game over screen (phase = over)
@@ -191,5 +193,6 @@ sequenceDiagram
 Notes:
 
 - Indexes (`ensure_indexes` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py)): `players` on `espn_id` (unique, sparse), `league + experience`, `college_espn_id`, `college_mascot`, `source + updated_at`, and `daily_challenges` on `kind + date` (unique). The analytics writer adds its own TTL index on `events`.
+- With `AUTO_SYNC=false` (local dev, tests, e2e), the thread only ensures the indexes, then exits. No ESPN sync runs.
 - Inactive players are kept, not deleted, so past daily challenges still resolve, but they are never picked again.
 - A sync lock means only one sync runs at a time; a second request while one runs is skipped.

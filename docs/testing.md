@@ -6,7 +6,7 @@
 | Frontend unit tests | `frontend/src/**/*.test.{ts,tsx}` | `cd frontend && npm test` | every push and PR (`ci.yml`) |
 | End-to-end (browser) | `frontend/e2e/` | `cd frontend && npm run test:e2e` | PRs into `main` and `maxbranch`, pushes to `maxbranch`, and by hand (`e2e.yml`) |
 
-On same-repo PRs into `main`, an AI agent also reviews and fixes the PR, and when code changed an AI test agent writes tests for it. Any tests it writes run through all three suites (`ai-tests.yml`). See [ci-agents.md](ci-agents.md).
+On same-repo PRs into `main`, an AI agent also reviews and fixes the PR, and when code changed an AI test agent writes tests for it. Any tests it writes run through all three suites (`ai-tests.yml`). See [ci-agents.md](ci-agents.md), and [ci.md](ci.md) for diagrams of what runs when.
 
 ## End-to-end tests
 

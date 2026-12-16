@@ -15,21 +15,25 @@ If `ADMIN_TOKEN` is unset, every `/admin/*` route returns 404, as if it didn't e
 ```mermaid
 flowchart LR
     Browser["Game (React)"] -- "game API calls" --> MW
-    Browser -- "POST /events\n(fire-and-forget)" --> MW
+    Browser -- "POST /events<br/>(fire-and-forget)" --> MW
     subgraph API["FastAPI process"]
-        MW["Request middleware\nrequest id, timing, JSON access log"]
-        Routes["Game routes\n+ guess hooks"]
-        Tracer["Tracer\n+ Mongo command spans"]
-        Buffers[("In-memory ring buffers\nlogs · traces · metrics")]
-        Writer["Event writer\n(batched, non-blocking)"]
+        MW["Request middleware<br/>request id, timing, JSON access log"]
+        Routes["Game routes<br/>+ guess hooks"]
+        EventsRoute["POST /events route<br/>validated, rate-limited"]
+        Tracer["Tracer<br/>+ Mongo command spans"]
+        Buffers[("In-memory ring buffers<br/>logs · traces · metrics")]
+        Writer["Event writer<br/>(batched, non-blocking)"]
         MW --> Routes --> Writer
+        MW --> EventsRoute --> Writer
         MW --> Tracer --> Buffers
         MW --> Buffers
     end
-    Writer --> Events[("Mongo: events\nTTL 30-90 days")]
+    Writer --> Events[("Mongo: events<br/>TTL 30-90 days")]
+    Mongo[("Mongo: players,<br/>daily_challenges")]
     Admin["#admin page"] -- "Bearer ADMIN_TOKEN" --> AdminAPI["/admin/*"]
     AdminAPI --> Buffers
     AdminAPI --> Events
+    AdminAPI -- "analytics report reads" --> Mongo
     Tracer -. "optional OTLP" .-> Grafana["Grafana Cloud"]
 ```
 

@@ -10,6 +10,8 @@ Before a release is merged into `main`, two Claude agents work on the PR (in pra
    - comments inline on new findings it didn't fix, replies on each thread it fixed or declined, and posts an **AI review** summary
 2. **Test agent** (`.github/workflows/ai-tests.yml`), only when the PR changes source code (not just docs, images or workflows). It writes tests for the change, and the regression runs again with them: `ci.yml` (pytest, lint, vitest, build) and `e2e.yml` (Playwright with the axe scan), called as reusable workflows. Tests that pass are committed with the fixes.
 
+Diagrams of the jobs and of each agent's steps are in [ci.md](ci.md#3-the-ai-agents-on-a-release-pr).
+
 Both use [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action), pinned to a commit SHA (v1.0.298). One session reviews and fixes, so the code is read once, not twice: the cheapest way to get both.
 
 ## Where the fixes go

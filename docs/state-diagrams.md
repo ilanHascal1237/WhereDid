@@ -69,7 +69,6 @@ stateDiagram-v2
     Loading --> LoadError: fetch failed
 
     LoadError --> Loading: "Try again" clicked (or auto retry)
-    LoadError --> Idle: settings changed
 
     Playing --> Playing: "Show hint" clicked (Endless only)
     Playing --> Feedback: guess submitted or skipped (correct is score++, else lives--)

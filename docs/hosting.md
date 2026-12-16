@@ -40,21 +40,21 @@ Cloudflare Pages is picked over Vercel or Netlify for the frontend because its f
 
 ```mermaid
 flowchart LR
-    Browser["Player's browser\nReact app (Vite)\nstreaks in localStorage"]
-    Pages["Cloudflare Pages\nstatic React build · free"]
-    API["Render free: FastAPI\nuvicorn, 1 worker · $0\nESPN sync on startup if stale"]
-    Pinger["UptimeRobot\nGET /health every 5 min"]
-    Atlas[("MongoDB Atlas M0\nplayers, daily picks\nfree, 512 MB")]
-    ESPN["ESPN site API\nrosters and colleges"]
+    Browser["Player's browser<br/>React app (Vite)<br/>streaks in localStorage"]
+    Pages["Cloudflare Pages<br/>static React build · free"]
+    API["Render free: FastAPI<br/>uvicorn, 1 worker · $0<br/>ESPN sync: checks every 6 h,<br/>syncs if over 7 days old"]
+    Pinger["UptimeRobot<br/>GET /health every 5 min"]
+    Atlas[("MongoDB Atlas M0<br/>players, daily picks, events<br/>free, 512 MB")]
+    ESPN["ESPN site API<br/>rosters and colleges"]
 
     Browser -- "site files" --> Pages
     Browser -- "API calls" --> API
     Pinger -- "keep-alive" --> API
     API <--> Atlas
-    API -- "weekly sync" --> ESPN
+    API -- "roster sync" --> ESPN
 ```
 
-The browser gets the static site from Cloudflare Pages and calls the FastAPI backend on Render directly. Only the backend talks to MongoDB Atlas and ESPN, exactly as it does locally today.
+The browser gets the static site from Cloudflare Pages and calls the FastAPI backend on Render directly. Only the backend talks to MongoDB Atlas and the ESPN API, exactly as it does locally today. The browser loads player headshots and college logos straight from ESPN's image CDN.
 
 ## Changes needed
 
