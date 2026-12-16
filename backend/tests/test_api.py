@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from pymongo.errors import ServerSelectionTimeoutError
 
 import main
-from app import ratelimit
+from app import ratelimit, roundtoken
 
 client = TestClient(main.app)
 
@@ -146,9 +146,11 @@ class TestRateLimit:
 
     def _guess(self):
         player = {"_id": ObjectId(), "name": "P", "league": "NBA", "image_url": "", "college": "Duke"}
+        token = roundtoken.issue(roundtoken.new_round(roundtoken.ENDLESS, str(player["_id"]), "easy", 1))
         with patch("app.routes.game.GameService.check_guess", return_value=(False, player)):
             return client.post("/game/guess", json={
                 "player_id": str(player["_id"]), "guessed_college": "UNC", "difficulty": "easy",
+                "round_token": token,
             })
 
     def test_429_after_limit(self, limit_two):

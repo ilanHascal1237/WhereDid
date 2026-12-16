@@ -1,4 +1,3 @@
-from dataclasses import replace
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app import roundtoken
@@ -56,7 +55,6 @@ def _round_fields(round_: roundtoken.Round) -> dict:
 def get_daily_challenge(
     date: str = None,
     difficulty: str = "medium",
-    used: int = Query(0, ge=0, le=10),
 ):
     """Get the daily challenge for a specific date (YYYY-MM-DD) or today if no date provided.
 
@@ -65,9 +63,7 @@ def get_daily_challenge(
 
     Every request for the same date returns the same player. The college is
     intentionally omitted so the client must guess it; `roundToken` must be
-    sent with each guess. `used` starts the token with that many guesses
-    already spent, for a game begun before tokens existed (it can only
-    shorten the round, so trusting it gives nothing away).
+    sent with each guess.
     """
     challenge = GameService.get_daily_challenge(date)
     difficulty = difficulty if difficulty in ("easy", "medium", "hard") else "medium"
@@ -75,8 +71,6 @@ def get_daily_challenge(
     round_ = roundtoken.new_round(
         DAILY, str(challenge["player"]["_id"]), difficulty, max_guesses, date=challenge["date"]
     )
-    if used:
-        round_ = replace(round_, guesses=min(used, max_guesses - 1))
     return {
         "date": challenge["date"],
         "player": public_player(challenge["player"]),
@@ -121,18 +115,13 @@ def get_hints(player_id: str, difficulty: str):
 def submit_guess(guess: GameGuess):
     """Submit a guess (body: GameGuess).
 
-    With `round_token`, the guess is counted against that round and the
+    The guess is counted against the round in `round_token`, and the
     response carries the updated `roundToken`, the `outcome` and, once the
-    round is won or lost, the revealed `player`. Rejected with 403 for an
-    invalid/expired/other-round token and 409 once the round is over.
-
-    Without a token (older frontends, accepted for one release) nothing is
-    counted and the answer is only returned on a correct guess.
+    round is won or lost, the revealed `player`. Rejected with 403 for a
+    missing/invalid/expired/other-round token and 409 once the round is over.
     """
-    round_ = None
-    if guess.round_token:
-        round_ = _verified(guess.round_token)
-        _require(roundtoken.check_playable, round_, (DAILY, ENDLESS), guess.player_id)
+    round_ = _verified(guess.round_token)
+    _require(roundtoken.check_playable, round_, (DAILY, ENDLESS), guess.player_id)
 
     is_correct, player = GameService.check_guess(guess.player_id, guess.guessed_college)
     analytics.record_guess(guess, is_correct, player)  # analytics
@@ -140,25 +129,13 @@ def submit_guess(guess: GameGuess):
     if player is None:
         raise HTTPException(status_code=404, detail="Player not found")
 
-    if round_ is not None:
-        round_ = roundtoken.record_guess(round_, is_correct)
-        return GuessResponse(
-            correct=is_correct,
-            message="Correct! You got it!" if is_correct
-            else f"Incorrect. '{guess.guessed_college}' is not the correct college.",
-            player=public_player(player, reveal=True) if round_.over else None,
-            **_round_fields(round_),
-        )
-
-    if is_correct:
-        return GuessResponse(
-            correct=True,
-            message="Correct! You got it!",
-            player=public_player(player, reveal=True)
-        )
+    round_ = roundtoken.record_guess(round_, is_correct)
     return GuessResponse(
-        correct=False,
-        message=f"Incorrect. '{guess.guessed_college}' is not the correct college."
+        correct=is_correct,
+        message="Correct! You got it!" if is_correct
+        else f"Incorrect. '{guess.guessed_college}' is not the correct college.",
+        player=public_player(player, reveal=True) if round_.over else None,
+        **_round_fields(round_),
     )
 
 @router.get("/mascot/next")
@@ -179,25 +156,18 @@ def get_mascot_round(difficulty: str = "medium", exclude: Optional[str] = None):
 @router.post("/mascot/guess", dependencies=[Depends(limit_guesses)])
 def submit_mascot_guess(guess: MascotGuess):
     """Guess which school a mascot belongs to. Each mascot round is a single
-    guess, so with a `round_token` the answer is always revealed (a skip is
-    an empty guess). Without one (older frontends, for one release) the
-    school is only returned on a correct guess."""
-    round_ = None
-    difficulty = guess.difficulty
-    if guess.round_token:
-        round_ = _verified(guess.round_token)
-        _require(roundtoken.check_playable, round_, (MASCOT,), guess.college_id)
-        difficulty = round_.difficulty  # judge by the clues actually shown
+    guess, so the answer is always revealed (a skip is an empty guess).
+    `round_token` is required: 403 without a valid one, 409 once used."""
+    round_ = _verified(guess.round_token)
+    _require(roundtoken.check_playable, round_, (MASCOT,), guess.college_id)
 
+    # Judge by the clues actually shown (the token's difficulty, not the body's)
     is_correct, college = MascotService.check_guess(
-        guess.college_id, guess.guessed_college, difficulty
+        guess.college_id, guess.guessed_college, round_.difficulty
     )
     analytics.record_mascot_guess(guess, is_correct, college)  # analytics
     if college is None:
         raise HTTPException(status_code=404, detail="College not found")
-
-    if round_ is None:
-        return {"correct": is_correct, "college": public_college(college, reveal=is_correct)}
 
     round_ = roundtoken.record_guess(round_, is_correct)
     return {
