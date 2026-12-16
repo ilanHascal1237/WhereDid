@@ -2,42 +2,96 @@
 
 Outstanding work that isn't done yet, so it isn't lost between sessions. When you finish an item, delete it here in the same PR. When you find new follow-up work, add it here instead of leaving it in a chat or a PR comment.
 
+**Ordered by priority, then urgency. Security comes first.** Work from the top down. Within a tier, items higher up go first. Put new items in the tier where they belong, not at the end.
+
 Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everything else can be done in code.
 
 _Last updated: 2026-12-15._
 
-## Next up
+## Current state
 
-The API is live at https://wheredid-api.onrender.com and the site at https://wheredid.pages.dev. `VITE_API_URL` and `NODE_VERSION=20` are set in Pages for Production and Preview, and both sites were verified loading the daily on 2026-12-15. Both deploy from `main`. **Anything merged into `main` deploys.** `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` were copied from Render into the Keychain (`wheredid-round-token-secret`, `wheredid-analytics-salt`) on 2026-12-15, so a host change doesn't depend on Render alone. UptimeRobot has watched the API since 2026-12-15: an HTTP(s) monitor on `/health` every 5 minutes (also the keep-alive), and a Keyword monitor on `/ready` every 30 minutes that alerts by email when `"status":"ready"` is missing (`/ready` answers HEAD with 405, so it can't be a plain HTTP(s) monitor). Both showed Up. The post-launch PR #19 merged on 2026-12-15: `HEAD /health` returns 200 and Pages built the merge commit.
+- **Production:** API https://wheredid-api.onrender.com and site https://wheredid.pages.dev, both deploying from `main`. **Anything merged into `main` deploys.** Pages has `VITE_API_URL` and `NODE_VERSION=20` for Production and Preview, and both were verified loading the daily on 2026-12-15.
+- **Deploy gates:** `main` is protected. Merging needs a PR with `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)` green, and force-pushes and deletion are blocked (admins can bypass in an emergency). The audit jobs stay optional so a new upstream advisory doesn't block every merge. Render deploys only after checks pass (`autoDeployTrigger: checksPass`; the dashboard shows "After CI checks pass"). Pages still builds on every push.
+- **CI:** every push and PR to `main` and `maxbranch` runs `ci.yml` (pytest, lint, vitest, build, pip-audit, npm audit) and CodeQL. Playwright (`e2e.yml`) runs on PRs into `main` and by hand.
+- **Monitoring:** UptimeRobot checks `/health` with an HTTP(s) monitor every 5 minutes (also the keep-alive), and `/ready` with a Keyword monitor every 30 minutes that emails when `"status":"ready"` is missing (`/ready` answers HEAD with 405).
+- **Secrets:** `MONGODB_URL`, `ADMIN_TOKEN`, `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` are in Render and in the Keychain. See `docs/data-migration.md` for a host change.
+- **Backups:** read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Run by hand for now (`backend/scripts/backup_db.sh`).
+- **Done from the security checklist:** secret scanning and push protection on, read-only Actions permissions by default, Atlas app user limited to `readWrite@wheredid`, `ADMIN_TOKEN` of at least 32 characters (production won't start otherwise), spoofed `CF-Connecting-IP` rejected, `/docs` and `/openapi.json` return 404, HSTS and CSP headers present, and no console errors while loading the daily (all verified 2026-12-15).
 
-- [ ] **[YOU] Confirm Render waits for checks.** The #19 merge deployed about 40 seconds after merging, before CodeQL, npm audit and the frontend job had finished. That's probably because the commit that adds `autoDeployTrigger: checksPass` was itself deployed under the old rule. Render > `wheredid-api` > **Settings > Build & Deploy** shows Auto-Deploy **After CI checks pass** (confirmed 2026-12-15). On the next merge, check that the deploy starts only after every check on the merge commit is green.
-- [ ] **[YOU] Optional: schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Backups are set up as of 2026-12-15: a read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Until this is scheduled, run `backend/scripts/backup_db.sh` by hand now and then.
+## P0: now (security and launch-critical)
+
+- [ ] **Remove the tokenless guess path and the `used` query param** on `/game/daily-challenge` (see `docs/round-tokens.md`, Compatibility). Today they let a script reach the answer in two requests. The plan was to wait one release after the round-token frontend went live, so old saved games could migrate. The site only started reaching the API on 2026-12-15, so there are effectively no old saves to protect. Do it in the next release.
+- [ ] **Ship `maxbranch` to `main`** (the share-text link, and the CSP `connect-src` narrowed to `https://wheredid-api.onrender.com`). After the merge, check that Render's deploy starts only **after** every check on the merge commit is green. The #19 merge deployed about 40 seconds in, before CodeQL, npm audit and the frontend job finished, probably because that commit itself added `checksPass`.
+- [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15:
+  - the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev`
+  - the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, and there are no console errors. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
+
+  Still to do:
+  - a full Daily round works, and the copied result ends with `https://wheredid.pages.dev` (after the share-link release)
+  - Endless and Mascot work, and so does a phone
+
+  Record the results here.
 - [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
 
-## CI/CD: strengthen the pipeline end to end
+## P1: soon (security hardening and reliability)
 
-Today, every push and PR to `main` and `maxbranch` runs `ci.yml`: backend pytest, plus frontend lint, unit tests (vitest) and build. Playwright end-to-end tests (`e2e.yml`) run only on PRs into `main` and by hand. Render deploys only after every GitHub check on the `main` commit passes (`autoDeployTrigger: checksPass` in `render.yaml`). Cloudflare Pages still deploys on every push to `main`, whatever CI says. Since 2026-12-15, `main` is protected: merging needs a PR with `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)` green, and force-pushes and deletion are blocked (admins can still bypass in an emergency). The audit jobs are left optional so a new upstream advisory doesn't block every merge.
-
+- [ ] **[YOU] Turn on Dependabot alerts** (GitHub > Settings > Code security). They're free and only notify; this was deferred on 2026-12-15. Dependabot *security updates* (auto-PRs) can stay off, because the weekly version-update PRs already target `maxbranch`.
+- [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned, so a compromised transitive release could be installed in the next image build.
+- [ ] **Docker image build and scan in CI.** Build `backend/Dockerfile` on every PR and scan it (e.g. Trivy), so the image is never first built by Render and base-image CVEs show up in review.
+- [ ] **Post-deploy smoke test in CI.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. It covers config mistakes that tests can't see (env vars, CORS, CSP).
 - [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
-- [ ] **Post-deploy smoke test.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. Covers config mistakes that tests can't see (env vars, CORS, CSP).
+- [ ] **End-to-end tests that streaks persist.** Streaks live only in each player's `localStorage`, so a regression silently wipes them, and that's the main reason people come back. The unit tests in `stats.test.ts` cover the streak logic, but the e2e suite only checks one win (`daily.spec.ts`, stats dialog). Add Playwright tests that seed `localStorage` with earlier days (`page.addInitScript`) and check:
+  - yesterday's win plus today's win shows a 2-day streak, on the ticket, in the stats dialog and in the share text
+  - the streak and the finished ticket survive a reload and a new tab
+  - a missed day resets the streak to 0 but keeps the best streak
+  - a loss today ends the streak
+  - after the midnight-Eastern rollover the streak is still live, and it shows as 0 a day later (use `page.clock` with the API's `GAME_TZ` date)
+  - saved games in the old format still load (see `services/daily.ts`)
+  - with `localStorage` blocked, the game still plays and shows no streak, without crashing
+- [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
+
+## P2: next (accessibility, testing, player-facing features)
+
+- [ ] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Each needs a palette decision, so show the proposed colors before changing anything. They're tracked in `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts`, and any *new* violation still fails the test. Remove entries there as they're fixed.
+  - Wrong-guess rows: cream on brick `#c1453a` (4.3:1; the "Wrong" label at 90% opacity is 3.7:1).
+  - "Correct" label on grass `#3f9d5d` (3.0:1).
+  - `.locked-note` ("Difficulty is locked…") in `--text-faint` (2.6:1 light, 3.9:1 dark).
+  - Hint rung numbers in the light theme (4.48:1).
+- [ ] **Add the admin pages to the axe scan.**
+- [ ] **Cover what e2e can't reach yet:**
+  - the copy-result fallback textarea (when the clipboard is blocked)
+  - a real 503 from an empty database (currently mocked)
+  - analytics events posted to the real API (currently recorded in the browser)
+- [ ] **Show how many people played today** (and, from the same data, "62% solved it"). A public `GET /game/daily-stats?date=` that returns `{players, solved}` for one date, shown on the Daily screen and the result ticket ("1,204 players today · 62% solved").
+  - Count distinct anonymous player hashes (`c` in `events`, already salted per day) on Daily start and finish events. No new tracking, and no per-player data in the response.
+  - Cache the result for about a minute, so the endpoint isn't a free database query on every page load. Rate-limit it like the other game routes, and only allow today and past dates.
+  - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
+- [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
+- [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
 - [ ] **Run e2e on a schedule against `maxbranch`** (e.g. nightly), so breakage is caught before the PR into `main`, without slowing every push.
+- [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before. The full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. They're style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
+
+## P3: later (nice to have)
+
 - [ ] **Preview environment for PRs.** Point the Pages preview (`maxbranch.wheredid.pages.dev`) at a separate backend and database instead of production, then run e2e against the preview URL.
+- [ ] **Draft year on revealed players**, to fill the "Class of" slot on the ticket stub. Needs the per-athlete ESPN endpoint for star-tier players only (see `docs/gameplay.md`).
+- [ ] **Remaining gameplay UX ideas** from `docs/gameplay.md`:
+  - a player card with headshot and "QB · #15 · Chiefs" before the guess
+  - a tier badge in Endless
+  - "Did you know" facts on reveal
 - [ ] **Coverage reports.** Publish pytest and vitest coverage on PRs and track the trend; don't block on a threshold at first.
-- [ ] **Docker image build in CI.** Build `backend/Dockerfile` on every PR (and optionally scan it), so the image is never first built by Render.
 - [ ] **Faster CI.** Cache Playwright browsers and pip/npm, run backend and frontend jobs in parallel, and skip jobs when only docs changed (path filters).
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
 - [ ] **Release notes and versioning.** Tag releases on merge to `main`, and set `GIT_SHA` so the admin view shows the running commit.
+- [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
+- [ ] **[YOU] Repair the local dev setup.** `backend/venv` is broken (built for Python 3.13; `pydantic_core` won't import), so local pytest and e2e need another Python (`E2E_PYTHON=...`). Rebuild it with the Python version in `backend/Dockerfile`. The shell's default `node` is 20.11, but the tooling needs 20.19+ (`nvm use 20.20.2`).
+- [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
 
-## Deployment
+## When triggered (scaling and paid plans)
 
-Atlas, Render and Pages were set up on 2026-12-15; see `docs/deploy.md`. UptimeRobot was set up the same day. For plan, host, database or domain changes, see `docs/data-migration.md`.
+Start each item only when its trigger appears. The architecture review (2026-12-15, "When to scale up" in `docs/hosting.md`) found the stack right for 1K daily players and able to reach 50–100K without a redesign.
 
-- [ ] **[YOU] Upgrade Render to Starter (~$7/month) once there are real users.** The free instance depends on the UptimeRobot keep-alive, restarts often (wiping rate limits, admin logs and traces), and has 0.1 CPU for the morning burst. Starter never sleeps and has 0.5 CPU. Change `plan: free` to `plan: starter` in `render.yaml` in the same PR. See "When to scale up" in `docs/hosting.md`.
-
-## Scaling (only when traffic calls for it)
-
-The architecture review (2026-12-15, "When to scale up" in `docs/hosting.md`) found the stack right for 1K daily players and able to reach 50–100K without a redesign. Start each item only when its trigger appears.
-
+- [ ] **[YOU] Upgrade Render to Starter (~$7/month) once there are real users.** The free instance depends on the UptimeRobot keep-alive, restarts often (wiping rate limits, admin logs and traces), and has 0.1 CPU for the morning burst. Starter never sleeps and has 0.5 CPU. Change `plan: free` to `plan: starter` in `render.yaml` in the same PR.
 - [ ] **Size the analytics caps to traffic.** Trigger: daily players pass about 2K, or the admin view shows events dropped. `ANALYTICS_MAX_EVENTS_PER_DAY` (50K default) is reached at roughly 2–5K daily players. On M0 the real limit is storage (`ANALYTICS_MAX_STORED_EVENTS`, 1M, about 200 MB), so sample guess events, shorten `ANALYTICS_GUESS_TTL_DAYS`, or move to Atlas Flex before raising the caps.
 - [ ] **Phase 1: in-memory player and daily cache.** Trigger: about 5–10K daily players, or Atlas M0 nearing about 100 ops/s. Hold active players and colleges in memory, refreshed after each sync and on a TTL, and cache each date's daily pick. Today each daily-challenge request does 2 uncached reads (`GameService.get_daily_challenge`).
 - [ ] **Phase 2: prepare for several instances.** Trigger: about 25K daily players, or Starter CPU steadily above 70%.
@@ -48,46 +102,9 @@ The architecture review (2026-12-15, "When to scale up" in `docs/hosting.md`) fo
   - then drop the one-worker rule (Dockerfile `CMD`, README) and run 2–3 instances
 - [ ] **[YOU] Atlas Flex, then M10.** Flex (~$8–30/month) when M0's ops/s or 512 MB becomes the limit; M10 (~$57/month) when backups and an SLA matter.
 
-## Code follow-ups
+## Last: deferred by the owner
 
-- [ ] **Remove the tokenless guess path and the `used` query param** on `/game/daily-challenge` one release after the round-token frontend is live (see `docs/round-tokens.md`, Compatibility). `used` exists only to migrate old saved games, and today it lets a script reach the answer in two requests.
-- [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
-- [ ] **Draft year on revealed players**, to fill the "Class of" slot on the ticket stub. Needs the per-athlete ESPN endpoint for star-tier players only (see `docs/gameplay.md`).
-- [ ] **Remaining gameplay UX ideas** from `docs/gameplay.md`:
-  - a player card with headshot and "QB · #15 · Chiefs" before the guess
-  - a tier badge in Endless
-  - "Did you know" facts on reveal
-- [ ] **Global daily stats.** A `GET /game/daily-stats?date=` endpoint, so the ticket can show "62% of players solved today's".
-- [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
-- [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before; the full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. Style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
-- [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
-
-## Accessibility and testing follow-ups
-
-- [ ] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Each needs a palette decision, so they're tracked in `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts`; any *new* violation still fails the test. Remove entries there as they're fixed.
-  - Wrong-guess rows: cream on brick `#c1453a` (4.3:1; the "Wrong" label at 90% opacity is 3.7:1).
-  - "Correct" label on grass `#3f9d5d` (3.0:1).
-  - `.locked-note` ("Difficulty is locked…") in `--text-faint` (2.6:1 light, 3.9:1 dark).
-  - Hint rung numbers in the light theme (4.48:1).
-- [ ] **Add the admin pages to the axe scan.**
-- [ ] **Cover what e2e can't reach yet:**
-  - the copy-result fallback textarea (when the clipboard is blocked)
-  - a real 503 from an empty database (currently mocked)
-  - analytics events posted to the real API (currently recorded in the browser)
-
-## Security follow-ups
-
-The threat model, findings and the full owner checklist are in `docs/security.md`.
-
-- [ ] **[YOU] Owner security checklist** from `docs/security.md`:
-  - 2FA on GitHub, Render, Cloudflare and Atlas
-  - Dependabot alerts and Dependabot security updates (deliberately deferred on 2026-12-15; still off). Secret scanning and push protection are on.
-  - read-only Actions permissions by default
-  - an Atlas user limited to `wheredid`
-  - an `ADMIN_TOKEN` of at least 32 characters (production refuses to start otherwise)
-- [ ] **Confirm `/docs` returns 404 in production** and the site loads with no CSP errors in devtools.
-- [ ] **Narrow the CSP `connect-src`** in `frontend/public/_headers` from `https://*.onrender.com` to the exact API URL once it's known.
-- [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned.
+- [ ] **[YOU] 2FA on GitHub, Render, Cloudflare, Atlas and UptimeRobot** (an authenticator app or a passkey, not SMS; keep the recovery codes). The owner put this last on 2026-12-15. Be aware that it's the highest-impact security control there is: a stolen GitHub or Render login bypasses branch protection, CI gates and every other control in `docs/security.md`. Each account takes about 5 minutes.
 
 ## Accepted trade-offs (don't "fix" without a decision)
 

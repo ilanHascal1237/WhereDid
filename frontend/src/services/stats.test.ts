@@ -83,6 +83,23 @@ describe('buildShareText hint count', () => {
     expect(buildShareText(base)).not.toContain('💡')
   })
 
+  it('ends with the game link when a url is given', () => {
+    expect(buildShareText({ ...base, streak: 2, url: 'https://wheredid.pages.dev' })).toBe(
+      'WhereDid · Dec 15 · Easy\n🟥 🟩  2/6\n🔥 2 day streak\nhttps://wheredid.pages.dev'
+    )
+  })
+
+  it('adds the link after a loss too', () => {
+    const text = buildShareText({
+      ...base,
+      trail: ['wrong', 'wrong', 'wrong'],
+      maxGuesses: 3,
+      won: false,
+      url: 'https://wheredid.pages.dev',
+    })
+    expect(text.split('\n').pop()).toBe('https://wheredid.pages.dev')
+  })
+
   it('keeps the count on a loss', () => {
     const text = buildShareText({
       ...base,

@@ -156,7 +156,7 @@ Pages is configured in the dashboard, not from a file in the repo.
 
    `VITE_API_URL` is baked into the JavaScript at build time. If you change it later, go to **Deployments > Retry deployment** to rebuild. See `frontend/.env.example`.
 
-   The site's security headers, including the Content-Security-Policy, come from `frontend/public/_headers`. Its `connect-src` allows `https://*.onrender.com`. If `VITE_API_URL` points anywhere else (a custom API domain, say), add that origin to `connect-src` there too, or every API call is blocked. See [security.md](security.md#frontend-headers).
+   The site's security headers, including the Content-Security-Policy, come from `frontend/public/_headers`. Its `connect-src` allows only `https://wheredid-api.onrender.com`. If `VITE_API_URL` points anywhere else (a custom API domain, say), put that origin in `connect-src` too. Otherwise the Pages build fails with an error naming the missing origin, rather than deploying a site whose API calls are all blocked. See [security.md](security.md#frontend-headers).
 4. **[YOU]** **Save and Deploy.** When it finishes, check that the site URL is `https://wheredid.pages.dev`. If Cloudflare gave you a different subdomain, put that URL in `FRONTEND_URL` in `render.yaml` and push.
 5. **SPA routing:** nothing extra is needed. When there's no `404.html` in `dist`, Pages serves `index.html` for unknown paths. If deep links ever return 404, add `frontend/public/_redirects` with this line:
    ```

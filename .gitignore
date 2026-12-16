@@ -26,3 +26,10 @@ ENV/
 .env
 .DS_Store
 *.log
+
+# TypeScript incremental build cache (tsc -b)
+*.tsbuildinfo
+# Emitted by `tsc -b` (the build uses plain `tsc`). A stray vite.config.js
+# would shadow vite.config.ts, so never commit one.
+frontend/vite.config.d.ts
+frontend/vite.config.js
