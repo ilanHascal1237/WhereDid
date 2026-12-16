@@ -180,7 +180,7 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
   - Actions are pinned to SHAs.
   - The base image is pinned by digest, and Dependabot now watches it.
   - `npm audit fix` was run (lockfile only, within the existing semver ranges), and `npm audit --omit=dev` is now clean.
-  - CI runs pip-audit and npm audit, plus CodeQL.
+  - CI runs pip-audit and npm audit, plus CodeQL (security-extended queries on application code; test code is excluded in `.github/codeql/codeql-config.yml`).
 
 **L6. CORS allowed any request header** (`allow_headers=["*"]`). Not exploitable on its own, since there are no cookies and origins are allowlisted. It now lists the four headers the app uses.
 - *Tests:* `TestCors`.
@@ -212,7 +212,7 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
 
 - **R1. Answers can be had by playing out a round.** By design, a finished round reveals the answer, and rounds are stateless. `GET /game/daily-challenge?used=10` plus one empty guess returns today's college in two requests. Without `used`, a fresh token plus 3 to 6 wrong guesses does the same, and `/game/hints/{id}?difficulty=easy` shows the mascot. Streaks live in localStorage, so they can be edited. Stopping this needs accounts or server-side per-player state, which is out of scope for a free, account-less game. Treat the Daily as an honor system.
 - **R2. The tokenless guess path is still on** for one release. It leaks nothing beyond a correct guess, but remove it once the token-aware frontend has been live for a while (see [round-tokens.md](round-tokens.md#compatibility-one-release)).
-- **R3. The client IP depends on Render's edge.** Every per-client limit trusts `CF-Connecting-IP`. Render's docs say Cloudflare sets it and rejects requests that supply their own, but this wasn't tested against the live service (out of scope). Run the checks in [deploy.md step 6](deploy.md#6-verify-the-client-ip-rate-limiting). The Docker image defaults to `TRUST_PROXY_HEADERS=true`, which is only safe behind a proxy. Don't expose the container directly.
+- **R3. The client IP depends on Render's edge.** Every per-client limit trusts `CF-Connecting-IP`. Render's docs say Cloudflare sets it and rejects requests that supply their own, **Verified against the live service on 2026-12-15:** the real client IP arrives in `CF-Connecting-IP`, a spoofed `X-Forwarded-For` is ignored, and a client-supplied `CF-Connecting-IP` is rejected with a 403. Re-run the checks in [deploy.md step 6](deploy.md#6-verify-the-client-ip-rate-limiting). The Docker image defaults to `TRUST_PROXY_HEADERS=true`, which is only safe behind a proxy. Don't expose the container directly.
 - **R4. Free-tier capacity.**
   - One process with 0.1 CPU and 512 MB, and every limit is per process and in memory, so a restart resets them.
   - A distributed flood from many IPs (a botnet) stays under the per-client limits and can still saturate the instance. `--limit-concurrency` turns that into fast 503s rather than an out-of-memory crash, and Render restarts the instance.
@@ -244,9 +244,9 @@ Steps only you can take, roughly in order of value.
 
 ### GitHub
 
-- [ ] **[YOU]** Settings > Code security: enable **Secret scanning** and **Push protection**, **Dependabot alerts** and **Dependabot security updates**. Enable **CodeQL** results (the workflow uploads to the Security tab; on a private repo this needs GitHub Advanced Security).
-- [ ] **[YOU]** Settings > Branches: protect `main`. Require a pull request, require the status checks `Backend (pytest)`, `Frontend (lint + build)`, `Audit (pip-audit)`, `Audit (npm)` and `Analyze (python)` / `Analyze (javascript-typescript)`, and block force pushes and deletion.
-- [ ] **[YOU]** Settings > Actions > General: set workflow permissions to **Read repository contents**, and don't allow Actions to approve pull requests.
+- [ ] **[YOU]** (Secret scanning and push protection on as of 2026-12-15; Dependabot alerts and security updates deliberately deferred.) Settings > Code security: enable **Secret scanning** and **Push protection**, **Dependabot alerts** and **Dependabot security updates**. Enable **CodeQL** results (the workflow uploads to the Security tab; on a private repo this needs GitHub Advanced Security).
+- [x] **[YOU]** Settings > Branches: protect `main` (done 2026-12-15). Require a pull request, require the status checks `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)`, and block force pushes and deletion. The `Audit (pip-audit)` and `Audit (npm)` jobs still run but aren't required, so a new upstream advisory doesn't block every merge.
+- [x] **[YOU]** (verified 2026-12-15) Settings > Actions > General: set workflow permissions to **Read repository contents**, and don't allow Actions to approve pull requests.
 
 ### Render
 
