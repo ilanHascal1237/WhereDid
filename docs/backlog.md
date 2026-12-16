@@ -69,13 +69,8 @@ _Last updated: 2026-12-15._
   - `.locked-note` ("Difficulty is locked…") in `--text-faint` (2.6:1 light, 3.9:1 dark).
   - Hint rung numbers in the light theme (4.48:1).
 - [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
-- [ ] **Bug: admin charts are empty.** Seen on 2026-12-16 on the live admin Overview (`565c35f`). "Requests per minute · last hour", "Avg latency · last hour", "Requests per 30 min · last 24 h" and "Active players · last 14 days" draw nothing but a dot at the right edge, while the tiles above show real traffic (82 requests in 5 minutes, 9 active players). Suspect `useWidth()` in `frontend/src/pages/admin/charts.tsx`: it measures the container once in a `useEffect` with `[]` deps, so a chart that mounts before layout or before its data arrives may never get a usable width. The single right-edge dot suggests only the last point is placed. Also rule out:
-  - the shape of the admin metrics API's series (nulls, or a single bucket)
-  - CSS, such as an undefined stroke color variable or zero-height containers
-  - the React 19 upgrade (`tsc -b` reported `RefObject` type errors in this file against stale React 18 types)
-
-  Reproduce it with a test that loads `#admin` with seeded traffic and checks that each chart's SVG has a polyline or path with more than one point. Then fix it, and add that test to the e2e suite.
 - [ ] **Add the admin pages to the axe scan.**
+- [ ] **Admin sparkline end dot is clipped.** The dot marking the newest value sits at `x = width` in `Sparkline` (`frontend/src/pages/admin/charts.tsx`), so half of it is cut off at the right edge. Inset the line by the dot's radius.
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
   - a real 503 from an empty database (currently mocked)
