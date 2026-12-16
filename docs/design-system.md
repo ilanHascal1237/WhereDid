@@ -4,7 +4,7 @@ The frontend has one visual identity: a **night-time stadium "field"** (deep pin
 
 Source of truth: [`frontend/src/index.css`](../frontend/src/index.css). If this doc and the CSS disagree, the CSS wins. Fix the doc.
 
-Reference mockups: `docs/mockups/design-board.html`, which is on the main checkout and not in this branch. Before and after screenshots: [`images/ui-pass/`](../images/ui-pass).
+Reference mockups: [`docs/mockups/design-board.html`](mockups/design-board.html). Before and after screenshots from the UI pass (historical): [`images/ui-pass/`](../images/ui-pass). Current screenshots are in [`images/`](../images), as used in the README.
 
 ## Rules
 
@@ -107,7 +107,7 @@ Weights: `--weight-regular` 400, `--weight-medium` 500, `--weight-semibold` 600,
 | **College input** | `CollegeInput.tsx` | ARIA 1.2 combobox. **States:** default, hover (accent border), focus-visible (gold outline), busy (disabled with a spinner in the button), wrong (shake plus a danger border, triggered by `shakeKey`), duplicate (shake plus an inline notice, and the guess isn't spent), disabled. Suggestions open upward on touch devices. |
 | **Status message** | `StatusMessage.tsx` | `won`, `lost` or `info` variants, with an optional logo and actions. `role="status"`. |
 | **Result ticket** | `ResultTicket.tsx` + `.css` | Daily end-of-game stub (design board option A). It has a stamp, the answer, a sub line (player · team · class year, each only when present), a tear line, the trail, a "Hints used: N/M" line (when the round had hints), three stats, a countdown and Copy result. `won` and `lost` change the stamp color. Use the `extra` slot for a "did you know" line later. |
-| **Countdown** | `Countdown.tsx` | HH:MM:SS to midnight America/New_York. `role="timer"` with a coarse spoken label. |
+| **Countdown** | `Countdown.tsx` | HH:MM:SS to the server's `nextResetAt`, falling back to midnight in the server's `timeZone` (`GAME_TZ`, default America/New_York). `role="timer"` with a coarse spoken label. |
 | **Loading** | `LoadingState.tsx` | A skeleton shaped like the player card, plus a locked-rung label ("Pulling today's player…"). |
 | **Error** | `ErrorState.tsx` | `offline`, `syncing` (gold, not red, because it's expected), `server`, `notFound` and `unknown`. Transient kinds retry on their own after a visible countdown. `role="alert"`. |
 | **Inline error** | `.inline-error` | A failed guess submit. The guess isn't counted. |
@@ -124,4 +124,4 @@ Weights: `--weight-regular` 400, `--weight-medium` 500, `--weight-semibold` 600,
 
 1. Check whether an existing component fits. If it nearly does, add a prop or slot instead of forking it.
 2. Need a new color? Add a semantic token with light and dark values (both dark blocks). Need a new size? Use the nearest scale step, and add a named layout token only for genuinely component-specific dimensions.
-3. Write all five interactive states, check 360px, check dark, check keyboard-only, and run `npm run lint && npm run build` in `frontend/`.
+3. Write all five interactive states, check 360px, check dark, check keyboard-only, and run `npm run lint && npm test && npm run build` in `frontend/`.

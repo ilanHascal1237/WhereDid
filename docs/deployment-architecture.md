@@ -35,6 +35,7 @@ flowchart LR
         Players[("players")]
         Daily[("daily_challenges")]
         Events[("events<br/>TTL 30-90 days")]
+        Meta[("analytics_meta")]
     end
 
     Browser -- "site files" --> Pages
@@ -56,7 +57,7 @@ Everything deploys from `main`. Render waits for every GitHub check to pass (`au
 ```mermaid
 flowchart LR
     Dev["Work on maxbranch"] --> PR["PR into main"]
-    PR --> Checks["GitHub checks<br/>pytest, lint and build,<br/>CodeQL, audits, Playwright"]
+    PR --> Checks["GitHub checks<br/>pytest, lint, Vitest, build,<br/>CodeQL, audits, Playwright"]
     Checks -- "merge" --> Main["main"]
     Main --> PagesBuild["Cloudflare Pages build<br/>needs VITE_API_URL"]
     Main --> CI2["Checks on the main commit"]

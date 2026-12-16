@@ -3,7 +3,7 @@
 | Suite | Where | Command | Runs in CI |
 | --- | --- | --- | --- |
 | Backend unit tests | `backend/tests/` | `cd backend && pytest -q` | every push and PR (`ci.yml`) |
-| Frontend unit tests | `frontend/src/**/*.test.ts` | `cd frontend && npm test` | every push and PR (`ci.yml`) |
+| Frontend unit tests | `frontend/src/**/*.test.{ts,tsx}` | `cd frontend && npm test` | every push and PR (`ci.yml`) |
 | End-to-end (browser) | `frontend/e2e/` | `cd frontend && npm run test:e2e` | PRs into `main`, and by hand (`e2e.yml`) |
 
 ## End-to-end tests
@@ -33,7 +33,7 @@ npm run test:e2e
 `npm run test:e2e` does the following:
 
 1. Builds the frontend into `frontend/dist-e2e/` with `VITE_API_URL=http://127.0.0.1:8200`. This is a separate folder, so it never overwrites `dist/`.
-2. Starts the API on port 8200 (`AUTO_SYNC=false`, a fixed `ADMIN_TOKEN` and `ROUND_TOKEN_SECRET`, `APP_ENV=development`, guess rate limit off) and `vite preview` on port 4273.
+2. Starts the API on port 8200 (`AUTO_SYNC=false`, a fixed `ADMIN_TOKEN` and `ROUND_TOKEN_SECRET`, `APP_ENV=development`, guess rate limit off, app-wide rate limits raised to 100,000 a minute) and `vite preview` on port 4273.
 3. Seeds the database (see below), runs the tests, then stops both servers.
 
 The defaults suit CI. Locally you can override them with these environment variables:
@@ -89,3 +89,21 @@ In CI, a failed run uploads `playwright-report/` and `test-results/` as the `pla
 - Select by role and accessible name (`getByRole('button', { name: 'Stats' })`), not by CSS classes. If something has no good name, that's usually an accessibility bug in the app.
 - Don't add retries or sleeps. Wait for the API response or the UI state you need. A flaky test is a bug in the test or in the app.
 - The axe check fails on any serious or critical violation. Known ones are listed with a reason in `KNOWN_ISSUES` in `e2e/a11y.spec.ts`. Remove an entry once it's fixed.
+
+## Screenshots
+
+The README screenshots in `images/` are made by a Playwright script, so they can be redone whenever the UI changes:
+
+```bash
+cd frontend
+SHOTS_MONGODB_URL=mongodb://127.0.0.1:27017 npm run screenshots
+```
+
+It uses `playwright.screenshots.config.ts` and `screenshots/readme.shots.ts`, separately from the e2e suite:
+
+- **Real data.** The API starts on port 8210 against the database `wheredid_shots` with `AUTO_SYNC=true`, so it pulls the current NBA and NFL rosters from ESPN, and headshots and logos load from ESPN as in production. The first run waits for that sync (a few minutes). Later runs against the same database skip it while the data is under 7 days old. Analytics are off.
+- **The site** is built into `frontend/dist-shots/` and served by `vite preview` on port 4283. The ports differ from the e2e suite's (8200 and 4273), so both can run at once. Override them with `SHOTS_API_PORT` and `SHOTS_WEB_PORT`, and the database with `SHOTS_DATABASE_NAME`.
+- **The daily player is today's real pick.** The script learns the answer by losing a throwaway round over the API, then plays the round shown in the screenshots. The browser is seeded with a six-day streak and ten earlier dailies, so the result ticket and stats look lived-in.
+- **Output:** phone-sized (420px wide at 2x) PNGs in `images/`: `daily-mode.png`, `daily-mode-won.png`, `daily-mode-dark.png`, `stats.png`, `endless-mode.png` and `mascot-mode.png`. Check them before committing; a failed run leaves the previous images in place.
+
+`images/ui-pass/` holds the before and after shots from the December 2026 redesign and isn't regenerated.

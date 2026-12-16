@@ -8,9 +8,10 @@ Atlas M0 (the free tier) has **no automatic backups or snapshots**. `backend/scr
 | --- | --- |
 | `players` | Yes. The next ESPN sync recreates it (`python backend/scripts/sync_players.py`). |
 | `daily_challenges` | **No.** It's the history of daily picks, which stops repeats within 120 days and keeps every past day's answer fixed. |
-| `events` | **No.** These are the admin dashboard's game stats. They expire on their own (guess events after 30 days, the rest after 90; `ANALYTICS_TTL_DAYS`), so a backup is the only long-term copy. |
+| `events` | **No.** These are the admin dashboard's game stats. They expire on their own (guess events after 30 days, `ANALYTICS_GUESS_TTL_DAYS`; the rest after 90, `ANALYTICS_TTL_DAYS`), so a backup is the only long-term copy. |
+| `analytics_meta` | Only matters if `ANALYTICS_SALT` is unset: the API then stores an auto-generated analytics salt here (`backend/app/analytics/store.py`). Production sets `ANALYTICS_SALT`, so it's normally empty. |
 
-The archives hold no passwords or secrets. They do hold player names, college answers and anonymised game events. Treat them as private, and don't commit them or upload them anywhere public.
+The archives hold no passwords or secrets (except the analytics salt in `analytics_meta`, if `ANALYTICS_SALT` was ever unset). They do hold player names, college answers and anonymised game events. Treat them as private, and don't commit them or upload them anywhere public.
 
 ## One-time setup
 

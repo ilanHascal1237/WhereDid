@@ -57,6 +57,7 @@ _Last updated: 2026-12-15._
   - "Correct" label on grass `#3f9d5d` (3.0:1).
   - `.locked-note` ("Difficulty is locked…") in `--text-faint` (2.6:1 light, 3.9:1 dark).
   - Hint rung numbers in the light theme (4.48:1).
+- [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
 - [ ] **Add the admin pages to the axe scan.**
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
@@ -82,10 +83,11 @@ _Last updated: 2026-12-15._
 - [ ] **Coverage reports.** Publish pytest and vitest coverage on PRs and track the trend; don't block on a threshold at first.
 - [ ] **Faster CI.** Cache Playwright browsers and pip/npm, run backend and frontend jobs in parallel, and skip jobs when only docs changed (path filters).
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
-- [ ] **Release notes and versioning.** Tag releases on merge to `main`, and set `GIT_SHA` so the admin view shows the running commit.
+- [ ] **Release notes and versioning.** Tag releases on merge to `main`. (The admin view already shows the running commit on Render, which sets `RENDER_GIT_COMMIT`; `GIT_SHA` is only needed on other hosts.)
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
 - [ ] **[YOU] Repair the local dev setup.** `backend/venv` is broken (built for Python 3.13; `pydantic_core` won't import), so local pytest and e2e need another Python (`E2E_PYTHON=...`). Rebuild it with the Python version in `backend/Dockerfile`. The shell's default `node` is 20.11, but the tooling needs 20.19+ (`nvm use 20.20.2`).
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
+- [ ] **Refresh the README screenshots after UI changes** with `cd frontend && npm run screenshots` (see `docs/testing.md`, Screenshots). They show the real daily player, so commit them after that day's rollover to avoid spoiling the answer.
 
 ## When triggered (scaling and paid plans)
 
