@@ -258,7 +258,13 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       difficulty: state.difficulty,
       hintsUsed: hintsRevealedOf(state),
     })
-    if (won) setStreak(recordDailyWin(streak, date))
+    if (won) {
+      recordDailyWin(streak, date)
+      // Show what was saved, not the in-memory result: with storage blocked
+      // nothing was, and the ticket (read from storage) shows no streak, so
+      // the badge above the board must agree with it.
+      setStreak(loadStreak())
+    }
     trackDailyFinish(state, won, state.guesses.length) // analytics
   }
 
