@@ -52,12 +52,17 @@ Weak points: the keep-alive pinger is load-bearing, a restart wipes the in-proce
 
 ## 2. How a change reaches production
 
+Work starts on a short-lived feature branch cut from `maxbranch`, the integration branch, and reaches production through two PRs. Both `maxbranch` and `main` are protected the same way: a PR with `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses and `Playwright (Chromium)` green, no force-pushes or deletion, and admins exempt for emergencies and small direct doc edits. Every push to `maxbranch` also runs CI and Playwright, which catches PRs that pass alone but break together, and admin pushes that skipped the PR.
+
 Everything deploys from `main`. Render waits for every GitHub check to pass (`autoDeployTrigger: checksPass` in `render.yaml`); Cloudflare Pages deploys on every push.
 
 ```mermaid
 flowchart LR
-    Dev["Work on maxbranch"] --> PR["PR into main"]
-    PR --> Checks["GitHub checks<br/>pytest, lint, Vitest, build,<br/>CodeQL, audits, Playwright"]
+    Feat["Feature branch<br/>from maxbranch"] --> PR1["PR into maxbranch"]
+    PR1 --> Checks1["GitHub checks<br/>pytest, lint, Vitest, build,<br/>CodeQL, audits, Playwright"]
+    Checks1 -- "merge" --> Int["maxbranch<br/>(integration)"]
+    Int --> PR["PR into main"]
+    PR --> Checks["Same checks again"]
     Checks -- "merge" --> Main["main"]
     Main --> PagesBuild["Cloudflare Pages build<br/>needs VITE_API_URL"]
     Main --> CI2["Checks on the main commit"]

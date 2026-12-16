@@ -1,9 +1,9 @@
 name: AI review
 
 # Claude reviews each PR into main, then the AI test agent (ai-tests.yml)
-# writes tests for the change and runs the full regression. To save API
-# spend, the agents run only on PRs into main (about one per release). On
-# PRs into maxbranch only the regression runs, which costs nothing.
+# writes tests for the change and runs the full regression with them. To
+# save API spend, this runs only on PRs into main (about one per release).
+# PRs into maxbranch get the normal ci.yml and e2e.yml checks.
 # See docs/ci-agents.md for the switches, the guardrails and how to turn it
 # off.
 #
@@ -19,7 +19,7 @@ name: AI review
 #   of it as untrusted.
 #
 # Repo variables (Settings > Secrets and variables > Actions > Variables):
-#   AI_REVIEW_ENABLED  "false" turns both agents off (the regression still runs)
+#   AI_REVIEW_ENABLED  "false" turns both agents off
 #   AI_REVIEW_FIX      "true" lets the agents commit fixes and tests (off by default)
 #   AI_REVIEW_MODEL, AI_REVIEW_MAX_USD, AI_TESTS_MODEL, AI_TESTS_MAX_USD
 
@@ -198,12 +198,12 @@ jobs:
   tests:
     name: AI tests
     needs: [review, push-fixes]
-    # Runs after the review, whether it ran, failed or was skipped, so the
-    # regression always runs for same-repo PRs.
+    # Runs after the review, whether it ran, failed or was skipped.
     if: >-
       !cancelled()
       && github.event.pull_request.head.repo.full_name == github.repository
       && !github.event.pull_request.draft
+      && github.base_ref == 'main'
     permissions:
       contents: write # only the push-tests job inside uses write
       pull-requests: write # the test agent's summary comment

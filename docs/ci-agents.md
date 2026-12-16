@@ -1,9 +1,9 @@
 # AI review and test agents in CI
 
-Two Claude agents run on every pull request into `main` from a branch in this repo, before a human merges. To save API spend, they don't run on PRs into `maxbranch`. Those PRs still get the regression from `ai-tests.yml`, which costs nothing.
+Two Claude agents run on every pull request into `main` from a branch in this repo, before a human merges. To save API spend, they don't run on PRs into `maxbranch`, which get the normal `ci.yml` and `e2e.yml` checks.
 
 1. **Review agent** (`.github/workflows/ai-review.yml`, job `Claude review`). It reads the diff and posts inline review comments and one summary comment starting with **AI review**. It looks for bugs, security problems and broken repo conventions. By default it only comments.
-2. **Test agent** (`.github/workflows/ai-tests.yml`, called by `ai-review.yml` after the review). It writes or extends tests for the changed code: pytest, vitest, and Playwright specs where the UI changed. Then the full regression runs with those tests, and the agent posts a summary comment starting with **AI tests**. The regression is `ci.yml` (pytest, lint, vitest, build) and `e2e.yml` (Playwright, including the axe scan), called as reusable workflows, so their steps live in one place. If anything fails, the workflow fails.
+2. **Test agent** (`.github/workflows/ai-tests.yml`, called by `ai-review.yml` after the review). It writes or extends tests for the changed code: pytest, vitest, and Playwright specs where the UI changed. The agent posts a summary comment starting with **AI tests**. If it wrote tests, the full regression runs again with them. The regression is `ci.yml` (pytest, lint, vitest, build) and `e2e.yml` (Playwright, including the axe scan), called as reusable workflows, so their steps live in one place. If anything fails, the workflow fails.
 
 Both use [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action), pinned to a commit SHA (v1.0.298).
 
@@ -20,7 +20,7 @@ flowchart LR
   U & E -->|all green and AI_REVIEW_FIX=true| PT[Commit the AI tests]
 ```
 
-The test stage runs even if the review failed or was skipped, so the regression always runs. The agent's tests reach the regression jobs as a patch artifact, which `ci.yml` and `e2e.yml` apply after checkout when called with `tests-patch`. On their own triggers they skip that step.
+The test stage runs even if the review failed or was skipped. The regression in `ai-tests.yml` runs only when the agent wrote tests. Otherwise it would repeat the PR's own `ci.yml` and `e2e.yml` runs, which are already required checks. The agent's tests reach the regression jobs as a patch artifact, which `ci.yml` and `e2e.yml` apply after checkout when called with `tests-patch`. On their own triggers they skip that step.
 
 ## Switches
 
@@ -28,7 +28,7 @@ Set these under **Settings > Secrets and variables > Actions > Variables**. Unse
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `AI_REVIEW_ENABLED` | on | `false` turns both agents off. The regression in `ai-tests.yml` still runs. |
+| `AI_REVIEW_ENABLED` | on | `false` turns both agents off. The PR's normal checks still run. |
 | `AI_REVIEW_FIX` | off | `true` lets the review agent commit fixes and lets the test agent's tests be committed. See [Fix mode](#fix-mode). |
 | `AI_REVIEW_MODEL` | `claude-opus-5-5` | Model for the review |
 | `AI_REVIEW_MAX_USD` | `3` | Spending cap per review run (`--max-budget-usd`) |
@@ -37,7 +37,7 @@ Set these under **Settings > Secrets and variables > Actions > Variables**. Unse
 
 **Set on this repo (2026-12-16):** `AI_REVIEW_MODEL=claude-sonnet-5-5`, `AI_REVIEW_MAX_USD=1` and `AI_TESTS_MAX_USD=1`, to fit a small prepaid API balance. Raise them, or delete them to go back to the defaults, if the balance allows.
 
-To run the agents on PRs into `maxbranch` too, remove `github.base_ref == 'main'` from the `review` job in `ai-review.yml` and from `write-tests` in `ai-tests.yml`.
+To run the agents on PRs into `maxbranch` too, remove `github.base_ref == 'main'` from the `review` and `tests` jobs in `ai-review.yml` and from `write-tests` in `ai-tests.yml`.
 
 Other caps: the review job times out after 15 minutes and 40 turns, and the test agent after 20 minutes and 60 turns. A new push to the PR cancels the run in progress.
 
@@ -72,13 +72,13 @@ Without fix mode, the agent's tests are still in the run's `ai-tests` artifact (
 
 1. Add the API key as an Actions secret. Copy the key, then run `pbpaste | gh secret set ANTHROPIC_API_KEY && pbcopy </dev/null`.
 2. No GitHub App is needed, because the action uses the workflow's `GITHUB_TOKEN`.
-3. After the agents have proved themselves on a few PRs, add the regression checks as required in branch protection. The check names start with `AI tests / Regression / ...`.
+3. After the agents have proved themselves on a few PRs, consider making `Claude review` and `AI tests / Write tests` required in branch protection. The regression itself is already required through `Backend (pytest)`, `Frontend (lint + build)` and `Playwright (Chromium)`. `AI tests / Regression / ...` only appears when the agent wrote tests, so don't make it required: a check that doesn't run would block the merge.
 
 ## Turning it off
 
-- Both agents: set `AI_REVIEW_ENABLED` to `false`. The regression keeps running.
+- Both agents: set `AI_REVIEW_ENABLED` to `false`. The PR's normal checks keep running.
 - Everything: disable the **AI review** workflow under **Actions**, or delete the `ANTHROPIC_API_KEY` secret (the agents then skip).
 
 ## Cost
 
-Each run is capped at `AI_REVIEW_MAX_USD` plus `AI_TESTS_MAX_USD` (8 USD with the defaults, 2 USD as set now), and usually costs less. The first live run, on PR #23 (workflow and doc changes only), cost $0.46 for the review on Opus and $0.05 for the test agent, which found nothing to test. A code change costs more, because the test agent writes and runs tests. When a prepaid balance runs out, the agent jobs fail with an API error, and the regression checks still run. Every push to a PR starts a new run, and a newer push cancels the old one. Check spend in the Anthropic Console.
+Each run is capped at `AI_REVIEW_MAX_USD` plus `AI_TESTS_MAX_USD` (8 USD with the defaults, 2 USD as set now), and usually costs less. The first live run, on PR #23 (workflow and doc changes only), cost $0.46 for the review on Opus and $0.05 for the test agent, which found nothing to test. A code change costs more, because the test agent writes and runs tests. When a prepaid balance runs out, the agent jobs fail with an API error, and the PR's normal checks still run. Every push to a PR starts a new run, and a newer push cancels the old one. Check spend in the Anthropic Console.

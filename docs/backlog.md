@@ -11,8 +11,8 @@ _Last updated: 2026-12-16._
 ## Current state
 
 - **Production:** API https://wheredid-api.onrender.com and site https://wheredid.pages.dev, both deploying from `main`. **Anything merged into `main` deploys.** Pages has `VITE_API_URL` and `NODE_VERSION=20` for Production and Preview, and both were verified loading the daily on 2026-12-15.
-- **Deploy gates:** `main` is protected. Merging needs a PR with `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)` green, and force-pushes and deletion are blocked (admins can bypass in an emergency). The audit jobs stay optional so a new upstream advisory doesn't block every merge. Render deploys only after checks pass (`autoDeployTrigger: checksPass`; the dashboard shows "After CI checks pass"). Pages still builds on every push.
-- **CI:** every push and PR to `main` and `maxbranch` runs `ci.yml` (pytest, lint, vitest, build, pip-audit, npm audit) and CodeQL. Playwright (`e2e.yml`) runs on PRs into `main` and by hand. On same-repo PRs, `ai-review.yml` runs `ai-tests.yml`, the full regression with Playwright included. On PRs into `main` only, an AI review agent (comments only) runs first, and an AI test agent adds tests (see `docs/ci-agents.md`).
+- **Deploy gates:** `main` is protected. Merging needs a PR with `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)` green, and force-pushes and deletion are blocked (admins can bypass in an emergency). `maxbranch`, the integration branch, has the same protection, so feature PRs into it need the same checks. The audit jobs stay optional so a new upstream advisory doesn't block every merge. Render deploys only after checks pass (`autoDeployTrigger: checksPass`; the dashboard shows "After CI checks pass"). Pages still builds on every push.
+- **CI:** every push and PR to `main` and `maxbranch` runs `ci.yml` (pytest, lint, vitest, build, pip-audit, npm audit) and CodeQL. Playwright (`e2e.yml`) runs on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand. On same-repo PRs into `main`, `ai-review.yml` also runs an AI review agent (comments only) and an AI test agent whose tests run through the same `ci.yml` and `e2e.yml` jobs (see `docs/ci-agents.md`).
 - **Monitoring:** UptimeRobot checks `/health` with an HTTP(s) monitor every 5 minutes (also the keep-alive), and `/ready` with a Keyword monitor every 30 minutes that emails when `"status":"ready"` is missing (`/ready` answers HEAD with 405).
 - **Secrets:** `MONGODB_URL`, `ADMIN_TOKEN`, `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` are in Render and in the Keychain. See `docs/data-migration.md` for a host change.
 - **Backups:** read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Run by hand for now (`backend/scripts/backup_db.sh`).
@@ -21,7 +21,7 @@ _Last updated: 2026-12-16._
 ## P0: now (security and launch-critical)
 
 - [ ] **Remove the tokenless guess path and the `used` query param** on `/game/daily-challenge` (see `docs/round-tokens.md`, Compatibility). Today they let a script reach the answer in two requests. The plan was to wait one release after the round-token frontend went live, so old saved games could migrate. The site only started reaching the API on 2026-12-15, so there are effectively no old saves to protect. Do it in the next release.
-- [ ] **[YOU] Confirm Render waits for checks.** PR #21 merged at 02:40:57 UTC on 2026-12-16 (`efefb2d`). Its CodeQL jobs were still running at 02:41:30. In Render > `wheredid-api` > **Events**, check that the deploy for `efefb2d` started only after the last check finished. If it started earlier, `checksPass` isn't working, and that needs fixing before the next backend change. (The #19 merge deployed about 40 seconds in, before its checks finished.)
+- [ ] **[YOU] Confirm Render waits for checks.** Evidence so far suggests it does: PR #22 (`565c35f`) merged at 02:56:54 UTC on 2026-12-16, its last check (CodeQL JavaScript) finished at 02:58:07, and the API process started at 02:58:32, 25 seconds later, not at merge time. Confirm with the deploy's start time in Render > `wheredid-api` > **Events**. (The #19 merge deployed about 40 seconds in, before its checks finished.)
 - [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15:
   - the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev`
   - the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, and there are no console errors. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
@@ -70,6 +70,7 @@ _Last updated: 2026-12-16._
   - Hint rung numbers in the light theme (4.48:1).
 - [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
 - [ ] **Add the admin pages to the axe scan.**
+- [ ] **Admin sparkline end dot is clipped.** The dot marking the newest value sits at `x = width` in `Sparkline` (`frontend/src/pages/admin/charts.tsx`), so half of it is cut off at the right edge. Inset the line by the dot's radius.
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
   - a real 503 from an empty database (currently mocked)
@@ -80,11 +81,9 @@ _Last updated: 2026-12-16._
   - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
 - [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
-- [ ] **[YOU] Switch on the AI review and test agents** (built in `ai-review.yml` and `ai-tests.yml`, see `docs/ci-agents.md`). Remaining steps:
-  1. Add the `ANTHROPIC_API_KEY` Actions secret. Until then both agents skip, and only the regression runs.
-  2. Once the review's findings have proved accurate on a few PRs, make the `AI tests / Regression / ...` checks required in branch protection.
-  3. Then consider turning on fix commits (`AI_REVIEW_FIX=true`).
-- [ ] **Run e2e on a schedule against `maxbranch`** (e.g. nightly), so breakage is caught before the PR into `main`, without slowing every push.
+- [ ] **[YOU] Prove the AI review and test agents, then make them required** (built in `ai-review.yml` and `ai-tests.yml`, see `docs/ci-agents.md`). The `ANTHROPIC_API_KEY` secret is set (a small prepaid balance, so the caps are $1 a run and the agents run only on PRs into `main`). Remaining steps:
+  1. Once the review's findings have proved accurate on a few PRs into `main`, consider making `Claude review` and `AI tests / Write tests` required in branch protection. (`Playwright (Chromium)` and the other regression checks are already required.)
+  2. Then consider turning on fix commits (`AI_REVIEW_FIX=true`), or acting on the review comments locally with Claude Code (`/steward`), which doesn't use the API balance.
 - [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before. The full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. They're style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
 
 ## P3: later (nice to have)

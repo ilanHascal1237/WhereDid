@@ -58,6 +58,43 @@ test.describe('Admin', () => {
     await expect(page.getByRole('cell', { name: /daily-challenge/ }).first()).toBeVisible()
   })
 
+  test('the Overview charts draw visible lines', async ({ page }) => {
+    await makeTraffic(page)
+    await unlock(page, ADMIN_TOKEN)
+
+    const charts = [
+      'Requests per minute over the last hour',
+      'Average latency per minute over the last hour',
+      'Requests per 30 minutes over the last day',
+      'Daily active players over the last 14 days',
+    ]
+    for (const name of charts) {
+      const line = page.getByRole('img', { name }).locator('polyline')
+      await expect(line).toHaveCount(1)
+      const { points, stroke, width } = await line.evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          points: (el.getAttribute('points') ?? '').trim().split(/\s+/).filter(Boolean),
+          stroke: cs.stroke,
+          width: parseFloat(cs.strokeWidth),
+        }
+      })
+      expect(points.length, name).toBeGreaterThan(1)
+      // An undefined CSS variable leaves stroke "none": the line is in the
+      // DOM but invisible, which is how these charts once broke.
+      expect(stroke, name).toMatch(/^rgba?\(/)
+      expect(stroke, name).not.toMatch(/^rgba\(.*,\s*0\)$/)
+      expect(width, name).toBeGreaterThan(0)
+    }
+
+    // The traffic from makeTraffic lifts the newest bucket off the baseline.
+    const ys = await page
+      .getByRole('img', { name: charts[0] })
+      .locator('polyline')
+      .evaluate((el) => (el.getAttribute('points') ?? '').trim().split(/\s+/).map((p) => Number(p.split(',')[1])))
+    expect(new Set(ys).size).toBeGreaterThan(1)
+  })
+
   test('a log line links to its trace', async ({ page }) => {
     await makeTraffic(page)
     await unlock(page, ADMIN_TOKEN)

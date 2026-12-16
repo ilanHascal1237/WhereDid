@@ -217,17 +217,23 @@ npx playwright install chromium   # once
 npm run test:e2e                  # needs MongoDB; set E2E_MONGODB_URL if it isn't on 127.0.0.1:27017
 ```
 
-In CI they run on pull requests into `main` and can be started by hand from the Actions tab. See [docs/testing.md](docs/testing.md) for the seed, the environment variables and debugging with the trace viewer.
+In CI they run on pull requests into `main` and `maxbranch`, on every push to `maxbranch`, and by hand from the Actions tab. See [docs/testing.md](docs/testing.md) for the seed, the environment variables and debugging with the trace viewer.
 
 ## CI and Deployment
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.15 (no live MongoDB needed), frontend `npm run lint`, `npm test` (Vitest) and `npm run build` on Node 20, and `pip-audit` and `npm audit`. [.github/workflows/codeql.yml](.github/workflows/codeql.yml) runs CodeQL. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and on manual dispatch. On same-repo PRs into `main`, [.github/workflows/ai-review.yml](.github/workflows/ai-review.yml) runs a Claude review agent that comments on the diff, then an AI test agent that writes tests for the change and runs the whole regression with them. PRs into `maxbranch` get only the regression (see [docs/ci-agents.md](docs/ci-agents.md)).
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.15 (no live MongoDB needed), frontend `npm run lint`, `npm test` (Vitest) and `npm run build` on Node 20, and `pip-audit` and `npm audit`. [.github/workflows/codeql.yml](.github/workflows/codeql.yml) runs CodeQL. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and `maxbranch`, on pushes to `maxbranch`, and on manual dispatch. On same-repo PRs into `main`, [.github/workflows/ai-review.yml](.github/workflows/ai-review.yml) runs a Claude review agent that comments on the diff, then an AI test agent that writes tests for the change and runs the regression again with them (see [docs/ci-agents.md](docs/ci-agents.md)).
 
 Production runs the backend on Render's free tier (configured by [render.yaml](render.yaml), building `backend/Dockerfile`) and the frontend on Cloudflare Pages at <https://wheredid.pages.dev>, with data in MongoDB Atlas M0. An UptimeRobot monitor on `/health` keeps the free Render service awake. Render deploys a `main` commit only after its GitHub checks pass; Pages deploys every push to `main`. See [docs/deploy.md](docs/deploy.md) and [docs/deployment-architecture.md](docs/deployment-architecture.md).
 
 ## Contributing
 
-_To be updated_
+Work happens on short-lived feature branches:
+
+1. Branch from `maxbranch`, the integration branch (`git switch -c fix/thing origin/maxbranch`).
+2. Open a PR into `maxbranch`. It needs `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses and `Playwright (Chromium)` green before it can merge.
+3. When `maxbranch` is ready to ship, open a PR from `maxbranch` into `main`. The same checks run again; merging deploys.
+
+Both branches are protected the same way, with admins exempt for emergencies and small direct doc edits (which still run CI and e2e on push to `maxbranch`). Dependabot PRs target `maxbranch` too. See [docs/deployment-architecture.md](docs/deployment-architecture.md#2-how-a-change-reaches-production).
 
 ## License
 

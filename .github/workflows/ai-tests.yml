@@ -1,10 +1,10 @@
 name: AI tests
 
 # Called by ai-review.yml after the review job, never on its own. The test
-# agent writes or extends tests for the PR's changes, then the full
-# regression runs with them: ci.yml (pytest, lint, vitest, build) and
-# e2e.yml (Playwright, including the axe scan), reused rather than copied.
-# Any failure fails this workflow. See docs/ci-agents.md.
+# agent writes or extends tests for the PR's changes. If it wrote any, the
+# full regression runs again with them: ci.yml (pytest, lint, vitest, build)
+# and e2e.yml (Playwright, including the axe scan), reused rather than
+# copied. Any failure fails this workflow. See docs/ci-agents.md.
 #
 # The agent may only add or change test files. The collect step drops any
 # other change, and the tests reach the regression as a patch artifact. They
@@ -47,7 +47,7 @@ jobs:
           if [ "$HAS_KEY" = "true" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::ANTHROPIC_API_KEY is not set, so the test agent is skipped. The regression still runs."
+            echo "::notice::ANTHROPIC_API_KEY is not set, so the test agent is skipped."
           fi
 
       # The same merge commit the regression jobs check out, so the patch
@@ -162,12 +162,12 @@ jobs:
           path: ${{ runner.temp }}/ai-tests/ai-tests.patch
           retention-days: 7
 
-  # The regression, with the agent's tests if it wrote any. Runs even if the
-  # agent failed or was skipped (that failure still fails the workflow).
+  # The regression again, with the agent's tests applied. Only when it wrote
+  # some: otherwise the PR's own ci.yml and e2e.yml runs already cover it.
   unit:
     name: Regression
     needs: write-tests
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.write-tests.outputs.patch != '' }}
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
@@ -177,7 +177,7 @@ jobs:
   e2e:
     name: Regression
     needs: write-tests
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.write-tests.outputs.patch != '' }}
     permissions:
       contents: read
     uses: ./.github/workflows/e2e.yml
