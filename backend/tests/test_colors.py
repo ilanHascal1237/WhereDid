@@ -59,6 +59,9 @@ def test_color_name_accepts_hash_and_uppercase():
     ("2724", ["ffcd00", "27251f"], "Yellow and Black"),      # Wichita State
     ("2572", ["ffc72c", "231f20"], "Black and Gold"),        # Southern Miss
     ("166", ["7e141b", "231f20"], "Crimson and White"),      # New Mexico State
+    ("2617", ["393996", "bec0c2"], "Purple and White"),      # Stephen F. Austin
+    ("2329", ["6c2b2a", "b69e70"], "Brown and White"),       # Lehigh
+    ("113", ["881c1c", "ffffff"], "Maroon and White"),       # Massachusetts
     # Computed from the hex values
     ("61", ["ba0c2f", "2c2a29"], "Red and Black"),           # Georgia
     ("127", ["173f35", "ffffff"], "Dark Green and White"),   # Michigan State
