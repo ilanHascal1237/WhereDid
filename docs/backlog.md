@@ -12,10 +12,7 @@ The API is live at https://wheredid-api.onrender.com and the site at https://whe
 
 - [ ] **[YOU] Confirm Render waits for checks.** The #19 merge deployed about 40 seconds after merging, before CodeQL, npm audit and the frontend job had finished. That's probably because the commit that adds `autoDeployTrigger: checksPass` was itself deployed under the old rule. In Render > `wheredid-api` > **Settings > Build & Deploy**, Auto-Deploy should say **After CI checks pass**. On the next merge, check that the deploy starts only after every check on the merge commit is green.
 - [ ] **[YOU] Copy `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` from Render** (service > Environment) into the Keychain as `wheredid-round-token-secret` and `wheredid-analytics-salt`. Today they exist only in Render, and a host change needs them (see `docs/data-migration.md`).
-- [ ] **[YOU] Database backups:** M0 has none. The Atlas user `wheredid-backup` (read@wheredid) was created on 2026-12-15, and `mongodump` 100.9.4 is installed. Still to do, following `docs/backups.md`:
-  - store the URI in the Keychain (`wheredid-mongodb-backup`)
-  - run a first backup, and test-restore it into a scratch database
-  - optionally schedule it weekly with launchd
+- [ ] **[YOU] Optional: schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Backups are set up as of 2026-12-15: a read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Until this is scheduled, run `backend/scripts/backup_db.sh` by hand now and then.
 - [ ] **[YOU] UptimeRobot isn't set up yet.** Add a monitor on `/health` every 5 minutes (a plain HTTP(s) monitor works now that `/health` answers HEAD; a Keyword monitor for `healthy` works too), plus one on `/ready` every 15–30 minutes with alerts on. Until then, the free Render instance sleeps after 15 idle minutes and the weekly ESPN sync can be missed. See `docs/deploy.md`, step 3.
 - [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
 

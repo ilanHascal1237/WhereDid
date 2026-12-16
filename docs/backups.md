@@ -23,11 +23,18 @@ The archives hold no passwords or secrets. They do hold player names, college an
    ```bash
    brew tap mongodb/brew && brew install mongodb-database-tools
    ```
-3. **[YOU] Store the connection string in the macOS Keychain.** Get it from Atlas under **Connect > Drivers**, with the `wheredid-backup` password filled in. Then run:
-   ```bash
-   security add-generic-password -a "$USER" -s wheredid-mongodb-backup -w
-   ```
-   It prompts for the value, so the string never lands in your shell history. The script reads it from there. Alternatively, export `MONGODB_BACKUP_URL` for a single run.
+3. **[YOU] Store the connection string in the macOS Keychain.** The easiest reliable way is from the clipboard, so nothing is typed at a hidden prompt (stray arrow keys or paste markers there end up inside the password):
+   1. In Atlas, **Database Access** > `wheredid-backup` > **Edit** > **Edit Password** > **Autogenerate Secure Password** > **Copy** > **Update Password**. Wait for the "deploying your changes" banner to clear, and don't copy anything else.
+   2. In Terminal, run this one line (it uses the cluster host `wheredid.a4uwriq.mongodb.net`):
+      ```bash
+      pw=$(pbpaste | tr -d '[:space:]'); [ -n "$pw" ] && security add-generic-password -U -a "$USER" -s wheredid-mongodb-backup -w "mongodb+srv://wheredid-backup:${pw}@wheredid.a4uwriq.mongodb.net/?retryWrites=true&w=majority&appName=wheredid" && echo saved; unset pw; pbcopy </dev/null
+      ```
+      It saves the string, then clears the variable and the clipboard. `-U` replaces an existing item.
+   3. Run `backend/scripts/backup_db.sh`. If the login is wrong, it stops with mongodump's error (credentials masked), for example `bad auth`. Reset the password and repeat.
+
+   The script reads the string from the Keychain. Alternatively, export `MONGODB_BACKUP_URL` for a single run.
+
+   If `security find-generic-password -s wheredid-mongodb-backup -w` prints a long hex string instead of `mongodb+srv://...`, the stored value contains a control character. Store it again as above.
 
 ## Running a backup
 
@@ -71,6 +78,23 @@ Weekly with `KEEP=12` covers about three months, longer than any `events` TTL.
 ## Restoring
 
 Always restore into a **scratch database** first, check it, and only then decide what to do with production.
+
+**Test a backup without touching Atlas.** This is how the first backup was checked on 2026-12-15. Restore into a throwaway local MongoDB, with `mongod` from `brew install mongodb/brew/mongodb-community`, then compare document counts with production:
+
+```bash
+mkdir -p /tmp/wd-restore/db
+mongod --dbpath /tmp/wd-restore/db --port 27031 --bind_ip 127.0.0.1 --fork --logpath /tmp/wd-restore/mongod.log
+mongorestore --uri mongodb://127.0.0.1:27031 --gzip \
+  --archive="$(ls -1t ~/Backups/WhereDid/wheredid-*.archive.gz | head -1)" \
+  --nsFrom 'wheredid.*' --nsTo 'wheredid_restore.*'
+mongosh --quiet mongodb://127.0.0.1:27031/wheredid_restore \
+  --eval 'db.getCollectionNames().sort().forEach(c => print(c, db[c].countDocuments({})))'
+mongod --dbpath /tmp/wd-restore/db --shutdown && rm -rf /tmp/wd-restore
+```
+
+`players` and `daily_challenges` should match production exactly. `events` can be slightly lower, because new events arrive after the backup.
+
+**Restore into Atlas** (a scratch database there, or later into production):
 
 ```bash
 mongorestore --uri "$ADMIN_URI" --gzip \
