@@ -31,21 +31,25 @@ Nothing here makes the game impossible to attack. The aim is to make cheap attac
 
 ```mermaid
 flowchart LR
-    P["Player's browser\n(untrusted: everything it sends)"]
-    O["Owner's browser\n(#admin, token in sessionStorage)"]
-    CFP["Cloudflare Pages\nstatic files + _headers"]
-    CFR["Render edge (Cloudflare)\nsets CF-Connecting-IP"]
-    API["FastAPI container\n(one process, in-memory limits)"]
-    DB[("Atlas M0\nopen to 0.0.0.0/0,\npassword-protected")]
-    ESPN["ESPN API\n(semi-trusted data)"]
+    P["Player's browser<br/>(untrusted: everything it sends)"]
+    O["Owner's browser<br/>(#admin, token in sessionStorage)"]
+    CFP["Cloudflare Pages<br/>static files + _headers"]
+    CFR["Render edge (Cloudflare)<br/>sets CF-Connecting-IP"]
+    API["FastAPI container<br/>(one process, in-memory limits)"]
+    DB[("Atlas M0<br/>open to 0.0.0.0/0,<br/>password-protected")]
+    ESPN["ESPN API<br/>(semi-trusted data)"]
     GH["GitHub: code, CI, Dependabot"]
+    FONTS["Google Fonts"]
+    CDN["ESPN image CDN<br/>a.espncdn.com: headshots, logos"]
 
     P -- "HTTPS" --> CFP
     P -- "HTTPS JSON" --> CFR
+    P -- "CSS, fonts (CSP-allowed)" --> FONTS
+    P -- "images (CSP-allowed)" --> CDN
     O -- "Bearer ADMIN_TOKEN" --> CFR
     CFR --> API
     API -- "TLS + password" --> DB
-    API -- "sync every 6 h" --> ESPN
+    API -- "checks every 6 h,<br/>syncs if over 7 days old" --> ESPN
     GH -- "deploy main" --> CFP
     GH -- "deploy main" --> API
 ```
@@ -79,6 +83,7 @@ flowchart LR
 | Site headers: strict CSP (`script-src 'self'` plus one hash), HSTS, `frame-ancestors 'none'`, `Referrer-Policy`, `Permissions-Policy` | `frontend/public/_headers` | XSS stealing the admin token, clickjacking, data exfiltration |
 | Non-root container, code owned by root (read-only to the app), wheels only, base image pinned by digest | `backend/Dockerfile` | Container breakout impact, build-time tampering |
 | Actions pinned to commit SHAs, minimal `permissions`, no persisted checkout token; pip-audit, npm audit, CodeQL; Dependabot for pip, npm, actions and docker | `.github/` | Supply-chain attacks, known-vulnerable dependencies |
+| AI review-and-fix and test agents: same-repo PRs into `main` only, run once per PR or on the `ai-review` label, `pull_request` (never `pull_request_target`), only `ANTHROPIC_API_KEY` as a secret, the job's own `GITHUB_TOKEN` (read-only contents, plus `pull-requests: write` for comments; "Allow GitHub Actions to create and approve pull requests" off, so it can't approve), the agent sees only review threads and `/ai` requests from the owner, collaborators and the AI review, filtered by the workflow; tool allowlists (no web, no `gh pr view`, no reading `/proc`), turn, budget and time caps; the agents can't push; fix and test commits are checked by separate jobs, go only to a new `ai-fix/...` branch, and reach `maxbranch` only through a PR the owner opens and merges | `.github/workflows/ai-review.yml`, `ai-tests.yml`, [ci-agents.md](ci-agents.md) | Prompt injection steering an agent, agents changing protected files, runaway cost |
 
 ### Frontend headers
 
@@ -226,6 +231,7 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
   - PR #20 (2026-12-16) did the major upgrades (React 19, Vite 8, vitest 4, ESLint 10). `npm audit --omit=dev` reports nothing; the full `npm audit` reports one moderate advisory in `semver` (a dev-only transitive dependency, fixable with `npm audit fix`). Dev-only advisories affect only local dev and CI, and are reported, not blocking.
   - CodeQL is free only for public repositories.
 - **R9. Third parties in the path:** ESPN data (rendered as escaped text, images limited by CSP), Google Fonts (a CSS and font request from every visitor) and Cloudflare/Render logs (which may record request URLs, including `/game/reveal?round_token=…`. Those tokens only belong to finished rounds, so they're low value).
+- **R10. AI agents in CI can be prompt-injected.** The review-and-fix and test agents read the PR's diff and code, and review threads from the owner and the AI review, and the test agent runs pytest and vitest on code it wrote, with `ANTHROPIC_API_KEY` in its environment and the network open. Text written to steer them could make them post misleading comments, write misleading fixes or tests, or try to leak the key. Limits: only people with write access can open same-repo PRs; the agents can't read other people's PR comments (`gh pr view` is off, and the workflow filters review threads to the owner, collaborators and the AI review), web tools are off, the GitHub token can't change code, but it has `pull-requests: write`, so code the test agent runs could edit the PR's title, body or comments, or post a review; it expires with the job, and because the repo setting "Allow GitHub Actions to create and approve pull requests" is off (checked 2026-12-16), it can't approve, so keep that setting off; and their fixes land only on an `ai-fix/...` branch that the owner must open a PR from and merge. If the key leaks, the cost is the Anthropic spend: rotate the key and set a spend limit in the Anthropic Console. See [ci-agents.md](ci-agents.md).
 
 ## Owner checklist
 

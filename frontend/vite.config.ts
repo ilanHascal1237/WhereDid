@@ -49,6 +49,9 @@ export default defineConfig(({ command, mode }) => {
     test: {
       // Unit tests only; the Playwright suite in e2e/ runs with `npm run test:e2e`.
       include: ['src/**/*.test.{ts,tsx}'],
+      // Load real CSS (vitest stubs it as empty by default), so
+      // admin-tokens.test.ts can read stylesheets with ?raw.
+      css: true,
     },
     server: {
       port: 5173,

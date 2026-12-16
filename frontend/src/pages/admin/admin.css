@@ -1,8 +1,24 @@
-/* Admin view. Reuses the game's tokens from src/index.css (pine / cream / gold).
+/* Admin view. Uses the game's raw palette from src/index.css (pine / cream / gold).
    Only chart-series colors are new: a categorical trio for the three modes,
    checked for colorblind separation and >= 3:1 contrast on --field/--field-dark. */
 .admin,
 .admin-gate {
+  /* The admin view is always the dark pine theme, so it maps its own short
+     names onto the raw palette (not the semantic tokens, which follow the
+     game's light/dark setting). index.css no longer defines these names, and
+     an undefined var() silently drops the property: that left every chart
+     line without a stroke. admin-tokens.test.ts checks that every var() here
+     and in the admin .tsx files resolves. */
+  --gold: var(--palette-gold);
+  --gold-bright: var(--palette-gold-bright);
+  --gold-ink: var(--palette-gold-ink);
+  --cream: var(--palette-cream);
+  --cream-dim: var(--palette-cream-dim);
+  --ink: var(--palette-ink);
+  --ink-soft: rgba(27, 42, 33, 0.65);
+  --brick: var(--palette-brick);
+  --shadow-deep: rgba(6, 12, 9, 0.55);
+
   --viz-daily: #c98a1e;
   --viz-endless: #4a96d4;
   --viz-mascot: #d06a8b;

@@ -38,6 +38,7 @@ flowchart TB
 
     UI -- "HTTPS / JSON (axios, fetch for /events)" --> MW
     Services --> Players
+    Routes -- "players lookups,<br/>admin report reads" --> Players
     Services --> Challenges
     Analytics --> Events
     Analytics --> Meta
@@ -106,6 +107,11 @@ flowchart LR
     main --> security
     main --> obs_m
     main --> espn_s
+    main --> mongo
+    main -- "mounts" --> game_r
+    main -- "mounts" --> players_r
+    obs_m -- "mounts" --> admin_r
+    obs_m -- "mounts" --> events_r
     game_r --> game_s
     game_r --> mascot_s
     game_r --> helpers
@@ -117,9 +123,10 @@ flowchart LR
     events_r --> store
     admin_r --> obs_m
     admin_r --> aggr
+    admin_r -- "passes collections" --> mongo
     hooks --> store
+    hooks --> mongo
     store --> mongo
-    aggr --> mongo
     game_s --> pop_s
     game_s --> mongo
     mascot_s --> mongo
