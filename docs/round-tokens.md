@@ -24,9 +24,9 @@ characters. The payload holds the mode, target id, date (Daily only),
 difficulty, max guesses, guesses used, outcome (playing/won/lost) and an
 expiry. The payload is signed, not encrypted, and it never contains the answer.
 
-The server checks the signature, the expiry, the mode and the target. It also
-checks that the round is still playing and has guesses left. A bad, expired or
-wrong-round token gets a 403. A guess on a finished or exhausted round gets a 409.
+Every guess must carry a token. The server checks the signature, the expiry,
+the mode and the target. It also checks that the round is still playing and has
+guesses left. A missing, bad, expired or wrong-round token gets a 403. A guess on a finished or exhausted round gets a 409.
 
 - **Expiry:** a Daily token lasts until the end of its game day in `GAME_TZ`,
   plus 2 hours of grace. Endless and Mascot tokens last 6 hours. So does a
@@ -34,9 +34,10 @@ wrong-round token gets a 403. A guess on a finished or exhausted round gets a 40
 - **Skips:** in Endless and Mascot, a skip is sent as an empty guess. It uses
   the round's single guess and reveals the answer.
 - **Resume:** the Daily token is saved with the game in localStorage, so a
-  reload mid-game keeps working. A game saved before tokens existed is resumed
-  with `/game/daily-challenge?used=N`, which issues a token with N guesses
-  already spent.
+  reload mid-game keeps working. An unfinished game saved before tokens
+  existed can't be continued, so it gets a fresh board for the day (the same
+  as opening the game in another browser). A finished one still shows its
+  result.
 
 ## Secret
 
@@ -60,16 +61,10 @@ another browser isn't detected either.
 easier difficulty returns more hints (up to the mascot and first letter),
 but never the college itself.
 
-## Compatibility (one release)
+## Removed compatibility paths
 
-The frontend (Cloudflare Pages) and backend (Render) deploy separately.
-
-- For one release, guess endpoints still accept requests **without** a
-  token. Nothing is counted, and the answer is returned only on a correct
-  guess. A tokenless miss never reveals: the old frontend's loss screen gets a
-  403 from `/game/reveal` and the old Mascot screen shows no school name.
-  Deploy the backend first, then the frontend soon after.
-- The new frontend works against the old backend: with no `roundToken` in a
-  response, it falls back to tokenless guesses and the old reveal call.
-- Remove the tokenless path in the following release. It's still present in
-  `backend/app/routes/game.py`; removal is tracked in `docs/backlog.md`.
+The token-aware frontend went live on 2026-12-15. On 2026-12-16 the two
+paths kept for older frontends were removed: guesses without a token (now a
+403) and the `used` param on `/game/daily-challenge` (now ignored, so every
+Daily token starts with 0 guesses used). Together they let a script get the
+Daily answer in two requests.
