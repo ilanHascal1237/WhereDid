@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | Backend unit tests | `backend/tests/` | `cd backend && pytest -q` | every push and PR (`ci.yml`) |
 | Frontend unit tests | `frontend/src/**/*.test.{ts,tsx}` | `cd frontend && npm test` | every push and PR (`ci.yml`) |
-| End-to-end (browser) | `frontend/e2e/` | `cd frontend && npm run test:e2e` | PRs into `main`, and by hand (`e2e.yml`) |
+| End-to-end (browser) | `frontend/e2e/` | `cd frontend && npm run test:e2e` | PRs into `main` and `maxbranch`, pushes to `maxbranch`, and by hand (`e2e.yml`) |
 
 ## End-to-end tests
 

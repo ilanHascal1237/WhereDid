@@ -1,11 +1,15 @@
 name: E2E
 
 # Browser tests against the real API and MongoDB (see docs/testing.md).
-# Not run on every push: only on pull requests into main (e.g. maxbranch ->
-# main) and by hand from the Actions tab.
+# Runs on pull requests into main and into maxbranch (the integration branch),
+# on every push to maxbranch, and by hand from the Actions tab. The push run
+# catches PRs that pass alone but break together, and direct commits by admins,
+# who are exempt from branch protection. See docs/deployment-architecture.md.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, maxbranch]
+  push:
+    branches: [maxbranch]
   workflow_dispatch:
 
 permissions:
