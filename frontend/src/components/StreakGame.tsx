@@ -16,8 +16,8 @@ export interface StreakRound {
   id: string
   prompt: React.ReactNode
   hints: string[]
-  // Signed round token from the API (absent on an older backend)
-  token?: string
+  // Signed round token from the API, sent with the guess
+  token: string
 }
 
 export interface StreakResult {

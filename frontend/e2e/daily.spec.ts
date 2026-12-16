@@ -251,6 +251,51 @@ test.describe('Round tokens (browser side)', () => {
     expect(after.status).toBe(200)
     expect(after.body).toMatchObject({ id: playerId, name: dailyPlayer.name, college: dailyPlayer.college })
   })
+
+  test('a guess without a round token is rejected and reveals nothing', async ({ page, guard }) => {
+    guard.allowConsoleError(/Failed to load resource: the server responded with a status of 403/)
+    const { playerId } = await openDaily(page)
+    const daily = await browserFetch(page, `${API_URL}/game/guess`, {
+      player_id: playerId,
+      guessed_college: dailyPlayer.college,
+      difficulty: 'medium',
+    })
+    expect(daily.status).toBe(403)
+    expect(JSON.stringify(daily.body)).not.toContain(dailyPlayer.college)
+
+    const mascot = await browserFetch(page, `${API_URL}/game/mascot/guess`, {
+      college_id: dailyCollege.espnId,
+      guessed_college: dailyPlayer.college,
+      difficulty: 'medium',
+    })
+    expect(mascot.status).toBe(403)
+  })
+
+  test('an unfinished save without a round token starts a fresh board', async ({ page }) => {
+    // Saves from before round tokens existed. The old `used` resume is gone,
+    // so the day starts over with a full set of guesses and a new token.
+    const { date } = await openDaily(page)
+    await submitGuess(page, WRONG[0])
+    await page.evaluate((key) => {
+      const saved = JSON.parse(window.localStorage.getItem(key)!)
+      delete saved.roundToken
+      window.localStorage.setItem(key, JSON.stringify(saved))
+    }, `wheredid:daily:${date}`)
+
+    const challengeUrls: string[] = []
+    page.on('request', (r) => {
+      if (r.url().includes('/game/daily-challenge')) challengeUrls.push(r.url())
+    })
+    await page.reload()
+    await expect(page.getByText(`${MAX_GUESSES} guesses left`)).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Previous guesses' })).toHaveCount(0)
+    expect(challengeUrls.length).toBeGreaterThan(0)
+    for (const url of challengeUrls) expect(new URL(url).searchParams.has('used')).toBe(false)
+    await expect.poll(async () => (await savedDaily(page, date)).roundToken).toBeTruthy()
+
+    await submitGuess(page, WRONG[0])
+    await expect(page.getByText(`${MAX_GUESSES - 1} guesses left`)).toBeVisible()
+  })
 })
 
 test.describe('Daily difficulty', () => {

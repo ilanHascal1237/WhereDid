@@ -1,18 +1,17 @@
-import { GameState, GuessResult } from '../types'
+import { GameState } from '../types'
 
 /**
- * Daily game status after a guess. The server's `outcome` (sent with every
- * tokened guess) is the source of truth; without it (older backend) it is
- * derived from the guess count.
+ * Whether a saved Daily game must be resumed as-is rather than replaced by
+ * a fresh board. A day is locked once a guess was made (so it can't be
+ * replayed), but an unfinished save from before round tokens existed can't
+ * be continued: the API rejects guesses without a token and no longer
+ * issues one with guesses already spent. That save gets a fresh board,
+ * the same as opening the game in another browser, so it never gains
+ * guesses past the maximum or reveals the answer early.
  */
-export function roundStatus(
-  result: Pick<GuessResult, 'correct' | 'outcome'>,
-  guessesUsed: number,
-  maxGuesses: number
-): GameState['gameStatus'] {
-  if (result.outcome) return result.outcome
-  if (result.correct) return 'won'
-  return guessesUsed >= maxGuesses ? 'lost' : 'playing'
+export function mustResume(s: GameState | null): s is GameState {
+  if (!s || (s.guesses.length === 0 && s.gameStatus === 'playing')) return false
+  return s.gameStatus !== 'playing' || !!s.roundToken
 }
 
 /** Revealed-hint count, clamped to the hints the round actually has. */

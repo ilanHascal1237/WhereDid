@@ -236,10 +236,22 @@ export async function savedDaily(page: Page, date: string) {
   return page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) || 'null'), `wheredid:daily:${date}`)
 }
 
-/** `fetch` from inside the page, i.e. with the browser's origin and CORS. */
-export async function browserFetch(page: Page, url: string): Promise<{ status: number; body: unknown }> {
-  return page.evaluate(async (u) => {
-    const res = await fetch(u)
+/**
+ * `fetch` from inside the page, i.e. with the browser's origin and CORS.
+ * With `json`, it POSTs that body as JSON.
+ */
+export async function browserFetch(
+  page: Page,
+  url: string,
+  json?: Record<string, unknown>
+): Promise<{ status: number; body: unknown }> {
+  return page.evaluate(async ([u, j]) => {
+    const res = await fetch(
+      u as string,
+      j
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(j) }
+        : undefined
+    )
     let body: unknown = null
     try {
       body = await res.json()
@@ -247,5 +259,5 @@ export async function browserFetch(page: Page, url: string): Promise<{ status: n
       // empty body
     }
     return { status: res.status, body }
-  }, url)
+  }, [url, json] as const)
 }

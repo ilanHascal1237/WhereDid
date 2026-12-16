@@ -244,17 +244,25 @@ class TestDailyFlow:
         assert resp.status_code == 403
         assert "expired" in resp.json()["detail"]
 
-    def test_used_resumes_a_pre_token_game(self):
-        r = roundtoken.verify(_start(used=2)["roundToken"])
-        assert r.guesses == 2
-        # Never starts the round already lost
-        assert roundtoken.verify(_start(used=9)["roundToken"]).guesses == 2
+    def test_used_param_is_ignored(self):
+        # `used` (resume a pre-token game) was removed; the round starts fresh
+        # and one wrong guess doesn't end it or reveal the answer.
+        token = _start(used=10)["roundToken"]
+        assert roundtoken.verify(token).guesses == 0
+        body = _guess(token, "").json()
+        assert body["outcome"] == "playing" and body["guessesUsed"] == 1
+        assert body["player"] is None
 
-    def test_tokenless_guess_still_accepted_but_never_reveals_a_miss(self):
-        resp = _guess(None)
-        assert resp.status_code == 200
-        assert resp.json()["player"] is None and resp.json()["roundToken"] is None
-        assert _guess(None, "Davidson").json()["player"]["college"] == "Davidson"
+    def test_guess_without_token_is_403(self):
+        for token in (None, ""):
+            resp = _guess(token)
+            assert resp.status_code == 403
+            assert "token" in resp.json()["detail"]
+        resp = client.post("/game/guess", json={
+            "player_id": PID, "guessed_college": "Davidson", "difficulty": "hard",
+        })
+        assert resp.status_code == 403
+        assert "Davidson" not in resp.text
 
 
 @pytest.mark.usefixtures("db")
@@ -311,9 +319,14 @@ class TestMascotFlow:
         resp, _ = self._guess(self._next()["roundToken"], college_id="99")
         assert resp.status_code == 403
 
-    def test_tokenless_miss_does_not_reveal(self):
-        resp, _ = self._guess(None)
-        assert resp.status_code == 200
-        assert "college" not in resp.json()["college"]
-        resp, _ = self._guess(None, correct=True)
-        assert resp.json()["college"]["college"] == "Kentucky"
+    def test_guess_without_token_is_403(self):
+        for token in (None, ""):
+            resp, check = self._guess(token, correct=True)
+            assert resp.status_code == 403
+            assert "token" in resp.json()["detail"]
+            assert "Kentucky" not in resp.text
+            check.assert_not_called()
+        resp = client.post("/game/mascot/guess", json={
+            "college_id": "2", "guessed_college": "Kentucky", "difficulty": "hard",
+        })
+        assert resp.status_code == 403
