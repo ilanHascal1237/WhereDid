@@ -6,6 +6,8 @@
 | Frontend unit tests | `frontend/src/**/*.test.{ts,tsx}` | `cd frontend && npm test` | every push and PR (`ci.yml`) |
 | End-to-end (browser) | `frontend/e2e/` | `cd frontend && npm run test:e2e` | PRs into `main`, and by hand (`e2e.yml`) |
 
+On PRs into `main` and `maxbranch` from branches in this repo, an AI test agent also writes tests for the change and runs all three suites, Playwright included, with them (`ai-tests.yml`). An AI review agent comments on the PR first. See [ci-agents.md](ci-agents.md).
+
 ## End-to-end tests
 
 Playwright drives Chromium against the real app: the built frontend (`vite preview`), the real FastAPI backend and a real MongoDB database, `wheredid_e2e`, loaded with a small fixed dataset. Each test runs twice, in a desktop browser and in a 360×740 phone-sized one with touch emulation.

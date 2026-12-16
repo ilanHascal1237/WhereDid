@@ -7,12 +7,21 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Also called by ai-tests.yml (the AI test agent), which passes the
+  # name of an artifact holding the tests it wrote, so the same jobs run
+  # against them. See docs/ci-agents.md.
+  workflow_call:
+    inputs:
+      tests-patch:
+        description: Artifact with ai-tests.patch to apply after checkout
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,6 +47,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Only when called from ai-tests.yml: add the tests the agent wrote.
+      - name: Download the AI agent's tests
+        if: inputs.tests-patch != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.tests-patch }}
+          path: ${{ runner.temp }}/ai-tests
+
+      - name: Apply the AI agent's tests
+        if: inputs.tests-patch != ''
+        working-directory: .
+        run: |
+          git apply --whitespace=nowarn "$RUNNER_TEMP/ai-tests/ai-tests.patch"
+          git status --short
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
