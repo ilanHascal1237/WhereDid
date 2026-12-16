@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { gameService } from '../services/gameService'
-import { Difficulty, League, Player } from '../types'
+import { Difficulty, League } from '../types'
 import StreakGame, { STARTING_LIVES } from '../components/StreakGame'
 import PlayerCard from '../components/PlayerCard'
 import OptionPicker, { DIFFICULTY_OPTIONS, Option } from '../components/OptionPicker'
@@ -69,24 +69,18 @@ const EndlessPage: React.FC = () => {
             }
           }}
           checkGuess={async (round, guess) => {
-            let correct = false
-            let player: Player | null = null
-            // With a round token a skip is an empty guess, which ends the
-            // single-guess round and returns the answer. An older backend
-            // (no token) needs the separate reveal call instead.
-            if (guess || round.token) {
-              const result = await gameService.submitGuess(
-                round.id,
-                guess || '',
-                difficulty,
-                round.token
-              )
-              correct = result.correct && !!guess
-              player = result.player || null
-            }
-            player = player || (await gameService.revealAnswer(round.id))
+            // A skip is an empty guess, which ends the single-guess round;
+            // the response then carries the answer either way.
+            const result = await gameService.submitGuess(
+              round.id,
+              guess || '',
+              difficulty,
+              round.token
+            )
+            const player = result.player
+            if (!player) throw new Error('The guess response had no answer.')
             return {
-              correct,
+              correct: result.correct && !!guess,
               logo: player.collegeLogo,
               answer: (
                 <>

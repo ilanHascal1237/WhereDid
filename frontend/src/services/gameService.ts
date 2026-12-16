@@ -35,18 +35,15 @@ let allCollegesPromise: Promise<string[]> | null = null
 export const gameService = {
   /**
    * Get the daily challenge player (today unless a YYYY-MM-DD date is given).
-   * `used` asks for a round token with that many guesses already spent, to
-   * resume a game saved before round tokens existed.
    */
   getTodaysChallenge: async (
     difficulty: Difficulty,
-    opts: { date?: string; used?: number } = {}
+    opts: { date?: string } = {}
   ): Promise<DailyChallenge> => {
     const response = await api.get('/game/daily-challenge', {
       params: {
         difficulty,
         ...(opts.date ? { date: opts.date } : {}),
-        ...(opts.used ? { used: opts.used } : {}),
       },
     })
     return response.data
@@ -63,21 +60,21 @@ export const gameService = {
   },
 
   /**
-   * Submit a guess for the current player. With the round's token, the
-   * response carries the updated token, the outcome and (once the round is
-   * won or lost) the revealed player.
+   * Submit a guess for the current player, with the round's token (the API
+   * rejects a guess without one). The response carries the updated token,
+   * the outcome and (once the round is won or lost) the revealed player.
    */
   submitGuess: async (
     playerId: string,
     guessedCollege: string,
     difficulty: string,
-    roundToken?: string | null
+    roundToken: string
   ): Promise<GuessResult> => {
     const response = await api.post('/game/guess', {
       player_id: playerId,
       guessed_college: guessedCollege,
       difficulty,
-      ...(roundToken ? { round_token: roundToken } : {}),
+      round_token: roundToken,
     })
     return response.data
   },
@@ -87,9 +84,9 @@ export const gameService = {
    * finished round's token; the final guess response normally includes the
    * answer already, so this is only a fallback.
    */
-  revealAnswer: async (playerId: string, roundToken?: string | null): Promise<Player> => {
+  revealAnswer: async (playerId: string, roundToken: string): Promise<Player> => {
     const response = await api.get(`/game/reveal/${playerId}`, {
-      params: roundToken ? { round_token: roundToken } : {},
+      params: { round_token: roundToken },
     })
     return response.data
   },
@@ -123,20 +120,20 @@ export const gameService = {
   },
 
   /**
-   * Guess which school a mascot belongs to (an empty guess is a skip). With
-   * the round's token the answer is always revealed.
+   * Guess which school a mascot belongs to (an empty guess is a skip), with
+   * the round's token. The answer is always revealed.
    */
   submitMascotGuess: async (
     collegeId: string,
     guessedCollege: string,
     difficulty: Difficulty,
-    roundToken?: string | null
+    roundToken: string
   ): Promise<MascotGuessResult> => {
     const response = await api.post('/game/mascot/guess', {
       college_id: collegeId,
       guessed_college: guessedCollege,
       difficulty,
-      ...(roundToken ? { round_token: roundToken } : {}),
+      round_token: roundToken,
     })
     return response.data
   },

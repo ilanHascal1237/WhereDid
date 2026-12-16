@@ -16,15 +16,16 @@ class GameGuess(BaseModel):
     player_id: str = Field(max_length=MAX_ID_LENGTH)
     guessed_college: str = Field(max_length=MAX_GUESS_LENGTH)
     difficulty: str = Field(max_length=MAX_DIFFICULTY_LENGTH)
-    # Token from the round's start (or the previous guess). Optional for one
-    # release so a cached older frontend keeps working; without it the
-    # answer is only returned on a correct guess.
+    # Token from the round's start (or the previous guess). Required: a
+    # missing or empty one is rejected with 403 by roundtoken.verify, the
+    # same as an invalid token (and as /game/reveal without one).
     round_token: Optional[str] = Field(default=None, max_length=MAX_TOKEN_LENGTH)
 
 class MascotGuess(BaseModel):
     college_id: str = Field(max_length=MAX_ID_LENGTH)
     guessed_college: str = Field(max_length=MAX_GUESS_LENGTH)
     difficulty: str = Field(max_length=MAX_DIFFICULTY_LENGTH)
+    # Required, like GameGuess.round_token
     round_token: Optional[str] = Field(default=None, max_length=MAX_TOKEN_LENGTH)
 
 class GuessResponse(BaseModel):
@@ -32,8 +33,7 @@ class GuessResponse(BaseModel):
     message: str
     # Return a plain dict for the player payload so routes can control casing and fields.
     player: Optional[dict] = None
-    # Set when the guess carried a round token:
-    roundToken: Optional[str] = None  # updated token; send it with the next guess
-    outcome: Optional[str] = None  # "playing", "won" or "lost"
-    guessesUsed: Optional[int] = None
-    maxGuesses: Optional[int] = None
+    roundToken: str  # updated token; send it with the next guess
+    outcome: str  # "playing", "won" or "lost"
+    guessesUsed: int
+    maxGuesses: int

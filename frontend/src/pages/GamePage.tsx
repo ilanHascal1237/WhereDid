@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { gameService } from '../services/gameService'
 import { Difficulty, GameState, GuessOutcome } from '../types'
-import { hintsRevealedOf, restoreSavedGame, roundStatus } from '../services/daily'
+import { hintsRevealedOf, mustResume, restoreSavedGame } from '../services/daily'
 import GameBoard, { outcomesFor } from '../components/GameBoard'
 import OptionPicker, { DIFFICULTY_OPTIONS } from '../components/OptionPicker'
 import LoadingState from '../components/LoadingState'
@@ -38,11 +38,6 @@ const todayString = () => {
   const dd = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${mm}-${dd}`
 }
-
-// A saved day is "locked" once a guess was made: it must be resumed as-is,
-// never replaced by a fresh board (which would allow a replay).
-const isLocked = (s: GameState | null): s is GameState =>
-  !!s && (s.guesses.length > 0 || s.gameStatus !== 'playing')
 
 // After the countdown ends, keep asking until the server has rolled over
 // (the device clock may be ahead of it): 5s, 10s, 20s, then every 30s,
@@ -125,20 +120,10 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       // because of a timezone mismatch, or the countdown fired before the
       // server rolled over)? Resume it instead of handing out a fresh board.
       const existing = loadJSON<GameState | null>(dailyKey(challenge.date), null)
-      // Same save, outside the isLocked() narrowing below.
+      // Same save, outside the mustResume() narrowing below.
       const savedDay: GameState | null = existing
-      if (isLocked(existing)) {
-        let roundToken = existing.roundToken
-        if (existing.gameStatus === 'playing' && !roundToken && challenge.roundToken) {
-          // Game started before round tokens existed: get one with the
-          // guesses already spent, at the game's own difficulty.
-          const resumed = await gameService.getTodaysChallenge(existing.difficulty, {
-            used: existing.guesses.length,
-          })
-          if (resumed.date === challenge.date) roundToken = resumed.roundToken
-        }
-        if (stale()) return null
-        setGameState({ ...restoreSavedGame(existing, challenge.date), date: challenge.date, roundToken })
+      if (mustResume(existing)) {
+        setGameState({ ...restoreSavedGame(existing, challenge.date), date: challenge.date })
         return challenge.date
       }
       const hints = await gameService.getHints(challenge.player.id, challenge.difficulty)
@@ -153,7 +138,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           : 0
       setGameState((prev) =>
         // A guess made on the cached board while this loaded wins.
-        prev.date === challenge.date && isLocked(prev)
+        prev.date === challenge.date && mustResume(prev)
           ? prev
           : {
               ...prev,
@@ -165,7 +150,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
               gameStatus: 'playing',
               hints,
               hintsRevealed: keptHints,
-              roundToken: challenge.roundToken ?? null,
+              roundToken: challenge.roundToken,
               // Server's canonical date for this challenge — the source of
               // truth for the storage key and streak logic below.
               date: challenge.date,
@@ -219,16 +204,20 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
     if (gameState.currentPlayer) saveJSON(dailyKey(gameState.date || today), gameState)
   }, [gameState, today])
 
-  // A finished game without the answer (older backend, or the reveal failed
-  // and the page was reloaded): fetch only the answer. The guesses are
-  // already committed, so a failure here never hands out another guess.
+  // A finished game without the answer (the final guess response was lost,
+  // e.g. a reload mid-request): fetch only the answer with the finished
+  // round's token. The guesses are already committed, so a failure here
+  // never hands out another guess.
+  const revealToken = gameState.roundToken
   const revealId =
-    gameState.gameStatus !== 'playing' && gameState.currentPlayer && !gameState.currentPlayer.college
+    gameState.gameStatus !== 'playing' &&
+    gameState.currentPlayer &&
+    !gameState.currentPlayer.college &&
+    revealToken
       ? gameState.currentPlayer.id
       : null
-  const revealToken = gameState.roundToken
   useEffect(() => {
-    if (!revealId) return
+    if (!revealId || !revealToken) return
     let cancelled = false
     setRevealError(null)
     gameService
@@ -285,6 +274,11 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
 
   const handleGuess = async (guessedCollege: string): Promise<boolean> => {
     if (!gameState.currentPlayer || gameState.gameStatus !== 'playing') return false
+    if (!gameState.roundToken) {
+      // Only an old save shown before today's round has loaded has no token.
+      setGuessError("Today's round is still loading. Try again in a moment.")
+      return false
+    }
     setGuessError(null)
 
     try {
@@ -297,19 +291,19 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       const outcome: GuessOutcome = result.correct ? 'correct' : result.close ? 'close' : 'wrong'
       const guesses = [...gameState.guesses, guessedCollege]
       const guessOutcomes = [...outcomesFor(gameState), outcome]
-      const status = roundStatus(result, guesses.length, gameState.maxGuesses)
+      const status = result.outcome
 
       const next: GameState = {
         ...gameState,
-        // Includes the college once the round is over (or on a correct guess)
+        // Includes the college once the round is over
         currentPlayer: result.player || gameState.currentPlayer,
         guesses,
         guessOutcomes,
         gameStatus: status,
-        roundToken: result.roundToken ?? gameState.roundToken,
+        roundToken: result.roundToken,
       }
       // Commit the guess before anything else; if the answer is missing
-      // (older backend) the effect below fetches it separately.
+      // the effect above fetches it separately.
       setGameState(next)
       if (status !== 'playing') finish(next, status === 'won')
       return true

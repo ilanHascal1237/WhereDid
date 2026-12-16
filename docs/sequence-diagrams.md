@@ -35,7 +35,7 @@ sequenceDiagram
     API-->>FE: 200 {date, player (no college), difficulty, maxGuesses,<br/>roundToken, timeZone, nextResetAt}
 
     alt server date already has a game with a guess or a result
-        FE->>FE: resume that saved game (with its round token)
+        FE->>FE: resume that saved game (with its round token)<br/>(an unfinished save without one gets a fresh board)
     else fresh board
         FE->>API: GET /game/hints/{playerId}?difficulty=medium
         API->>Svc: get_hints(playerId, difficulty)
@@ -68,7 +68,7 @@ sequenceDiagram
 Notes:
 
 - The response only includes `player` (with the college) once the round is over, won or lost. A wrong guess that leaves guesses remaining returns `outcome: "playing"` and the updated token.
-- If a finished game has no answer (older backend, or a reload before it arrived), `GET /game/reveal/{id}?round_token=...` fetches it; it only works for a finished round's token.
+- If a finished game has no answer (a reload before the final response arrived), `GET /game/reveal/{id}?round_token=...` fetches it; it only works for a finished round's token.
 - `daily_start` and `daily_finish` are sent at most once per date (tracked in `localStorage`).
 
 ## Endless / Mascot: one round of the streak loop
