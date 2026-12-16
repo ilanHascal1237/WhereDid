@@ -1,0 +1,17 @@
+# CodeQL configuration, used by .github/workflows/codeql.yml.
+#
+# Test code is excluded: it never ships, and its deliberate patterns
+# (asserting a URL is in a list of origins, reading <script> tags from our
+# own index.html with a regex) are flagged as security issues that don't
+# apply. Application code under backend/app and frontend/src is still
+# scanned with the security-extended suite.
+name: WhereDid CodeQL config
+
+queries:
+  - uses: security-extended
+
+paths-ignore:
+  - backend/tests
+  - frontend/e2e
+  - "frontend/src/**/*.test.ts"
+  - "frontend/src/**/*.test.tsx"

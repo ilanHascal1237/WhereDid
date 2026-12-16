@@ -38,8 +38,28 @@ const KNOWN_ISSUES: { rule: string; html: RegExp; why: string }[] = [
   },
 ]
 
+/**
+ * Put the page in a resting state before a contrast check. Buttons animate
+ * background-color on hover/press, and the pointer is usually still over
+ * the button a test just clicked, so axe could sample a colour mid-transition
+ * (ratios differed from run to run in CI). reducedMotion is also set in
+ * playwright.config.ts; this makes it hold regardless of the app's CSS.
+ */
+async function settleForContrast(page: Page) {
+  await page.mouse.move(0, 0)
+  await page.addStyleTag({
+    content:
+      '*, *::before, *::after { transition: none !important; animation: none !important; }',
+  })
+  // Two frames so styles are recomputed after the hover ends.
+  await page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+  )
+}
+
 /** Fail on serious or critical axe violations; list them readably. */
 async function expectNoSeriousViolations(page: Page, screen: string) {
+  await settleForContrast(page)
   const { violations } = await new AxeBuilder({ page }).analyze()
   const serious = violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')

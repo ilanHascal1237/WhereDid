@@ -37,6 +37,9 @@ export default defineConfig({
     timezoneId: GAME_TZ,
     locale: 'en-US',
     colorScheme: 'light',
+    // Transitions off, so axe measures resting colours rather than a frame
+    // partway through a hover/background transition (see e2e/a11y.spec.ts).
+    reducedMotion: 'reduce',
     permissions: ['clipboard-read', 'clipboard-write'],
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

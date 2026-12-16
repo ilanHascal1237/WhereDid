@@ -171,9 +171,26 @@ export async function openDaily(page: Page): Promise<{ playerId: string; date: s
   return { playerId: body.player.id, date: body.date }
 }
 
+/**
+ * Select an option in a radio group and don't return until it is checked.
+ *
+ * Under heavy CPU load (two workers on a slow machine) a click can be
+ * dispatched before a freshly mounted group has been painted, and the
+ * browser drops it: the test then carried on with the old value (seen as
+ * Endless sending difficulty=medium after clicking Hard). Click again in
+ * that case instead of moving on. A click that never selects the option
+ * still fails here, at the step that went wrong.
+ */
+export async function choose(group: Locator, name: string) {
+  const radio = group.getByRole('radio', { name, exact: true })
+  await expect(async () => {
+    if ((await radio.getAttribute('aria-checked')) !== 'true') await radio.click()
+    await expect(radio).toBeChecked({ timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+}
+
 export async function switchMode(page: Page, mode: 'Daily' | 'Endless' | 'Mascot') {
-  await modePicker(page).getByRole('radio', { name: mode }).click()
-  await expect(modePicker(page).getByRole('radio', { name: mode })).toBeChecked()
+  await choose(modePicker(page), mode)
 }
 
 /** Type a guess and submit it with Enter; resolves once the API answered. */

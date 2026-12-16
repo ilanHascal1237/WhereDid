@@ -10,13 +10,11 @@ import {
   MascotGuessResult,
 } from '../types'
 import { getClientId } from './clientId' // analytics
+import { resolveApiUrl } from './apiUrl'
 
-// Set VITE_API_URL (see .env.example) when the frontend is deployed apart
-// from the API. Trailing slashes are trimmed so paths join cleanly.
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(
-  /\/+$/,
-  ''
-)
+// VITE_API_URL (see .env.example) is required in production builds; the
+// build fails without it (vite.config.ts). Dev falls back to the local API.
+export const API_BASE_URL = resolveApiUrl(import.meta.env.VITE_API_URL, import.meta.env.PROD)
 
 const api = axios.create({
   baseURL: API_BASE_URL,
