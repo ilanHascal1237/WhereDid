@@ -1,6 +1,6 @@
 # Docs
 
-**Start with [backlog.md](backlog.md)**: everything still outstanding, including the CI/CD improvements and the go-live steps.
+**Start with [backlog.md](backlog.md)**: everything still outstanding, including the CI/CD improvements and the go-live steps. What each release shipped, with revert notes, is in [CHANGELOG.md](../CHANGELOG.md).
 
 The code diagrams (architecture, state, sequence) reflect the current code; update them alongside the code they describe. The later phases in deployment-architecture.md are plans and say so.
 

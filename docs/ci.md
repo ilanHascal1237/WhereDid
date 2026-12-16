@@ -79,7 +79,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | `Backend (pytest)` | `ci.yml` | yes | Backend unit and API tests. No live database or network. |
 | `Frontend (lint + build)` | `ci.yml` | yes | ESLint, Vitest unit tests and the production build |
-| `Playwright (Chromium)` | `e2e.yml` | yes | Browser tests against the real API and a seeded MongoDB, plus the axe accessibility scan |
+| `Playwright (Chromium)` | `e2e.yml` | yes | Browser tests against the real API and a seeded MongoDB, plus the axe accessibility scan. The MongoDB service image comes from `public.ecr.aws/docker/library/mongo:7`, because Docker Hub rate-limits anonymous pulls from shared runners |
 | `Analyze (python)` and `Analyze (javascript-typescript)` | `codeql.yml` | yes | CodeQL static security analysis |
 | `Audit (pip-audit)` and `Audit (npm)` | `ci.yml` | no | Known-vulnerable dependencies. Optional, so a new upstream advisory doesn't block every merge. |
 | `Claude review`, `AI tests / ...` | `ai-review.yml` | no | AI review, fixes and tests on PRs into `main` (section 3) |
@@ -204,6 +204,8 @@ flowchart TB
 ```
 
 ## Where to look when something fails
+
+First check which step failed (`gh run view <run-id> --log-failed`). A failure in "Set up job" or "Initialize containers" is infrastructure, such as an image pull, and a re-run won't help while it lasts; see [testing.md](testing.md#when-a-ci-run-fails).
 
 | Failed | Start with |
 | --- | --- |

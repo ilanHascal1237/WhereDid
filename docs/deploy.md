@@ -266,8 +266,13 @@ Run this after the first deploy, and after any deploy that changes env vars, COR
 - [ ] After midnight in `GAME_TZ`, the daily player changes, and a streak continues if you won the day before.
 - [ ] UptimeRobot shows the `/health` monitor up all day. Render's **Events** tab shows no spin-downs.
 
-## Rollback
+## How to roll back
 
-- **Backend:** Render > service > **Events** (or **Deploys**) > pick the last good deploy > **Rollback**.
-- **Frontend:** Cloudflare Pages > Deployments > pick the last good deployment > **Rollback to this deployment**.
+Every release is one merge commit on `main`, listed with its revert notes in [CHANGELOG.md](../CHANGELOG.md). Read the entry first: some releases changed production data or settings that a code revert doesn't undo.
+
+1. **Normal case: revert through a PR.** On a branch from `main`, run `git revert -m 1 <merge commit>`, open a PR into `main`, and merge it once the checks pass. Render and Pages then deploy the reverted code. Bring the revert back into `maxbranch` too (merge `main` into it, or cherry-pick the revert), or the next release will ship the change again.
+2. **Emergency: roll back the deploys first.** This is faster and needs no checks, but it only changes what's running. Do step 1 afterwards so `main` matches.
+   - **Backend:** Render > service > **Events** (or **Deploys**) > pick the last good deploy > **Rollback**.
+   - **Frontend:** Cloudflare Pages > Deployments > pick the last good deployment > **Rollback to this deployment**.
+3. **Data changes need their own undo.** A one-off script run alongside a release (for example `recolor_colleges.py --write`) isn't undone by reverting the code. Its dry-run output, kept in `~/Backups/WhereDid/`, lists every old value.
 - **Data:** Atlas M0 has no backups. Restore from `backend/scripts/backup_db.sh` archives; see [backups.md](backups.md). For plan, host, database or domain changes, see [data-migration.md](data-migration.md).
