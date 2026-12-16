@@ -8,7 +8,6 @@ result into the `players` collection keyed by `espn_id`.
 import http.client
 import json
 import logging
-import re
 import threading
 import time
 import urllib.error
@@ -22,6 +21,7 @@ from pymongo import UpdateOne
 from app.config import get_settings
 from app.db import ensure_indexes, ensure_indexes_once, get_players_collection
 from app.services import invalidate_college_cache
+from app.services.colors import college_colors
 from app.services.popularity import fetch_depth_ranks, popularity_fields
 
 logger = logging.getLogger(__name__)
@@ -73,30 +73,6 @@ sync_state = {
 class SyncInProgressError(RuntimeError):
     """Raised when sync_players is called while another sync is running."""
 
-# Named colors used to turn ESPN hex values into readable hints
-NAMED_COLORS = {
-    "Black": (0, 0, 0),
-    "White": (255, 255, 255),
-    "Gray": (128, 128, 128),
-    "Silver": (192, 192, 192),
-    "Red": (220, 20, 30),
-    "Crimson": (158, 27, 50),
-    "Maroon": (110, 20, 40),
-    "Orange": (255, 120, 0),
-    "Burnt Orange": (191, 87, 0),
-    "Gold": (200, 160, 50),
-    "Yellow": (255, 210, 0),
-    "Green": (0, 128, 60),
-    "Dark Green": (0, 70, 40),
-    "Navy": (0, 34, 85),
-    "Royal Blue": (0, 60, 160),
-    "Light Blue": (100, 170, 230),
-    "Purple": (80, 40, 130),
-    "Brown": (100, 60, 30),
-    "Teal": (0, 128, 128),
-}
-
-
 def _get_json(url: str, retries: int = 2, timeout: Optional[float] = None) -> Optional[dict]:
     """GET a JSON document, returning None on 404 or repeated failure.
 
@@ -124,17 +100,6 @@ def _get_json(url: str, retries: int = 2, timeout: Optional[float] = None) -> Op
             time.sleep(0.5 * (attempt + 1))
     logger.warning("ESPN request gave up after %d attempts", retries + 1, extra={"url": url})
     return None
-
-
-def _color_name(hex_value: Optional[str]) -> Optional[str]:
-    """Map a hex color like 'e00122' to the nearest named color."""
-    if not hex_value or not re.fullmatch(r"[0-9a-fA-F]{6}", hex_value):
-        return None
-    rgb = tuple(int(hex_value[i:i + 2], 16) for i in (0, 2, 4))
-    return min(
-        NAMED_COLORS,
-        key=lambda name: sum((a - b) ** 2 for a, b in zip(rgb, NAMED_COLORS[name])),
-    )
 
 
 def _parse_conference(standing_summary: Optional[str]) -> Optional[str]:
@@ -224,11 +189,6 @@ def fetch_college(college_id: str) -> dict:
 
 def _build_player(athlete: dict, league: str, college_info: dict) -> dict:
     college = athlete["college"]
-    color_names = []
-    for hex_value in college_info.get("colors_hex", []):
-        name = _color_name(hex_value)
-        if name and name not in color_names:
-            color_names.append(name)
 
     conferences = college_info.get("conferences", {})
     other_league = next(l for l in COLLEGE_SPORTS if l != league)
@@ -254,7 +214,7 @@ def _build_player(athlete: dict, league: str, college_info: dict) -> dict:
         "college_espn_id": college.get("id"),
         "college_aliases": sorted(a for a in aliases if a),
         "college_mascot": college.get("mascot"),
-        "college_colors": " and ".join(color_names) or None,
+        "college_colors": college_colors(college.get("id"), college_info.get("colors_hex", [])),
         "college_colors_hex": college_info.get("colors_hex", []),
         "college_conference": conference,
         "college_logo": ((college.get("logos") or [{}])[0]).get("href"),

@@ -38,17 +38,10 @@ _Last updated: 2026-12-16._
 - [ ] **Docker image build and scan in CI.** Build `backend/Dockerfile` on every PR and scan it (e.g. Trivy), so the image is never first built by Render and base-image CVEs show up in review.
 - [ ] **Post-deploy smoke test in CI.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. It covers config mistakes that tests can't see (env vars, CORS, CSP).
 - [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
-- [ ] **Bug: wrong college-color hints.** Seen live on 2026-12-15: Keegan Murray's hint said Iowa is "Dark Green and Yellow" (it's black and gold). The cause is `_color_name()` in `backend/app/services/espn.py`, which picks the nearest of 19 named colors by plain RGB distance. ESPN's near-black `#231f20` is closer to "Dark Green" `(0,70,40)` than to "Black" `(0,0,0)`. An audit of all 257 colleges in production found the same "Dark Green" mislabel on six:
-  - **Georgia** (`#2c2a29`)
-  - **Iowa**, **New Mexico State** and **Southern Miss** (`#231f20`)
-  - **Wake Forest** (`#2c2a29`)
-  - **Wichita State** (`#27251f`)
-
-  Gold colors also come out as "Yellow" (Iowa, Iowa State "Crimson and Yellow", for cardinal and gold). The fix:
-  - classify very dark colors (low lightness) as Black, and match the rest in a perceptual space (e.g. CIELAB/ΔE or hue, saturation and lightness) instead of raw RGB
-  - add an override table for schools whose official names differ from the nearest color (black and gold, cardinal and gold…), checked first
-  - add a unit test with real ESPN hex values (Iowa, Georgia, Wake Forest, Michigan State's real dark green `#173f35`, Texas burnt orange, and so on)
-  - re-sync, or run a one-off update of `college_colors` in production, then re-run the audit (every college's hex against its name) and review the list by eye. Today's stored values stay wrong until then.
+- [ ] **[YOU] Correct the stored college-color hints in production.** The naming bug ("Dark Green and Yellow" for Iowa's black and gold) is fixed in code (`backend/app/services/colors.py`: near-blacks are Black, perceptual OKLab matching, official-name overrides), but players already in the database keep their old `college_colors` until rewritten. The weekly ESPN sync recomputes it for current rosters only; inactive players (past dailies) are never resynced. After the fix is deployed:
+  - from `backend/`, run `python ./scripts/recolor_colleges.py` against production (dry run: prints old -> new per college), check the list, then rerun with `--write`
+  - restart the API (or wait for the next sync), since mascot mode caches the college list in memory
+  - re-run the audit (every college's hex against its hint) and review the names by eye; add any official names that still read wrong to `COLLEGE_COLOR_OVERRIDES`
 - [ ] **Streak gaps left after the e2e streak tests** (`frontend/e2e/streak-persistence.spec.ts`). The stats dialog judges the streak against the newest saved Daily board, so a player who missed days and opens Stats from Endless or Mascot, before Daily has loaded that day, still sees the old streak. Fixing it needs the server's date outside the Daily page (lift it into `App`, or fetch it for the dialog). The e2e rollover test also can't move the API's clock: it rewrites the daily-challenge date, so guessing on the next day after a real midnight isn't covered.
 - [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
 
