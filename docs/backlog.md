@@ -21,7 +21,7 @@ _Last updated: 2026-12-15._
 ## P0: now (security and launch-critical)
 
 - [ ] **Remove the tokenless guess path and the `used` query param** on `/game/daily-challenge` (see `docs/round-tokens.md`, Compatibility). Today they let a script reach the answer in two requests. The plan was to wait one release after the round-token frontend went live, so old saved games could migrate. The site only started reaching the API on 2026-12-15, so there are effectively no old saves to protect. Do it in the next release.
-- [ ] **[YOU] Confirm Render waits for checks.** PR #21 merged at 02:40:57 UTC on 2026-12-16 (`efefb2d`). Its CodeQL jobs were still running at 02:41:30. In Render > `wheredid-api` > **Events**, check that the deploy for `efefb2d` started only after the last check finished. If it started earlier, `checksPass` isn't working, and that needs fixing before the next backend change. (The #19 merge deployed about 40 seconds in, before its checks finished.)
+- [ ] **[YOU] Confirm Render waits for checks.** Evidence so far suggests it does: PR #22 (`565c35f`) merged at 02:56:54 UTC on 2026-12-16, its last check (CodeQL JavaScript) finished at 02:58:07, and the API process started at 02:58:32, 25 seconds later, not at merge time. Confirm with the deploy's start time in Render > `wheredid-api` > **Events**. (The #19 merge deployed about 40 seconds in, before its checks finished.)
 - [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15:
   - the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev`
   - the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, and there are no console errors. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
@@ -69,6 +69,12 @@ _Last updated: 2026-12-15._
   - `.locked-note` ("Difficulty is locked…") in `--text-faint` (2.6:1 light, 3.9:1 dark).
   - Hint rung numbers in the light theme (4.48:1).
 - [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
+- [ ] **Bug: admin charts are empty.** Seen on 2026-12-16 on the live admin Overview (`565c35f`). "Requests per minute · last hour", "Avg latency · last hour", "Requests per 30 min · last 24 h" and "Active players · last 14 days" draw nothing but a dot at the right edge, while the tiles above show real traffic (82 requests in 5 minutes, 9 active players). Suspect `useWidth()` in `frontend/src/pages/admin/charts.tsx`: it measures the container once in a `useEffect` with `[]` deps, so a chart that mounts before layout or before its data arrives may never get a usable width. The single right-edge dot suggests only the last point is placed. Also rule out:
+  - the shape of the admin metrics API's series (nulls, or a single bucket)
+  - CSS, such as an undefined stroke color variable or zero-height containers
+  - the React 19 upgrade (`tsc -b` reported `RefObject` type errors in this file against stale React 18 types)
+
+  Reproduce it with a test that loads `#admin` with seeded traffic and checks that each chart's SVG has a polyline or path with more than one point. Then fix it, and add that test to the e2e suite.
 - [ ] **Add the admin pages to the axe scan.**
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
