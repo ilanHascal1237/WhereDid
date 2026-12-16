@@ -2,6 +2,8 @@
 
 ## Daily challenge: load + correct guess
 
+`GamePage` always fetches the challenge on mount. If a game is saved under the browser's local date it is shown straight away and the fetch runs quietly; the server's `date` then decides which saved game (if any) applies.
+
 ```mermaid
 sequenceDiagram
     actor U as User
@@ -11,48 +13,67 @@ sequenceDiagram
     participant DB as MongoDB
 
     U->>FE: open Daily mode
-    FE->>FE: look up wheredid:daily:<date> in localStorage
+    FE->>FE: read wheredid:daily:{local date} from localStorage
+    opt saved game found
+        FE-->>U: show saved board while loading
+    end
 
-    alt no saved state for today
-        FE->>API: GET /game/daily-challenge?difficulty=medium
-        API->>Svc: get_daily_challenge(date)
-        Svc->>DB: find daily_challenges {date}
-        alt already picked today
-            DB-->>Svc: player_id
-            Svc->>DB: find player by id
-        else first request of the day
-            Svc->>Svc: pick player deterministically\n(sha256(date) seeds league + offset)
-            Svc->>DB: insert daily_challenges {date, player_id}
-        end
-        DB-->>Svc: player document
-        Svc-->>API: {date, player}
-        API-->>FE: 200 {player (no college yet), difficulty, maxGuesses}
+    FE->>API: GET /game/daily-challenge?difficulty=medium
+    API->>Svc: get_daily_challenge(date)
+    Svc->>DB: find daily_challenges {kind: "daily", date}
+    alt already picked for this date
+        DB-->>Svc: player_id
+        Svc->>DB: find player by id
+    else first request of the day
+        Svc->>DB: daily player ids from the last 120 days
+        Svc->>Svc: _pick_daily_player: sha256(date) seeds league + RNG,<br/>popularity-weighted pick from the star tier,<br/>skipping recent dailies
+        Svc->>DB: upsert {kind, date} with $setOnInsert player_id
+        Note over Svc,DB: a request that loses the race<br/>uses the stored pick
+    end
+    DB-->>Svc: player document
+    Svc-->>API: {date, player}
+    API-->>FE: 200 {date, player (no college), difficulty, maxGuesses,<br/>roundToken, timeZone, nextResetAt}
 
+    alt server date already has a game with a guess or a result
+        FE->>FE: resume that saved game (with its round token)
+    else fresh board
         FE->>API: GET /game/hints/{playerId}?difficulty=medium
         API->>Svc: get_hints(playerId, difficulty)
         Svc->>DB: find player
         DB-->>Svc: college_colors / conference / mascot
         Svc-->>API: hints[]
         API-->>FE: 200 {hints}
+        FE-)API: POST /events {type: daily_start} (fire and forget)
     end
 
-    FE-->>U: render PlayerCard + hidden hints
+    FE-->>U: render PlayerCard + "Show hint" button
+    U->>FE: click "Show hint" (optional, one hint per click)
+    FE->>FE: hintsRevealed++ (saved with the game)
 
     U->>FE: submit guess "Duke"
-    FE->>API: POST /game/guess {player_id, guessed_college, difficulty}
+    FE->>API: POST /game/guess {player_id, guessed_college, difficulty, round_token}
+    API->>API: verify round token (HMAC, expiry, player, not over)
     API->>Svc: check_guess(player_id, guess)
     Svc->>DB: find player (college + aliases)
     DB-->>Svc: player
     Svc->>Svc: normalize + compare against accepted forms
     Svc-->>API: (correct, player)
-    API-->>FE: 200 {correct: true, player (college + logo revealed)}
-    FE->>FE: save GameState + streak to localStorage
-    FE-->>U: "You got it!" + college logo
+    API->>API: record guess for analytics, update token
+    API-->>FE: 200 {correct: true, roundToken, outcome: "won",<br/>guessesUsed, maxGuesses, player (college + logo)}
+    FE->>FE: save GameState, dailyResults + streak to localStorage
+    FE-)API: POST /events {type: daily_finish} (fire and forget)
+    FE-->>U: result ticket + college logo + countdown to next puzzle
 ```
+
+Notes:
+
+- The response only includes `player` (with the college) once the round is over, won or lost. A wrong guess that leaves guesses remaining returns `outcome: "playing"` and the updated token.
+- If a finished game has no answer (older backend, or a reload before it arrived), `GET /game/reveal/{id}?round_token=...` fetches it; it only works for a finished round's token.
+- `daily_start` and `daily_finish` are sent at most once per date (tracked in `localStorage`).
 
 ## Endless / Mascot: one round of the streak loop
 
-`StreakGame` is mode-agnostic; `EndlessPage` wires it to `/game/endless/next` + `/game/guess`, `MascotPage` wires it to `/game/mascot/next` + `/game/mascot/guess`.
+`StreakGame` is mode-agnostic; `EndlessPage` wires it to `/game/endless/next` + `/game/guess`, `MascotPage` wires it to `/game/mascot/next` + `/game/mascot/guess`. The diagram follows Endless.
 
 ```mermaid
 sequenceDiagram
@@ -67,75 +88,108 @@ sequenceDiagram
     SG->>Page: fetchRound(seenIds = [])
     Page->>API: GET /game/endless/next?league&difficulty&exclude
     API->>Svc: get_random_player(league, difficulty, exclude)
-    Svc->>DB: $match (college set, experience, position) + $sample(1)
-    DB-->>Svc: random player
-    Svc-->>API: {player, hints}
-    API-->>Page: 200 round data
-    Page-->>SG: {id, prompt, hints}
+    Svc->>DB: popularity.sample_player: players in the difficulty's tiers<br/>(cached for 5 min)
+    Svc->>Svc: popularity-weighted pick, skipping seen ids
+    Note over Svc,DB: $match + $sample(1) only if no players<br/>have been scored yet
+    Svc->>DB: find chosen player
+    DB-->>Svc: player
+    Svc-->>API: player + hints
+    API-->>Page: 200 {player, hints, roundToken}
+    Page-->>SG: {id, prompt, hints, token}
     SG-->>U: render round (phase = playing)
 
-    U->>SG: submit guess (or Skip)
-    SG->>Page: checkGuess(roundId, guess)
-    Page->>API: POST /game/guess (or /game/mascot/guess)
+    opt Endless only
+        U->>SG: click "Show hint" (one hint per click)
+    end
+
+    U->>SG: submit guess (or Skip, sent as an empty guess)
+    SG->>Page: checkGuess(round, guess)
+    Page->>API: POST /game/guess {..., round_token} (or /game/mascot/guess)
+    API->>API: verify round token
     API->>Svc: check_guess(...)
     Svc->>DB: find player / grouped college, compare normalized forms
     DB-->>Svc: match result
     Svc-->>API: (correct, revealed entity)
-    API-->>Page: {correct, college/player (revealed)}
+    API-->>Page: {correct, player/college (revealed), roundToken, outcome}
     Page-->>SG: {correct, answer, logo}
-    SG->>SG: update score; lives-- if wrong/skipped
+    SG->>SG: update score, lives-- if wrong or skipped
     alt new best score
         SG->>SG: save best to localStorage
     end
     SG-->>U: show feedback panel (phase = feedback)
 
-    U->>SG: click "Next"
+    U->>SG: click "Next" (or "See results")
     alt lives remaining
         SG->>Page: fetchRound(seenIds + roundId)
         Note over SG,Page: repeats the fetch-round steps above
     else lives exhausted
-        SG-->>U: Game Over screen (phase = over)
+        SG-->>U: Game over screen (phase = over)
     end
 ```
 
-## ESPN roster sync (startup background job)
+Notes:
+
+- Each Endless or Mascot round token allows one guess, so the answer is always revealed with the guess response.
+- When the last life is lost, `StreakGame` sends `endless_end` or `mascot_end` to `POST /events` (fire and forget).
+- Mascot rounds pick a random college from an in-process cache of colleges grouped from `players` (cleared after each sync), not from the popularity tiers.
+
+## ESPN roster sync (background thread)
+
+The FastAPI lifespan in `main.py` connects the Mongo client and starts a daemon thread running `espn.sync_loop`, so the API serves requests immediately.
 
 ```mermaid
 sequenceDiagram
-    participant Main as main.py (startup)
+    participant Main as main.py (lifespan)
+    participant Thread as sync_loop thread
     participant DB as MongoDB (players)
-    participant Thread as background thread
     participant ESPN as ESPN Site API
 
-    Main->>DB: connect_db()
-    Main->>DB: needs_sync()? (newest players.updated_at)
-    DB-->>Main: stale / missing, or fresh
+    Main->>DB: connect_db() (lazy client, never blocks)
+    Main->>Thread: start espn.sync_loop (daemon)
+    Note over Main: API serves requests immediately,<br/>not blocked on indexes or sync
 
-    alt stale or missing (> 7 days or empty)
-        Main->>Thread: start sync_players() [daemon thread]
-        Note over Main: API serves requests immediately,\nnot blocked on sync
+    loop every SYNC_CHECK_INTERVAL_HOURS (default 6 h), 5 min after a failure
+        Thread->>DB: ensure_indexes_once() (retried until it succeeds)
+        Thread->>DB: needs_sync()? (newest ESPN players.updated_at)
+        DB-->>Thread: stale / missing, or fresh
 
-        Thread->>ESPN: GET teams (NBA, NFL)
-        ESPN-->>Thread: team ids
+        alt stale or missing (older than 7 days or empty)
+            Thread->>ESPN: GET teams (NBA, NFL)
+            ESPN-->>Thread: team ids
 
-        par per team (16-worker thread pool)
-            Thread->>ESPN: GET /teams/{id}/roster
-            ESPN-->>Thread: athletes[]
+            par per team (16-worker thread pool)
+                Thread->>ESPN: GET /teams/{id}/roster
+                ESPN-->>Thread: athletes[]
+                Thread->>ESPN: GET team depth chart
+                ESPN-->>Thread: depth ranks (stored ranks reused if this fails)
+            end
+
+            Thread->>Thread: keep athletes with a college on record
+
+            par per distinct college (same pool)
+                Thread->>ESPN: GET college-football / college-basketball team
+                ESPN-->>Thread: colors, conference, display name
+            end
+
+            Thread->>Thread: build player documents + popularity score and tier<br/>(depth rank, salary, experience, position, curated stars)
+            Thread->>DB: ensure_indexes() (unique espn_id before upserting)
+            Thread->>DB: bulk upsert by espn_id (active: true, last_sync_id)
+            alt sync complete (all teams and rosters loaded, at least 80% of previous count)
+                Thread->>DB: mark players missing from this sync active: false
+            else partial sync
+                Thread->>Thread: keep missing players active
+            end
+            Thread->>DB: delete_many(source != "espn")
+            Note over DB: drops the hand-seeded sample players
+            Thread->>Thread: clear college + candidate caches
+        else fresh data already present
+            Thread->>Thread: skip sync
         end
-
-        Thread->>Thread: keep athletes with a college on record
-
-        par per distinct college
-            Thread->>ESPN: GET college-football / college-basketball team
-            ESPN-->>Thread: colors, conference, mascot, logo
-        end
-
-        Thread->>Thread: build player documents
-        Thread->>DB: bulk upsert by espn_id
-        Thread->>DB: create indexes (espn_id unique, league+experience)
-        Thread->>DB: delete_many(source != "espn")
-        Note over DB: drops the hand-seeded sample players
-    else fresh data already present
-        Main->>Main: skip sync
     end
 ```
+
+Notes:
+
+- Indexes (`ensure_indexes` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py)): `players` on `espn_id` (unique, sparse), `league + experience`, `college_espn_id`, `college_mascot`, `source + updated_at`, and `daily_challenges` on `kind + date` (unique). The analytics writer adds its own TTL index on `events`.
+- Inactive players are kept, not deleted, so past daily challenges still resolve, but they are never picked again.
+- A sync lock means only one sync runs at a time; a second request while one runs is skipped.

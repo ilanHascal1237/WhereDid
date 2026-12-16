@@ -18,7 +18,11 @@ Each day features a new mystery player that users must guess using strategic hin
 | --- | --- |
 | ![Endless mode](images/endless-mode.png) | ![Mascot mode](images/mascot-mode.png) |
 
-Earlier versions of the UI are kept in [images/archive](images/archive) for reference.
+| Dark theme | Stats |
+| --- | --- |
+| ![Daily mode, dark theme](images/daily-mode-dark.png) | ![Stats](images/stats.png) |
+
+These are generated with Playwright against real ESPN data (`cd frontend && npm run screenshots`; see [docs/testing.md](docs/testing.md#screenshots)). Earlier versions of the UI are kept in [images/archive](images/archive) and [images/ui-pass](images/ui-pass) for reference.
 
 ## Features
 
@@ -43,7 +47,6 @@ Player hints are about the college: colors, then conference, then mascot.
 ### Planned Enhancements
 
 - Leaderboards
-- Social sharing of results
 - Player filtering by team, position, era, etc.
 - Additional sports integration
 
@@ -68,12 +71,11 @@ Set `AUTO_SYNC=false` in `backend/.env` to turn off the startup sync. `scripts/s
 
 ## Tech Stack
 
-- **Frontend**: React 18 + TypeScript
-- **Frontend Build Tool**: Vite
-- **Frontend HTTP Client**: Axios
-- **Backend**: FastAPI (Python)
-- **Database**: MongoDB
-- **Styling**: CSS3
+- **Frontend**: React 19 + TypeScript, built with Vite 8, Axios for HTTP, plain CSS
+- **Backend**: FastAPI (Python 3.15), one uvicorn worker
+- **Database**: MongoDB (Atlas M0 in production)
+- **Tests**: pytest, Vitest, Playwright
+- **Hosting**: Cloudflare Pages (frontend), Render (API, Docker), MongoDB Atlas
 
 ## Getting Started
 
@@ -100,7 +102,7 @@ cd frontend
 npm install
 ```
 
-Optionally create `frontend/.env.local` with `VITE_API_URL=http://127.0.0.1:8000` to point the app at a different API. See [frontend/.env.example](frontend/.env.example). Backend settings are documented in [backend/.env.example](backend/.env.example).
+In development the app calls `http://127.0.0.1:8000`. To point it at a different API, create `frontend/.env.local` with `VITE_API_URL=...`. A production build (`npm run build`) fails without `VITE_API_URL`. See [frontend/.env.example](frontend/.env.example). Backend settings are documented in [backend/.env.example](backend/.env.example).
 
 ### Running the Project
 
@@ -119,7 +121,7 @@ Optionally create `frontend/.env.local` with `VITE_API_URL=http://127.0.0.1:8000
 ### Build for Production
 
 ```bash
-cd frontend && npm run build        # static site in frontend/dist
+cd frontend && VITE_API_URL=https://your-api.example.com npm run build   # static site in frontend/dist
 cd backend && python main.py        # or: docker build -t wheredid-api backend
 ```
 
@@ -127,56 +129,83 @@ Run the API with **exactly one worker**. The ESPN sync loop and the rate-limit t
 
 ### API Overview
 
+Interactive docs are at `/docs` in development (turned off in production).
+
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /game/daily-challenge?difficulty=` | Today's player (stable for the whole day) |
+| `GET /game/daily-challenge?difficulty=&date=` | Today's player (the same for everyone all day), plus a signed `roundToken`, `timeZone` and `nextResetAt` |
 | `GET /game/hints/{player_id}?difficulty=` | College hints for a player |
-| `POST /game/guess` | Check a college guess |
-| `GET /game/reveal/{player_id}` | Reveal the answer after a round ends |
-| `GET /game/endless/next?league=&difficulty=&exclude=` | Random player for Endless mode |
-| `GET /game/mascot/next?difficulty=&exclude=` | Random mascot for Mascot mode |
+| `POST /game/guess` | Check a college guess. Send the `round_token`; the reply carries the updated token, the outcome, and the answer once the round is over |
+| `GET /game/reveal/{player_id}?round_token=` | The answer, only for a finished round (403 otherwise) |
+| `GET /game/endless/next?league=&difficulty=&exclude=` | Random player for Endless mode, with hints and a round token |
+| `GET /game/mascot/next?difficulty=&exclude=` | Random mascot for Mascot mode, with a round token |
 | `POST /game/mascot/guess` | Check a mascot guess |
 | `GET /players/colleges?q=` | College name autocomplete |
+| `GET /players/search?q=` and `GET /players/{id}` | Player lookup (the answer is never included) |
+| `POST /events` | Anonymous gameplay analytics from the browser (see [docs/observability.md](docs/observability.md)) |
+| `GET /admin/*` | Owner-only admin data (`overview`, `metrics`, `logs`, `traces`, `analytics`), with `Authorization: Bearer $ADMIN_TOKEN`. The site shows it at `#admin` |
+| `GET /health`, `GET /ready` | Liveness (never touches the database) and readiness (database up and players loaded) |
+
+Round tokens keep the answer hidden until a round ends; see [docs/round-tokens.md](docs/round-tokens.md).
 
 ## Game Rules
 
 1. Each day a star NBA or NFL player is chosen as the daily mystery player (no repeats within 120 days). See [docs/gameplay.md](docs/gameplay.md) for how fame is scored.
 2. You get a limited number of guesses (based on difficulty) to name the college they attended.
-3. Hints are about the college: colors, conference and mascot. Harder modes show fewer.
+3. Hints are about the college: colors, conference and mascot. They stay hidden until you press "Show hint", and harder modes have fewer.
 4. Common variants are accepted: "University of Michigan", "Michigan" and "MICH" all count.
-5. When the round ends, the college and its logo are revealed. Progress and streaks are saved in your browser.
+5. When the round ends, the college and its logo are revealed, and Daily shows a result ticket with your streak and a "Copy result" button for sharing. Progress and streaks are saved in your browser, not in an account.
 
 ## Project Structure
 
 ```
 WhereDid/
-├── frontend/src/
-│   ├── components/   # GameBoard, StreakGame (endless/mascot loop), CollegeInput, PlayerCard, OptionPicker
-│   ├── pages/        # GamePage (daily), EndlessPage, MascotPage
-│   ├── services/     # API client + localStorage helpers
-│   └── types/
-└── backend/
-    ├── app/
-    │   ├── routes/       # /game and /players endpoints
-    │   ├── services/     # game logic; espn.py = ESPN ingestion
-    │   ├── models/
-    │   └── db/
-    ├── scripts/          # sync_players.py (ESPN), seed_players.py (offline sample)
-    └── main.py
+├── frontend/
+│   ├── src/
+│   │   ├── components/   # GameBoard, StreakGame (Endless/Mascot loop), ResultTicket, HintReveal,
+│   │   │                 # GuessList, CollegeInput, PlayerCard, InfoDialog (help + stats), Countdown
+│   │   ├── pages/        # GamePage (Daily), EndlessPage, MascotPage, admin/ (owner view at #admin)
+│   │   ├── services/     # API client, localStorage, stats and share text, analytics, theme
+│   │   └── types/
+│   ├── e2e/              # Playwright end-to-end tests and seed data
+│   ├── screenshots/      # Playwright script that regenerates images/ (npm run screenshots)
+│   └── public/_headers   # security headers (CSP) for Cloudflare Pages
+├── backend/
+│   ├── app/
+│   │   ├── routes/       # game, players, events (analytics), admin
+│   │   ├── services/     # game logic; espn.py = ESPN sync; popularity.py = fame score and tiers
+│   │   ├── analytics/    # batched event writer, aggregations for the admin view
+│   │   ├── observability/  # request logs, metrics and traces (in memory, optional OTLP)
+│   │   ├── roundtoken.py # signed round tokens
+│   │   ├── security.py   # rate limits, body size limit, security headers
+│   │   ├── config.py     # env var parsing and production checks
+│   │   ├── data/         # stars.json, hand-curated household names
+│   │   ├── models/
+│   │   └── db/
+│   ├── scripts/          # sync_players.py, seed_players.py, seed_e2e.py, backup_db.sh
+│   ├── tests/            # pytest
+│   ├── Dockerfile
+│   └── main.py
+├── docs/                 # architecture, deploy, hosting, security, testing, backlog...
+├── images/               # README screenshots
+├── render.yaml           # Render Blueprint for the API
+└── .github/workflows/    # CI, CodeQL, e2e
 ```
 
 ## Documentation
 
-Architecture, state machine and sequence diagrams (Mermaid) live in [docs/](docs/):
+Everything is in [docs/](docs/); start with [docs/README.md](docs/README.md). Outstanding work is tracked in [docs/backlog.md](docs/backlog.md).
 
-- [docs/architecture.md](docs/architecture.md)
-- [docs/state-diagrams.md](docs/state-diagrams.md)
-- [docs/sequence-diagrams.md](docs/sequence-diagrams.md)
-- [docs/gameplay.md](docs/gameplay.md): popularity score, tiers per mode, proposed UX changes
-- [docs/hosting.md](docs/hosting.md): hosting plan ($0: Cloudflare Pages + Render free + MongoDB Atlas M0)
-- [docs/deploy.md](docs/deploy.md): step-by-step deploy runbook, keep-alive, and post-deploy smoke test
-- [docs/design-system.md](docs/design-system.md): colors, type, spacing and components used by the frontend
-- [docs/testing.md](docs/testing.md): unit and end-to-end tests, seed data, debugging failures
+- [docs/architecture.md](docs/architecture.md), [state-diagrams.md](docs/state-diagrams.md), [sequence-diagrams.md](docs/sequence-diagrams.md): how the code fits together (Mermaid)
+- [docs/deployment-architecture.md](docs/deployment-architecture.md): the live deployment and how it scales, as diagrams
+- [docs/hosting.md](docs/hosting.md): why the $0 stack (Cloudflare Pages + Render free + Atlas M0), env vars, and when to scale up
+- [docs/deploy.md](docs/deploy.md): the go-live runbook, keep-alive and smoke test
+- [docs/backups.md](docs/backups.md) and [docs/data-migration.md](docs/data-migration.md): database exports, and moving hosts
+- [docs/security.md](docs/security.md) and [docs/round-tokens.md](docs/round-tokens.md): threat model and how answers stay hidden
+- [docs/observability.md](docs/observability.md): admin view, logs, metrics, traces and analytics
+- [docs/gameplay.md](docs/gameplay.md): popularity score and tiers per mode
+- [docs/design-system.md](docs/design-system.md): colors, type, spacing and components
+- [docs/testing.md](docs/testing.md): unit and end-to-end tests, and regenerating screenshots
 
 ## End-to-end tests
 
@@ -192,9 +221,9 @@ In CI they run on pull requests into `main` and can be started by hand from the 
 
 ## CI and Deployment
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.15 (no live MongoDB needed) and frontend `npm run lint` and `npm run build` on Node 20. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and on manual dispatch.
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.15 (no live MongoDB needed), frontend `npm run lint`, `npm test` (Vitest) and `npm run build` on Node 20, and `pip-audit` and `npm audit`. [.github/workflows/codeql.yml](.github/workflows/codeql.yml) runs CodeQL. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and on manual dispatch.
 
-Production runs the backend on Render's free tier (configured by [render.yaml](render.yaml), building `backend/Dockerfile`) and the frontend on Cloudflare Pages at <https://wheredid.pages.dev>, with data in MongoDB Atlas M0. An UptimeRobot monitor on `/health` keeps the free Render service awake. See [docs/deploy.md](docs/deploy.md).
+Production runs the backend on Render's free tier (configured by [render.yaml](render.yaml), building `backend/Dockerfile`) and the frontend on Cloudflare Pages at <https://wheredid.pages.dev>, with data in MongoDB Atlas M0. An UptimeRobot monitor on `/health` keeps the free Render service awake. Render deploys a `main` commit only after its GitHub checks pass; Pages deploys every push to `main`. See [docs/deploy.md](docs/deploy.md) and [docs/deployment-architecture.md](docs/deployment-architecture.md).
 
 ## Contributing
 
@@ -211,4 +240,4 @@ _To be updated_
 
 ---
 
-_Last updated: November 3, 2026_
+_Last updated: December 16, 2026_

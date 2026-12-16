@@ -71,4 +71,5 @@ The frontend (Cloudflare Pages) and backend (Render) deploy separately.
   Deploy the backend first, then the frontend soon after.
 - The new frontend works against the old backend: with no `roundToken` in a
   response, it falls back to tokenless guesses and the old reveal call.
-- Remove the tokenless path in the following release.
+- Remove the tokenless path in the following release. It's still present in
+  `backend/app/routes/game.py`; removal is tracked in `docs/backlog.md`.

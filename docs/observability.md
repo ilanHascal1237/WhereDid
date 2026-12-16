@@ -63,11 +63,11 @@ All in-memory data is bounded. The worst case is roughly 20-30 MB, typically und
 | Traces | 500 traces, max 100 spans each, plus the latest run of each background job |
 | Metrics | 1,024 samples × max 200 routes, plus 1,440 minute buckets |
 | Event queue | 2,000 pending events (extra events are dropped, never block) |
-| Rate limiters | 10,000 keys (least recently used are evicted) |
+| Rate limiters | 50,000 keys for the app-wide and guess limiters, 10,000 for the analytics limiter (older keys are evicted) |
 
 Requests to `/admin/*` are never traced, counted or kept in the log buffers, so the admin page's own polling doesn't push out real traffic. `/health` is counted in metrics but not traced.
 
-**In-memory logs, traces and metrics reset when the process restarts.** Free instances (Render's free tier, for example) sleep after about 15 minutes idle and restart on the next request, so these views cover "since the last wake-up". That's fine for spotting problems. Game analytics live in Mongo and survive restarts.
+**In-memory logs, traces and metrics reset when the process restarts.** Free instances (Render's free tier, for example) sleep after about 15 minutes idle; production is kept awake by UptimeRobot, but Render can still restart it at any time (and every deploy restarts it), so these views cover "since the last restart". That's fine for spotting problems. Game analytics live in Mongo and survive restarts.
 
 ## Game analytics
 
@@ -115,7 +115,7 @@ All are optional except `ADMIN_TOKEN`, which is needed to turn on the admin view
 | `ANALYTICS_MAX_EVENTS_PER_CLIENT_PER_DAY` | `500` | Per-client (IPv4 address or IPv6 /64) daily cap, so one client can't use up the daily cap. |
 | `ANALYTICS_MAX_STORED_EVENTS` | `1000000` | When the `events` collection holds this many documents (checked every 10 minutes), new events are dropped until the TTL frees space. Keeps a flood from filling Atlas M0. |
 | `ACCESS_LOG_JSON` | `false` | `true` adds a second JSON access line on stdout (the app already logs one line per request with `client_ip`). Records always go to the admin log buffer. |
-| `GAME_TZ` | server local time | Time zone for event dates. Same variable the hosting plan uses for the daily rollover. |
+| `GAME_TZ` | `America/New_York` | Time zone for event dates and the daily rollover. The API's config defaults to `America/New_York` (`backend/app/config.py`); the analytics code alone falls back to server local time if it's unset (`backend/app/analytics/events.py`). Production sets it in `render.yaml`. |
 | `GIT_SHA` / `RAILWAY_GIT_COMMIT_SHA` / `RENDER_GIT_COMMIT` | unset | Commit shown on the Overview tab. Render and Railway set theirs automatically. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Turns on OpenTelemetry export. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | unset | Auth header for the OTLP endpoint. |
@@ -155,7 +155,7 @@ The OTel packages are imported lazily and aren't in `requirements.txt`. If the e
 
 ### UptimeRobot (uptime ping)
 
-UptimeRobot's free plan includes 50 monitors at 5-minute intervals. Add an HTTP monitor on `https://<your-api>/health` with email alerts. On a free instance this also keeps the API from sleeping during the day, if you want that. Render's free tier still has a monthly hours cap, so check before pinging it around the clock.
+UptimeRobot's free plan includes 50 monitors at 5-minute intervals. Production uses it as the keep-alive: an HTTP(s) monitor on `https://<your-api>/health` every 5 minutes, plus a Keyword monitor on `/ready` every 30 minutes (see [deploy.md step 3](deploy.md#3-keep-alive-uptimerobot-free)). One free service kept awake all month stays within Render's 750 free hours, but a second awake service in the same workspace would not.
 
 ## For developers
 

@@ -14,7 +14,7 @@ Nothing here makes the game impossible to attack. The aim is to make cheap attac
 | `MONGODB_URL` | Full read/write access to the database | Render env var |
 | `ANALYTICS_SALT` | Lets the daily client hashes be linked back to client ids/IPs | Render env var (generated) |
 | Atlas data (512 MB M0) | Players, daily-challenge history (no backups on M0), analytics | Atlas, network-open to `0.0.0.0/0` |
-| Availability | One free Render instance: 0.1 CPU, 512 MB RAM, sleeps when idle | Render |
+| Availability | One free Render instance: 0.1 CPU, 512 MB RAM. UptimeRobot pings `/health` every 5 minutes to keep it awake; it sleeps after 15 idle minutes if that stops | Render |
 | The code and build pipeline | A poisoned dependency or action runs with access to the repo and the deploy | GitHub, npm, PyPI, Docker Hub |
 
 ## Attackers
@@ -219,11 +219,11 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
   - The owner has no WAF or rate-limit rules on `*.onrender.com`, which is Render's Cloudflare, not the owner's.
   - Slow-header attacks are left to that edge, since uvicorn has no header-read timeout.
 - **R5. Admin lockout as a nuisance.** The global failure cap means anyone can lock the admin view (not the game) for a few minutes by sending bad tokens. That's the price of stopping IP-rotating brute force. If it happens, the same data is in Render's logs.
-- **R6. Atlas is open to `0.0.0.0/0`.** The password is the only barrier, so it must be long, random and scoped to `readWrite` on `wheredid` (see the checklist). M0 has no backups.
+- **R6. Atlas is open to `0.0.0.0/0`.** The password is the only barrier, so it must be long, random and scoped to `readWrite` on `wheredid` (see the checklist). M0 has no Atlas backups; manual ones come from `backend/scripts/backup_db.sh` (see [backups.md](backups.md)).
 - **R7. The admin token lives in the browser** (`sessionStorage`) while the `#admin` tab is open. An XSS on the site would expose it. The CSP makes that hard, and since 2026-12-15 `connect-src` allows only the API's own origin, so injected script can't send the token to an attacker's Render service.
 - **R8. Dependencies.**
   - `requirements.txt` pins direct dependencies only. Transitive ones (starlette, anyio, ...) float, and there are no hashes. Moving to `pip-compile --generate-hashes` would close that gap.
-  - The remaining npm advisories are in dev tooling (vite, vitest, eslint, esbuild). They need major upgrades, affect only local dev and CI, and are reported, not blocking.
+  - PR #20 (2026-12-16) did the major upgrades (React 19, Vite 8, vitest 4, ESLint 10). `npm audit --omit=dev` reports nothing; the full `npm audit` reports one moderate advisory in `semver` (a dev-only transitive dependency, fixable with `npm audit fix`). Dev-only advisories affect only local dev and CI, and are reported, not blocking.
   - CodeQL is free only for public repositories.
 - **R9. Third parties in the path:** ESPN data (rendered as escaped text, images limited by CSP), Google Fonts (a CSS and font request from every visitor) and Cloudflare/Render logs (which may record request URLs, including `/game/reveal?round_token=…`. Those tokens only belong to finished rounds, so they're low value).
 
@@ -237,10 +237,10 @@ Steps only you can take, roughly in order of value.
 
 ### MongoDB Atlas
 
-- [x] **[YOU]** **Database Access:** use a dedicated user (for example `wheredid-api`) with a **custom role of `readWrite` on the `wheredid` database only**. Don't use `atlasAdmin` or "Read and write to any database". Done: `wheredid-app` has `readWrite@wheredid` only (verified 2026-12-15).
+- [x] **[YOU]** **Database Access:** use a dedicated user (for example `wheredid-app`) with a **custom role of `readWrite` on the `wheredid` database only**. Don't use `atlasAdmin` or "Read and write to any database". Done: `wheredid-app` has `readWrite@wheredid` only (verified 2026-12-15).
 - [ ] **[YOU]** Give it a generated password of at least 32 characters, from your password manager or `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. URL-encode it in `MONGODB_URL` if it contains special characters.
 - [x] **[YOU]** Keep TLS on. `mongodb+srv://` strings use TLS by default, so don't add `tls=false` or `tlsAllowInvalidCertificates`. Verified 2026-12-15: `mongodb+srv://`, no TLS-weakening options.
-- [ ] **[YOU]** Turn on Atlas alerts for storage near its limit and for connection spikes, and take an occasional `mongodump` (M0 has no backups; see [deploy.md](deploy.md#rollback)).
+- [ ] **[YOU]** Turn on Atlas alerts for storage near its limit and for connection spikes, and take regular backups with `backend/scripts/backup_db.sh` (M0 has no Atlas backups; see [backups.md](backups.md)).
 
 ### GitHub
 

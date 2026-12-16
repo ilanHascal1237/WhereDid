@@ -2,77 +2,129 @@
 
 ## System overview
 
-React talks to FastAPI over REST; FastAPI is the only thing that talks to MongoDB. Player data itself originates from ESPN's public site API and is pulled in by a background sync job, not supplied by the user.
+React talks to FastAPI over REST; FastAPI is the only thing that talks to MongoDB. Player data itself originates from ESPN's public site API and is pulled in by a background sync job, not supplied by the user. In production the static React build is served by Cloudflare Pages, the API runs as one Docker container on Render (whose edge is Cloudflare), and the data lives in MongoDB Atlas (see [hosting.md](hosting.md)).
 
 ```mermaid
 flowchart TB
-    subgraph Browser["Browser"]
-        UI["React app (Vite)\nApp / GamePage / EndlessPage / MascotPage"]
-        LS[("localStorage\nstreak, best scores, difficulty, in-progress daily state")]
+    subgraph Browser["Browser (served by Cloudflare Pages)"]
+        UI["React app (Vite)<br/>GamePage / EndlessPage / MascotPage<br/>AdminPage at #admin"]
+        LS[("localStorage<br/>daily game state incl. round token,<br/>dailyResults, streak, best scores,<br/>settings, client id")]
         UI <--> LS
     end
 
-    subgraph Backend["FastAPI backend (uvicorn)"]
-        Routes["Routes\n/game/*, /players/*"]
-        Services["Services\nGameService, MascotService"]
-        Sync["espn.py\nbackground sync loop\n(startup + every 6 h if stale)"]
+    subgraph Backend["FastAPI backend (Render, one uvicorn worker)"]
+        MW["Middleware<br/>security headers, CORS,<br/>body-size limit, per-client rate limits,<br/>request metrics + traces"]
+        Routes["Routes<br/>/game/*, /players/*, /events,<br/>/admin/* (bearer token), /health, /ready"]
+        Services["Services<br/>GameService, MascotService,<br/>popularity (tiers + weighted picks)"]
+        Tokens["roundtoken.py<br/>HMAC-signed round state"]
+        Analytics["analytics<br/>queued event writer (thread)"]
+        Obs["observability<br/>in-memory ring buffers,<br/>optional OTLP export"]
+        Sync["espn.py sync_loop (thread)<br/>indexes, then sync if stale<br/>(checked every 6 h)"]
+        MW --> Routes
         Routes --> Services
+        Routes --> Tokens
+        Routes --> Analytics
     end
 
-    subgraph Mongo["MongoDB"]
+    subgraph Mongo["MongoDB Atlas"]
         Players[("players")]
         Challenges[("daily_challenges")]
+        Events[("events (TTL)")]
+        Meta[("analytics_meta")]
     end
 
-    ESPN["ESPN Site API\nsite.api.espn.com"]
+    ESPN["ESPN Site API<br/>site.api.espn.com"]
+    OTLP["OTLP collector<br/>(optional)"]
 
-    UI -- "HTTPS / JSON (axios)" --> Routes
+    UI -- "HTTPS / JSON (axios, fetch for /events)" --> MW
     Services --> Players
     Services --> Challenges
-    Sync -- "fetch rosters + college info" --> ESPN
-    Sync -- "bulk upsert by espn_id" --> Players
+    Analytics --> Events
+    Analytics --> Meta
+    Obs -.-> OTLP
+    Sync -- "fetch rosters, depth charts,<br/>college info" --> ESPN
+    Sync -- "bulk upsert by espn_id,<br/>mark missing players inactive" --> Players
 ```
 
 Notes:
 
 - Configuration comes from environment variables, parsed and validated in [backend/app/config.py](../backend/app/config.py). See [hosting.md](hosting.md#environment-variables) for the list.
-- `GET /health` is liveness only; `GET /ready` checks Mongo and that player data exists. Indexes are created on startup by `ensure_indexes()` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py).
+- `GET /health` is liveness only; `GET /ready` checks Mongo and that player data exists. Indexes are created by `ensure_indexes_once()` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py), called at the start of each pass of the background sync loop (retried until it succeeds), so startup never blocks on Mongo.
 - The daily puzzle date is "today" in `GAME_TZ` (default America/New_York), not the server's clock.
-- `POST /game/guess` and `POST /game/mascot/guess` are rate limited per IP in memory ([backend/app/ratelimit.py](../backend/app/ratelimit.py)), which assumes a single instance.
+- Rate limits are in memory and per process, which assumes a single instance. Every route except `/health` gets a per-client limit (`RATE_LIMIT_PER_MINUTE`, default 300), and the heavy routes (daily challenge, endless/mascot next, player search, colleges, `/ready`) a tighter one (`HEAVY_RATE_LIMIT_PER_MINUTE`, default 60), in [backend/app/security.py](../backend/app/security.py). `POST /game/guess` and `POST /game/mascot/guess` also have their own limit (`GUESS_RATE_LIMIT_PER_MINUTE`, default 30) in [backend/app/ratelimit.py](../backend/app/ratelimit.py), `POST /events` has its own limit, and repeated failed admin logins are locked out. Clients are keyed by IPv4 address or IPv6 /64.
+- Each round (Daily, Endless, Mascot) hands the client an HMAC-signed round token holding the round's state; guesses send it back and the answer is only revealed once the round is over. Nothing is stored server-side. See [round-tokens.md](round-tokens.md).
 - The frontend never talks to ESPN or Mongo directly; all of that is hidden behind the FastAPI routes.
-- `localStorage` is purely a client-side convenience (resume today's game, remember streak/best scores/settings) — it is not a source of truth for game data, which always comes from the backend.
+- `localStorage` is a client-side convenience: it resumes today's game (including its round token and revealed hints), keeps finished results (`wheredid:dailyResults`), streak, best scores and settings, and an anonymous client id (`wheredid:cid`) sent with analytics. It is not a source of truth for game data, which always comes from the backend.
+- Analytics: the guess routes record per-guess events server-side, and the browser sends a few outcome events (`daily_start`, `daily_finish`, `endless_end`, `mascot_end`) to `POST /events`. Events are queued in memory and batch-inserted by a thread into `events`, which expires them with a TTL index; `analytics_meta` holds the hashing salt. Observability (metrics, logs, traces) lives in in-memory ring buffers shown on the admin page. See [observability.md](observability.md).
 
 ## Backend module layering
 
 ```mermaid
 flowchart LR
+    main["main.py<br/>app, middleware, /health, /ready,<br/>lifespan starts sync thread"]
+
     subgraph routes["app/routes"]
-        game_r["game.py\n/game/daily-challenge\n/game/hints/{id}\n/game/guess\n/game/endless/next\n/game/mascot/next\n/game/mascot/guess\n/game/reveal/{id}"]
-        players_r["players.py\n/players/search\n/players/colleges\n/players/{id}"]
+        game_r["game.py<br/>/game/daily-challenge<br/>/game/hints/{id}<br/>/game/guess<br/>/game/endless/next<br/>/game/mascot/next<br/>/game/mascot/guess<br/>/game/reveal/{id}"]
+        players_r["players.py<br/>/players/search<br/>/players/colleges<br/>/players/{id}"]
+        events_r["events.py<br/>POST /events"]
+        admin_r["admin.py<br/>/admin/overview, metrics,<br/>logs, traces, analytics"]
+    end
+
+    subgraph core["app (top level)"]
+        config["config.py<br/>settings from env"]
+        security["security.py<br/>headers, body limit,<br/>per-client rate limits"]
+        ratelimit["ratelimit.py<br/>client IP, guess limit"]
+        roundtoken["roundtoken.py<br/>issue / verify / record_guess"]
     end
 
     subgraph services["app/services"]
-        game_s["GameService\ndaily pick, random pick,\nhints, guess checking"]
-        mascot_s["MascotService\nmascot round + guess checking"]
-        helpers["public_player / public_college\ndifficulty_rules\n(answer normalization)"]
-        espn_s["espn.py\nsync_players / needs_sync\nsync_loop (locked)"]
+        game_s["GameService<br/>daily pick, random pick,<br/>hints, guess checking"]
+        mascot_s["MascotService<br/>mascot round + guess checking"]
+        helpers["public_player / public_college<br/>difficulty_rules<br/>(answer normalization)"]
+        pop_s["popularity.py<br/>tier scoring, weighted picks,<br/>candidate cache"]
+        espn_s["espn.py<br/>sync_players / needs_sync<br/>sync_loop (locked)"]
+    end
+
+    subgraph analytics["app/analytics"]
+        hooks["hooks.py<br/>record_guess / record_mascot_guess"]
+        store["store.py<br/>EventWriter queue + thread"]
+        aggr["aggregations.py<br/>admin reports"]
+    end
+
+    subgraph obs["app/observability"]
+        obs_m["middleware, metrics,<br/>logs, tracing (ring buffers),<br/>otel (optional)"]
     end
 
     subgraph db["app/db"]
-        mongo["MongoDB class\n+ collection getters"]
+        mongo["MongoDB class<br/>+ collection getters<br/>+ ensure_indexes"]
     end
 
     subgraph models["app/models"]
-        pyd["Pydantic request/response\nmodels"]
+        pyd["Pydantic request/response<br/>models"]
     end
 
+    main --> security
+    main --> obs_m
+    main --> espn_s
     game_r --> game_s
     game_r --> mascot_s
     game_r --> helpers
+    game_r --> roundtoken
+    game_r --> ratelimit
+    game_r --> hooks
     players_r --> mongo
     players_r --> helpers
+    events_r --> store
+    admin_r --> obs_m
+    admin_r --> aggr
+    hooks --> store
+    store --> mongo
+    aggr --> mongo
+    game_s --> pop_s
     game_s --> mongo
     mascot_s --> mongo
+    espn_s --> pop_s
     espn_s --> mongo
+    security --> ratelimit
     game_r -.-> pyd
 ```

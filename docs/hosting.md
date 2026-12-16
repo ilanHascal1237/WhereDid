@@ -1,12 +1,12 @@
 # Hosting plan
 
-_Proposal as of 2026-11-04, sized for about 1,000 users. Updated 2026-12-15: the owner picked the $0 stack. Deployed 2026-12-15. Growth to 50–100K players is covered in [When to scale up](#when-to-scale-up). Setup steps are in [deploy.md](deploy.md)._
+_Written 2026-11-04 as a proposal sized for about 1,000 users. The owner picked the $0 stack, and it has been live since 2026-12-15. Growth to 50–100K players is covered in [When to scale up](#when-to-scale-up). Setup steps are in [deploy.md](deploy.md)._
 
 ## Recommendation
 
 Host the frontend on **Cloudflare Pages** (<https://wheredid.pages.dev>), the FastAPI backend as one Docker container on **Render's free web service** ([`render.yaml`](../render.yaml)), and the data on a free **MongoDB Atlas M0** cluster. A free **UptimeRobot** monitor pings `/health` every 5 minutes so Render never puts the service to sleep. Expected cost: **$0/month**, plus an optional domain at about $10–12/year.
 
-This keeps the code almost unchanged: the background ESPN sync, in-memory caches and FastAPI startup all work as they do locally, as long as the process stays awake (that's the pinger's job). The backend code changes this plan needs are done (see [Changes needed](#changes-needed)); what remains is account setup and configuration. Prices are approximate, written from memory rather than looked up. Check each provider's pricing page before signing up.
+This keeps the code almost unchanged: the background ESPN sync, in-memory caches and FastAPI startup all work as they do locally, as long as the process stays awake (that's the pinger's job). The backend code changes this plan needed are done (see [Changes needed](#changes-needed)), and the accounts and configuration were set up on 2026-12-15 ([deploy.md](deploy.md)). The prices in the options table were written from memory; the ones in [When to scale up](#when-to-scale-up) were checked in December 2026. Check each provider's pricing page before changing plans.
 
 ## What 1K users needs
 
@@ -63,7 +63,7 @@ The backend changes are done (backend items below); the rest is configuration.
 1. **Pin the daily puzzle to a time zone.** Done. "Today" is computed in `GAME_TZ` (default `America/New_York`) with `zoneinfo`, independent of the host's TZ ([backend/app/services/\_\_init\_\_.py](../backend/app/services/__init__.py), `game_today`). `tzdata` is a dependency so this works on slim images. The `date` query parameter is now validated: malformed dates, dates before 2025-01-01 and future dates return 400.
 2. **Run one worker, not four.** Done. The Dockerfile runs a single `uvicorn` worker bound to `$PORT`. Startup work (Mongo client, index build, ESPN sync) moved from import time into FastAPI's lifespan, and the sync is guarded by a lock. Don't run several workers (for example `gunicorn -w 4`): each would run its own sync loop and rate-limit table.
 3. **Set the CORS origin.** Done in code. `FRONTEND_URL` accepts a comma-separated list (for example `https://wheredid.pages.dev,https://wheredid.com`); `FRONTEND_URLS` and `CORS_ORIGINS` are accepted aliases. With `APP_ENV=production` (the Docker default, and automatic on Render and Railway) localhost origins are dropped, `*` is rejected, and the app refuses to start without an origin or `MONGODB_URL`.
-4. **Point the frontend at the API.** Set `VITE_API_URL` to the Render URL in Cloudflare Pages' build settings. It's baked in at build time, so changing it means rebuilding the site.
+4. **Point the frontend at the API.** Done: `VITE_API_URL=https://wheredid-api.onrender.com` is set in Cloudflare Pages for Production and Preview. It's baked in at build time, so changing it means rebuilding the site. A production build fails without it, and on Pages its origin must also be in the CSP `connect-src` in `frontend/public/_headers` (`vite.config.ts` checks both).
 5. **Pin the Python version.** Done: `backend/.python-version` is 3.15 and the Dockerfile uses `python:3.15-slim`.
 6. **Health checks.** `GET /health` is a liveness probe that never touches the database. Render's health check (`healthCheckPath` in `render.yaml`) and the UptimeRobot keep-alive both use it. `GET /ready` returns 200 only when Mongo answers and player data exists (503 otherwise), with sync status in the body: point an alerting monitor at it.
 7. **Keep rosters fresh.** Done. With `AUTO_SYNC=true` the app checks staleness at startup and every `SYNC_CHECK_INTERVAL_HOURS` (default 6), and re-syncs when data is older than 7 days. Previously the sync only ran at process start, so an always-on container would never refresh.
@@ -83,10 +83,11 @@ The backend changes are done (backend items below); the rest is configuration.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `APP_ENV` | `development` (`production` in Docker, and on Render/Railway) | Production requires `MONGODB_URL` and `FRONTEND_URL`, rejects `FRONTEND_URL=*`, and switches to JSON logs |
+| `APP_ENV` | `development` (`production` in Docker, and on Render/Railway) | Production requires `MONGODB_URL`, `ROUND_TOKEN_SECRET` and `FRONTEND_URL`, rejects `FRONTEND_URL=*`, and switches to JSON logs |
 | `MONGODB_URL` | `mongodb://localhost:27017` | **Required in production.** Atlas `mongodb+srv://` string |
 | `DATABASE_NAME` | `wheredid` | |
-| `FRONTEND_URL` | none | **Required in production.** Comma-separated origins. `FRONTEND_URLS`, `CORS_ORIGINS` are aliases |
+| `FRONTEND_URL` | none | **Required in production.** Comma-separated origins. `FRONTEND_URLS`, `CORS_ORIGINS` are aliases. `render.yaml` sets the site and the `maxbranch` preview |
+| `ROUND_TOKEN_SECRET` | none | **Required in production**, at least 32 characters. Signs round tokens ([round-tokens.md](round-tokens.md)). Render generates it (`generateValue` in `render.yaml`) |
 | `GAME_TZ` | `America/New_York` | IANA zone the daily puzzle rolls over in |
 | `AUTO_SYNC` | `true` | Run the ESPN sync loop |
 | `SYNC_CHECK_INTERVAL_HOURS` | `6` | How often to check whether data is older than 7 days |
@@ -103,18 +104,20 @@ The backend changes are done (backend items below); the rest is configuration.
 | `HEAVY_RATE_LIMIT_PER_MINUTE` | `60` | Tighter per-client limit on the routes that do the most database work (daily, endless, mascot, search, colleges, `/ready`). `0` disables |
 | `MAX_REQUEST_BODY_BYTES` | `16384` | Larger request bodies get 413 |
 
+`render.yaml` sets `GUESS_RATE_LIMIT_PER_MINUTE=60` in production. Analytics (`ANALYTICS_*`), the extra access log (`ACCESS_LOG_JSON`), OpenTelemetry export (`OTEL_*`) and the commit shown in the admin view (`GIT_SHA`; Render sets `RENDER_GIT_COMMIT` itself) are listed in [observability.md](observability.md#environment-variables).
+
 ## Deployment checklist
 
-About an afternoon of work. Full steps are in [deploy.md](deploy.md).
+Done on 2026-12-15, except the parts of the smoke test still listed in [backlog.md](backlog.md) and the optional domain. Full steps are in [deploy.md](deploy.md).
 
-- [ ] **Atlas:** create a free M0 cluster in AWS us-east-1 (same region as `render.yaml`'s `virginia`).
-- [ ] **Atlas:** add a database user with a strong password, and allow network access from `0.0.0.0/0` (Render's outbound IPs are shared and can change).
+- [x] **Atlas:** create a free M0 cluster in AWS us-east-1 (same region as `render.yaml`'s `virginia`).
+- [x] **Atlas:** add a database user with a strong password, and allow network access from `0.0.0.0/0` (Render's outbound IPs are shared and can change).
 - [x] **Code:** time-zone fix, Python pin, Dockerfile, health/readiness checks, `render.yaml` (merge to `main` when reviewed).
-- [ ] **Render:** New > Blueprint from the repo; paste `MONGODB_URL` when prompted. Everything else comes from `render.yaml`.
-- [ ] **Render:** watch the logs for "ESPN sync finished", then check `/ready` (should be 200 with `players` around 2,600) and `/game/daily-challenge`.
-- [ ] **UptimeRobot:** HTTP monitor on `/health` every 5 minutes (keeps the free service awake); optionally a second one on `/ready` with alerts.
-- [ ] **Cloudflare Pages:** connect the repo, with root `frontend`, build `npm run build`, output `dist`, and `VITE_API_URL` set to the Render URL.
-- [ ] **Verify** `client_ip` in Render's logs matches your own IP ([deploy.md step 6](deploy.md#6-verify-the-client-ip-rate-limiting)).
+- [x] **Render:** New > Blueprint from the repo; paste `MONGODB_URL` when prompted. Everything else comes from `render.yaml`.
+- [x] **Render:** watch the logs for "ESPN sync finished", then check `/ready` (should be 200 with `players` around 2,600) and `/game/daily-challenge`.
+- [x] **UptimeRobot:** HTTP monitor on `/health` every 5 minutes (keeps the free service awake); optionally a second one on `/ready` with alerts.
+- [x] **Cloudflare Pages:** connect the repo, with root `frontend`, build `npm run build`, output `dist`, and `VITE_API_URL` set to the Render URL.
+- [x] **Verify** `client_ip` in Render's logs matches your own IP ([deploy.md step 6](deploy.md#6-verify-the-client-ip-rate-limiting)).
 - [ ] **Smoke test:** play Daily, Endless and Mascot on desktop and phone, and confirm no CORS errors in the browser console.
 - [ ] **Optional:** buy a domain, point it at Pages (site) and Render (`api.` subdomain), and update `FRONTEND_URL` and `VITE_API_URL`.
 
@@ -132,7 +135,7 @@ The biggest risk is ESPN, not the hosting: the whole dataset depends on an unoff
 
 - **ESPN API is unofficial.** It can change shape or start blocking cloud IPs without notice. The app already keeps the last good data in Mongo, so a failed sync leaves the game playable on stale rosters. Watch the sync logs after each weekly run.
 - **Hotlinked logos.** College logos load straight from ESPN's servers. If ESPN blocks hotlinking, logos break but the game still works.
-- **Atlas M0 is shared.** There is no backup or SLA on the free tier. Export the `players` and `daily_challenges` collections now and then (`mongodump`), mainly to keep past daily picks.
+- **Atlas M0 is shared.** There is no backup or SLA on the free tier. `backend/scripts/backup_db.sh` takes a `mongodump` export, mainly to keep past daily picks; see [backups.md](backups.md).
 - **Atlas pauses idle clusters.** Free clusters can be paused after a long stretch with no connections. Steady daily traffic and the API's 6-hourly sync check avoid that.
 - **The keep-alive is load-bearing.** If the UptimeRobot monitor stops, Render spins the API down after 15 idle minutes: the first visitor waits about a minute, and the weekly sync only runs while someone is playing. Render may also change or end its free plan; the [Railway alternative](#railway-alternative) is the fallback.
 - **Open question: which time zone?** US Eastern midnight is assumed. Pick whatever matches most of your players.
