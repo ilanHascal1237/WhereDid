@@ -80,6 +80,19 @@ _Last updated: 2026-12-15._
   - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
 - [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
+- [ ] **AI review and test agents in CI.** Two new stages on PRs from `maxbranch` into `main`, before a human merges:
+  1. **Code review agent.** It reviews the PR diff for bugs, security problems and broken repo conventions, posts its findings as review comments, and pushes fixes as **separate commits on `maxbranch`**, each explaining what it fixed. Example: the Claude Code GitHub Action (`anthropics/claude-code-action`) with a review prompt.
+  2. **Test agent,** running after the review stage. It writes or extends tests for the changed code (unit, API, and e2e where the UI changed), then runs the full regression suite: pytest, vitest, Playwright, and the axe scan. The PR can't merge unless everything passes, so it becomes a required check in branch protection.
+
+  Security guardrails, since this is a public repo and a code-changing agent is a new attack surface:
+  - run only on PRs from branches in this repo, never on forks (no `pull_request_target` with untrusted code)
+  - least-privilege workflow token: `contents: write` and `pull-requests: write` on the PR branch only
+  - never let it touch `main`, deploy, or read production secrets (the API key goes in an Actions secret scoped to these jobs)
+  - treat PR text, issues and code comments as untrusted input, because they can contain prompt injection
+  - its commits go through the same required checks and a human merge as any other. It can't approve or merge its own changes, and branch protection stays as it is.
+  - cap its runtime and cost per run, and make it easy to turn off with a repo variable
+
+  Start with review comments only. Turn on automatic fix commits once its findings have proved accurate on a few PRs.
 - [ ] **Run e2e on a schedule against `maxbranch`** (e.g. nightly), so breakage is caught before the PR into `main`, without slowing every push.
 - [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before. The full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. They're style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
 
