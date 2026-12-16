@@ -72,6 +72,8 @@ flowchart LR
     RenderDeploy --> API["wheredid-api.onrender.com"]
 ```
 
+[ci.md](ci.md) shows which workflows and checks run on each event, and what the AI agents do on a release PR.
+
 The Pages deploy isn't gated on CI yet (see the CI/CD section of the backlog).
 
 ## 3. Phase 1: paid instance and in-memory cache (~5-10K players)
