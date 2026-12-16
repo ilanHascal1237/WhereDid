@@ -86,7 +86,7 @@ _Last updated: 2026-12-16._
   - a tier badge in Endless
   - "Did you know" facts on reveal
 - [ ] **Coverage reports.** Publish pytest and vitest coverage on PRs and track the trend; don't block on a threshold at first.
-- [ ] **Faster CI.** Cache Playwright browsers and pip/npm, run backend and frontend jobs in parallel, and skip jobs when only docs changed (path filters).
+- [ ] **Skip e2e on docs-only PRs (optional).** Measured on 2026-12-16: CI isn't slow. Jobs start within seconds, caches hit, jobs already run in parallel, and push to all checks green takes about 2 minutes (63 s without e2e). Skipping e2e when only `docs/` or `*.md` changed would save about 55 s per docs PR. It can't be a `paths:` filter, because `Playwright (Chromium)` is a required check and would stay pending; it needs a first step in the job that checks the changed files and exits early with success. Small gain, so only if docs PRs start to feel slow.
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
 - [ ] **Changelog, release tags and a revert guide.** There's no record today of what each release to `main` shipped, apart from PR titles and git history.
   - Add a `CHANGELOG.md` with one entry per merge into `main`: date, PR number, merge commit, what changed in plain words, and anything a revert would need to know (data or config changes, env vars, one-way migrations).
