@@ -6,7 +6,7 @@
 | Frontend unit tests | `frontend/src/**/*.test.{ts,tsx}` | `cd frontend && npm test` | every push and PR (`ci.yml`) |
 | End-to-end (browser) | `frontend/e2e/` | `cd frontend && npm run test:e2e` | PRs into `main`, and by hand (`e2e.yml`) |
 
-On PRs into `main` and `maxbranch` from branches in this repo, an AI test agent also writes tests for the change and runs all three suites, Playwright included, with them (`ai-tests.yml`). An AI review agent comments on the PR first. See [ci-agents.md](ci-agents.md).
+On same-repo PRs into `main` and `maxbranch`, `ai-tests.yml` also runs all three suites, Playwright included. On PRs into `main`, an AI review agent first comments on the PR, and an AI test agent writes tests for the change that run with them. See [ci-agents.md](ci-agents.md).
 
 ## End-to-end tests
 

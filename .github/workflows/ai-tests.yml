@@ -22,7 +22,8 @@ permissions: {}
 jobs:
   write-tests:
     name: Write tests
-    if: vars.AI_REVIEW_ENABLED != 'false'
+    # Like the review agent, only on PRs into main, to save API spend.
+    if: github.base_ref == 'main' && vars.AI_REVIEW_ENABLED != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
