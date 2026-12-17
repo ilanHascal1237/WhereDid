@@ -1,0 +1,10 @@
+# Optional: OpenTelemetry trace export (Grafana Cloud free tier, Honeycomb, ...).
+# Only needed when OTEL_EXPORTER_OTLP_ENDPOINT is set; the app runs without it.
+# requirements-otel.txt is generated from this file (runtime + OTel, all
+# pinned and hashed):  pip install -r requirements-otel.txt
+-r requirements.in
+# Keep the runtime packages at exactly the versions the image uses. FastAPI
+# already pulls in opentelemetry-api, so the SDK must match that version.
+-c requirements.txt
+opentelemetry-sdk==1.46.2
+opentelemetry-exporter-otlp-proto-http==1.46.2

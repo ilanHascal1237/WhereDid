@@ -79,7 +79,7 @@ jobs:
       - name: Install backend dependencies
         if: steps.key.outputs.present == 'true'
         working-directory: backend
-        run: pip install -r requirements-dev.txt
+        run: pip install --require-hashes -r requirements-dev.txt
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.key.outputs.present == 'true'

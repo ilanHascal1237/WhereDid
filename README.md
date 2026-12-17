@@ -91,9 +91,36 @@ Set `AUTO_SYNC=false` in `backend/.env` to turn off the startup sync. `scripts/s
 cd backend
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime + test deps; the image installs requirements.txt
 cp .env.example .env            # then set MONGODB_URL if not using local MongoDB
 ```
+
+### Python dependencies
+
+The `.txt` files in `backend/` are generated locks: every package, including transitive ones, is pinned with its sha256 hashes, and pip refuses anything that doesn't match. Never edit them by hand. You edit the `.in` files:
+
+| You edit | Generated lock | Used by |
+|---|---|---|
+| `requirements.in` (runtime, direct deps only) | `requirements.txt` | Docker image, `pip-audit` |
+| `requirements-dev.in` (runtime + pytest, httpx2) | `requirements-dev.txt` | CI, e2e, local tests |
+| `requirements-otel.in` (runtime + OpenTelemetry) | `requirements-otel.txt` | optional trace export |
+
+To add or upgrade a dependency:
+
+1. Edit the version (or add the line) in the right `.in` file. Runtime packages go in `requirements.in`; the other two include it.
+2. Re-compile all three locks with Python 3.15 (the version the image and CI use), runtime first, because the other two are constrained to its versions:
+   ```bash
+   cd backend
+   python3.15 -m venv /tmp/pip-tools && /tmp/pip-tools/bin/pip install pip-tools
+   for f in requirements requirements-dev requirements-otel; do
+     /tmp/pip-tools/bin/pip-compile --generate-hashes --allow-unsafe --strip-extras \
+       --no-emit-index-url -o "$f.txt" "$f.in"
+   done
+   ```
+   Add `--upgrade-package <name>` to move a transitive package (one that isn't in a `.in` file) to its latest version.
+3. Install with `pip install -r requirements-dev.txt`, run `python -m pytest -q`, and commit the `.in` and `.txt` files together.
+
+Dependabot (weekly, into `maxbranch`) does the same thing: it bumps the pin in the `.in` file and regenerates the locks with hashes.
 
 ### Frontend Setup
 
