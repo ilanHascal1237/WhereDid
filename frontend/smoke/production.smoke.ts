@@ -80,7 +80,11 @@ test.describe('Site', () => {
     const csp = /^\s*Content-Security-Policy:\s*(.+)$/m.exec(headersFile)?.[1].trim()
     expect(csp, 'CSP line in public/_headers').toBeTruthy()
     expect(res.headers()['content-security-policy']).toBe(csp)
-    expect(csp).toMatch(new RegExp(`connect-src [^;]*${API_ORIGIN.replace(/[.]/g, '\\.')}(?:[ ;]|$)`))
+    const connectSrc = csp!
+      .split(';')
+      .map((d) => d.trim().split(/\s+/))
+      .find(([name]) => name === 'connect-src')
+    expect(connectSrc, 'connect-src names the API').toContain(API_ORIGIN)
     expect(res.headers()['strict-transport-security']).toContain('max-age=')
     expect(res.headers()['x-content-type-options']).toBe('nosniff')
     expect(res.headers()['x-frame-options']).toBe('DENY')
