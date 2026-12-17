@@ -77,7 +77,7 @@ The backend changes are done (backend items below); the rest is configuration.
 - Per-IP rate limit on `POST /game/guess` and `POST /game/mascot/guess` (`GUESS_RATE_LIMIT_PER_MINUTE`, default 30, returns 429). It is in-memory, so it only works with one instance. The client IP comes from `CLIENT_IP_HEADER` if set (`CF-Connecting-IP` on Render, via `render.yaml`), otherwise from `X-Forwarded-For` counted `TRUSTED_PROXY_HOPS` from the right when `TRUST_PROXY_HEADERS=true` (the Docker default), otherwise the TCP peer. Each request's log line includes `client_ip`; see [deploy.md](deploy.md#6-verify-the-client-ip-rate-limiting).
 - Length limits on guess bodies (422 when exceeded) and `exclude` lists capped at the latest 500 ids.
 - JSON logs in production, one line per request with status and duration.
-- Dependencies are pinned. Tests need `pip install -r requirements-dev.txt` (runtime deps plus pytest and httpx2); the Docker image installs only `requirements.txt`.
+- Dependencies are locked with hashes: `requirements.txt` is generated from `requirements.in` by `pip-compile --generate-hashes`, so every package, transitive ones included, is pinned to an exact version and sha256, and the image installs it with `--require-hashes --only-binary=:all:`. Tests need `pip install -r requirements-dev.txt` (runtime deps plus pytest and httpx2). See "Python dependencies" in the README for how to change a version.
 
 ### Environment variables
 
