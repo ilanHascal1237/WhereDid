@@ -35,7 +35,6 @@ _Last updated: 2026-12-17._
 ## P1: soon (security hardening and reliability)
 
 - [ ] **[YOU] Turn on Dependabot alerts** (GitHub > Settings > Code security). They're free and only notify; this was deferred on 2026-12-15. Dependabot *security updates* (auto-PRs) can stay off, because the weekly version-update PRs already target `maxbranch`.
-- [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned, so a compromised transitive release could be installed in the next image build.
 - [ ] **Docker image build and scan in CI.** Build `backend/Dockerfile` on every PR and scan it (e.g. Trivy), so the image is never first built by Render and base-image CVEs show up in review.
 - [ ] **Check the first runs of the post-deploy smoke test** (`smoke.yml`). It can only run from `main`, so after the release that ships it: confirm the run that follows Render's deploy waited for `version.json` to show the new commit and passed, start one by hand (Actions > Smoke test > Run workflow), and check the next daily run at 13:37 UTC. If Render's GitHub deployment environment isn't named `main - wheredid-api`, fix the `if:` in the workflow.
 - [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.

@@ -1,0 +1,12 @@
+# Runtime dependencies (what the Docker image installs): direct ones only.
+# requirements.txt is generated from this file with every transitive
+# dependency pinned and hashed. To change a version, edit this file and
+# re-run pip-compile (see "Python dependencies" in docs/testing.md).
+# Test tools live in requirements-dev.in.
+fastapi==0.168.1
+uvicorn==0.57.0
+pymongo==4.20.3
+python-dotenv==1.2.4
+pydantic==2.14.4
+# IANA time zone data for zoneinfo (GAME_TZ); slim images don't ship it
+tzdata==2026.6
