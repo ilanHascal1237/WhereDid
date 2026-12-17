@@ -100,6 +100,10 @@ Before re-running, open the failed job and see which step failed (`gh run view <
 - Don't add retries or sleeps. Wait for the API response or the UI state you need. A flaky test is a bug in the test or in the app.
 - The axe check fails on any serious or critical violation. Known ones are listed with a reason in `KNOWN_ISSUES` in `e2e/a11y.spec.ts`. Remove an entry once it's fixed.
 
+## Production smoke test
+
+`npm run test:smoke` (from `frontend/`) runs `playwright.smoke.config.ts` and `smoke/production.smoke.ts` against the **live** site and API: no local servers and no database. It's read-only, and the normal e2e suite (`testDir: ./e2e`) never picks it up. `.github/workflows/smoke.yml` runs it after each deploy and daily; what it checks and how it waits for a new release are in [ci.md](ci.md#5-post-deploy-smoke-test). Point it elsewhere with `SMOKE_SITE_URL` and `SMOKE_API_URL`.
+
 ## Screenshots
 
 The README screenshots in `images/` are made by a Playwright script, so they can be redone whenever the UI changes:

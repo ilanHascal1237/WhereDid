@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-e2e', 'playwright-report', 'test-results'] },
+  { ignores: ['dist', 'dist-e2e', 'playwright-report', 'test-results', 'test-results-smoke'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
@@ -23,7 +23,7 @@ export default tseslint.config(
   },
   {
     // Playwright tests and config run in Node, not the browser.
-    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    files: ['e2e/**/*.ts', 'smoke/**/*.ts', 'playwright.config.ts', 'playwright.smoke.config.ts'],
     languageOptions: {
       globals: globals.node,
     },

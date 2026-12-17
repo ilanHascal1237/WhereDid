@@ -6,7 +6,7 @@ Outstanding work that isn't done yet, so it isn't lost between sessions. When yo
 
 Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everything else can be done in code.
 
-_Last updated: 2026-12-16._
+_Last updated: 2026-12-17._
 
 ## Current state
 
@@ -21,9 +21,9 @@ _Last updated: 2026-12-16._
 
 ## P0: now (security and launch-critical)
 
-- [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15:
-  - the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev`
-  - the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, and there are no console errors. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
+- [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15, and now checked automatically after every deploy and daily by `.github/workflows/smoke.yml` (see `docs/ci.md`, section 5):
+  - [x] the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev` (and no other origin)
+  - [x] the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, nothing goes to `localhost`, and there are no console errors. The served CSP matches `frontend/public/_headers`. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
 
   Still to do:
   - a full Daily round works, and the copied result ends with `https://wheredid.pages.dev` (after the share-link release)
@@ -37,7 +37,7 @@ _Last updated: 2026-12-16._
 - [ ] **[YOU] Turn on Dependabot alerts** (GitHub > Settings > Code security). They're free and only notify; this was deferred on 2026-12-15. Dependabot *security updates* (auto-PRs) can stay off, because the weekly version-update PRs already target `maxbranch`.
 - [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned, so a compromised transitive release could be installed in the next image build.
 - [ ] **Docker image build and scan in CI.** Build `backend/Dockerfile` on every PR and scan it (e.g. Trivy), so the image is never first built by Render and base-image CVEs show up in review.
-- [ ] **Post-deploy smoke test in CI.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. It covers config mistakes that tests can't see (env vars, CORS, CSP).
+- [ ] **Check the first runs of the post-deploy smoke test** (`smoke.yml`). It can only run from `main`, so after the release that ships it: confirm the run that follows Render's deploy waited for `version.json` to show the new commit and passed, start one by hand (Actions > Smoke test > Run workflow), and check the next daily run at 13:37 UTC. If Render's GitHub deployment environment isn't named `main - wheredid-api`, fix the `if:` in the workflow.
 - [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
 - [ ] **Finish the college-color hint cleanup.** The production rewrite ran on 2026-12-16 with release #38: 97 colleges and 957 players, the same list as the dry run. The before → after list, which holds every old value in case it needs restoring, is in `~/Backups/WhereDid/college-colors-before-recolor-2026-12-16.txt`. Left to do:
   - after the overrides for Stephen F. Austin, Lehigh and UMass reach `main`, re-run `python ./scripts/recolor_colleges.py` (dry run, then `--write`) from `backend/` against production, then restart the API so mascot mode reloads its cached college list

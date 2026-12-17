@@ -1,0 +1,195 @@
+name: Smoke test
+
+# Read-only checks against the LIVE production site and API, to catch what
+# the test suites can't see: env vars, CORS, CSP and other deploy config.
+# See docs/ci.md ("Post-deploy smoke test").
+#
+# When it runs:
+# - After each Render deploy of main. Render reports deploys to GitHub as
+#   deployments ("main - wheredid-api"); its "success" status means the new
+#   API is live. The job then waits until Cloudflare Pages serves the same
+#   commit (https://wheredid.pages.dev/version.json, up to 20 minutes) and
+#   tests that. A failed Render deploy fails this workflow straight away.
+# - Daily, as a cheap uptime and config check of whatever is live.
+# - By hand (Actions tab > Smoke test > Run workflow).
+#
+# Why deployment_status and not "push to main": Render deploys only after
+# every check on the commit has passed (render.yaml, autoDeployTrigger:
+# checksPass). A check that waited for the deploy would block the deploy.
+#
+# Alerts: a failed run emails the owner (GitHub's default), and the alert
+# job opens an issue titled "Production smoke test is failing", or comments
+# on it if it's already open. The next passing run closes it.
+
+on:
+  deployment_status:
+  schedule:
+    # 08:37 New York time in winter (09:37 in summer): after the daily
+    # rollover at midnight, and off the hour, when GitHub's queue is busy.
+    - cron: "37 13 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  SITE_URL: https://wheredid.pages.dev
+  API_URL: https://wheredid-api.onrender.com
+
+jobs:
+  smoke:
+    name: Smoke test (production)
+    # Deployment events: only Render's production service (its GitHub
+    # deployment environment is "<branch> - <service name>"), and only final
+    # states (in_progress and queued are skipped).
+    if: >-
+      github.event_name != 'deployment_status'
+      || (github.event.deployment.environment == 'main - wheredid-api'
+          && contains(fromJSON('["success", "failure", "error"]'), github.event.deployment_status.state))
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read # checkout, and comparing commits in the wait step
+    # One at a time. A newer deploy's run replaces one still waiting.
+    concurrency:
+      group: smoke-production
+      cancel-in-progress: true
+    steps:
+      - name: Stop if the Render deploy failed
+        if: github.event_name == 'deployment_status' && github.event.deployment_status.state != 'success'
+        env:
+          STATE: ${{ github.event.deployment_status.state }}
+          SHA: ${{ github.event.deployment.sha }}
+          LOG_URL: ${{ github.event.deployment_status.log_url }}
+        run: |
+          echo "::error::The Render deploy of $SHA ended in '$STATE', so production still runs the previous version. Deploy log: $LOG_URL"
+          exit 1
+
+      # The deployed commit, so the CSP check compares against its _headers.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+          persist-credentials: false
+
+      # Render's success status means the API runs the new commit. Pages
+      # deploys main on its own, so wait until it serves the same commit.
+      # If Pages already serves a newer commit (another merge came in), test
+      # that instead of waiting forever.
+      - name: Wait for Cloudflare Pages to serve this commit
+        id: wait
+        if: github.event_name == 'deployment_status'
+        env:
+          SHA: ${{ github.event.deployment.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          deadline=$((SECONDS + 20 * 60))
+          while :; do
+            live=$(curl -fsS --max-time 20 "$SITE_URL/version.json?t=$(date +%s)" 2>/dev/null \
+              | jq -r '.commit // empty' 2>/dev/null || true)
+            if [ "$live" = "$SHA" ]; then
+              echo "Pages serves $SHA."
+              echo "expect=$SHA" >> "$GITHUB_OUTPUT"
+              break
+            fi
+            if [ -n "$live" ]; then
+              status=$(gh api "repos/$REPO/compare/$SHA...$live" --jq .status 2>/dev/null || true)
+              if [ "$status" = "ahead" ]; then
+                echo "::notice::Pages already serves a newer commit, $live, so the smoke test checks that."
+                echo "expect=$live" >> "$GITHUB_OUTPUT"
+                break
+              fi
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::After 20 minutes, $SITE_URL still serves ${live:-no version.json}, not $SHA. Check the Cloudflare Pages build for this commit."
+              exit 1
+            fi
+            echo "Pages serves ${live:-no version.json} so far; checking again in 20 s."
+            sleep 20
+          done
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Chromium
+        working-directory: frontend
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Chromium system dependencies
+        working-directory: frontend
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Run the smoke test against production
+        working-directory: frontend
+        env:
+          CI: "true"
+          SMOKE_SITE_URL: ${{ env.SITE_URL }}
+          SMOKE_API_URL: ${{ env.API_URL }}
+          SMOKE_EXPECT_COMMIT: ${{ steps.wait.outputs.expect }}
+          SMOKE_REQUIRE_VERSION: "true"
+        run: npm run test:smoke
+
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-test-results
+          path: frontend/test-results-smoke/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Opens or updates one issue while production fails, and closes it once a
+  # run passes. Uses only this job's GITHUB_TOKEN; no secrets.
+  alert:
+    name: Alert
+    needs: smoke
+    if: ${{ !cancelled() && (needs.smoke.result == 'success' || needs.smoke.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.smoke.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      EVENT: ${{ github.event_name }}
+      SHA: ${{ github.event.deployment.sha || github.sha }}
+      TITLE: Production smoke test is failing
+    steps:
+      - name: Open, update or close the alert issue
+        run: |
+          set -euo pipefail
+          issue=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title \
+            | jq -r --arg t "$TITLE" 'map(select(.title == $t)) | .[0].number // empty')
+          if [ "$RESULT" = "failure" ]; then
+            body="The smoke test failed ($EVENT, commit $SHA): $RUN_URL
+
+          Start with the failed step's log. See docs/ci.md, \"Post-deploy smoke test\"."
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "$body"
+              echo "::warning::Commented on issue #$issue."
+            else
+              gh issue create --title "$TITLE" --body "$body"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "The smoke test passes again ($EVENT, commit $SHA): $RUN_URL"
+          else
+            echo "Passed, and no alert issue is open."
+          fi
