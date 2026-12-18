@@ -52,6 +52,16 @@ class DailyStatsCache:
                     self._entries.popitem(last=False)
         return dict(stats)
 
+    def set_test_ttl(self, seconds: float) -> None:
+        """End-to-end tests only (TEST_DAILY_STATS_CACHE_SECONDS): shorten the
+        cache so a test sees a new finish. load_settings() refuses the setting
+        in production; this refuses too, as a second guard."""
+        from app.config import get_settings  # local import: keeps this module light for unit tests
+
+        if get_settings().is_production:
+            raise RuntimeError("The test daily-stats cache override must never run in production")
+        self.ttl = seconds
+
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()

@@ -70,6 +70,11 @@ class Settings:
     # Test-only: honour the X-Test-Game-Date request header (app/testclock.py)
     # so end-to-end tests can play a real day rollover. Refused in production.
     allow_test_game_date: bool = False
+    # Test-only: how long GET /game/daily-stats caches each date, in seconds,
+    # instead of the usual minute (app/analytics/daily_stats.py), so an
+    # end-to-end test can see the count go up. None keeps the default.
+    # Refused in production.
+    test_daily_stats_cache_seconds: Optional[float] = None
 
     @property
     def tz(self) -> ZoneInfo:
@@ -217,6 +222,17 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
             "production or on a hosting platform"
         )
 
+    test_daily_stats_cache_seconds = _number(
+        env, "TEST_DAILY_STATS_CACHE_SECONDS", None, cast=float, minimum=0
+    )
+    if test_daily_stats_cache_seconds is not None and (production or on_platform):
+        # A short cache would let anyone turn every page load into two Atlas
+        # aggregations, so it must never be on where real players are.
+        raise ConfigError(
+            "TEST_DAILY_STATS_CACHE_SECONDS is for end-to-end tests only and can't be set in "
+            "production or on a hosting platform"
+        )
+
     return Settings(
         app_env=app_env,
         mongodb_url=_str(env, "MONGODB_URL", "mongodb://localhost:27017"),
@@ -247,6 +263,7 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
             env, "HEAVY_RATE_LIMIT_PER_MINUTE", Settings.heavy_rate_limit_per_minute
         ),
         allow_test_game_date=allow_test_game_date,
+        test_daily_stats_cache_seconds=test_daily_stats_cache_seconds,
     )
 
 

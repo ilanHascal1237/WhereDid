@@ -77,5 +77,9 @@ export function backendEnv(): Record<string, string> {
     // so the rollover test can play the next day (backend/app/testclock.py).
     // The API refuses to start with it in production.
     ALLOW_TEST_GAME_DATE: 'true',
+    // Test-only: no server cache for GET /game/daily-stats (normally 60 s), so
+    // the "players today" test sees a new finish (backend/main.py). Refused
+    // in production too.
+    TEST_DAILY_STATS_CACHE_SECONDS: '0',
   }
 }
