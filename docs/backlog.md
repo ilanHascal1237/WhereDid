@@ -43,7 +43,6 @@ _Last updated: 2026-12-18._
   - (done 2026-12-18 in code: Kansas "Crimson and Blue", NJIT "Red and White" and Loyola Maryland "Green and Gray" added to `COLLEGE_COLOR_OVERRIDES`)
   - **[YOU]** after that release, run `backend/scripts/recolor_colleges.py` (dry run, saved to `~/Backups/WhereDid/`) and then `--write`, so the 3 colleges' stored hints change
   - review the remaining names by eye and add official names to `COLLEGE_COLOR_OVERRIDES` where the computed one reads wrong
-- [ ] **The e2e rollover test can't move the API's clock** (`frontend/e2e/streak-persistence.spec.ts`). It rewrites the daily-challenge date instead, so guessing on the next day after a real midnight (a round token for the new day, then the streak extending) isn't covered end to end. Covering it needs a test-only way to set the API's game date (an env override read by `game_today()`), which must never be enabled in production. (The stats dialog half of this item, a missed day still showing the old streak when Stats opened from Endless or Mascot, was fixed on 2026-12-18: the dialog asks `/ready` for the server's game date.)
 - [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
 
 ## P2: next (accessibility, testing, player-facing features)
