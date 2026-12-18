@@ -319,6 +319,13 @@ class TestMascotFlow:
         resp, _ = self._guess(self._next()["roundToken"], college_id="99")
         assert resp.status_code == 403
 
+    def test_daily_token_cannot_guess_mascot(self):
+        token = roundtoken.issue(_round(target="2", guesses=0))
+        resp, check = self._guess(token)
+        assert resp.status_code == 403
+        assert "different round" in resp.json()["detail"]
+        check.assert_not_called()
+
     def test_guess_without_token_is_403(self):
         for token in (None, ""):
             resp, check = self._guess(token, correct=True)

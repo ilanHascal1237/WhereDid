@@ -13,6 +13,7 @@ from pymongo.errors import ServerSelectionTimeoutError
 
 import main
 from app import ratelimit, roundtoken
+from app.routes.game import MAX_EXCLUDE_IDS, _parse_exclude
 
 client = TestClient(main.app)
 
@@ -134,6 +135,26 @@ class TestValidation:
         assert resp.status_code == 200
         sent = pick.call_args.kwargs["exclude"]
         assert sent == ids[-500:]
+
+
+class TestParseExclude:
+    def test_missing_or_blank_is_empty(self):
+        for raw in (None, "", " , ,"):
+            assert _parse_exclude(raw) == []
+
+    def test_strips_whitespace_and_drops_empty_entries(self):
+        assert _parse_exclude(" a , b,,c ") == ["a", "b", "c"]
+
+    def test_under_cap_keeps_every_id_in_order(self):
+        ids = [str(ObjectId()) for _ in range(10)]
+        assert _parse_exclude(",".join(ids)) == ids
+
+    def test_over_cap_returns_exactly_cap_ids_from_input(self):
+        ids = [str(ObjectId()) for _ in range(MAX_EXCLUDE_IDS + 100)]
+        sent = _parse_exclude(",".join(ids))
+        assert len(sent) == MAX_EXCLUDE_IDS
+        assert len(set(sent)) == MAX_EXCLUDE_IDS
+        assert set(sent) <= set(ids)
 
 
 class TestRateLimit:
