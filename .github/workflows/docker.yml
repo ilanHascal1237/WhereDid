@@ -143,5 +143,7 @@ jobs:
                             "| --- | --- | --- | --- | --- | --- |"]
                   lines += ["| " + " | ".join(r) + " |" for r in rows]
                   print(f"::warning title=Docker image scan::{len(rows)} fixable HIGH/CRITICAL vulnerabilities; see the run summary")
+          text = "\n".join(lines) + "\n"
+          print(text)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write("\n".join(lines) + "\n")
+              f.write(text)
