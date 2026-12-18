@@ -6,8 +6,8 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-18 · #RELEASE · Daily player count, real rollover e2e test, color fixes
-Merge commit: added after merge
+## 2026-12-18 · #55 · Daily player count, real rollover e2e test, color fixes
+Merge commit: `1f37cef`
 
 - Game/API: the Daily screen and result ticket show how many people played today's Daily and what share solved it ("1,204 players today · 62% solved"). New public `GET /game/daily-stats?date=` returns `{date, players, solved}`, counted from the existing anonymous `events` data, cached for 60 s on the server and rate-limited like `/game/daily-challenge`. (#51)
 - Backend: official color names for Kansas ("Crimson and Blue"), NJIT ("Red and White") and Loyola Maryland ("Green and Gray"). (#50)
