@@ -42,9 +42,16 @@ export function rememberServerToday(date: string, now: Date = new Date()) {
   known = { date, seenOn }
 }
 
-/** The remembered server today, unless the device's game day has moved on since. */
+/**
+ * The remembered server today, unless it may be stale: the device's game
+ * day has moved on since it was seen, or the device's day is already past
+ * it (a device clock a little fast asked just before the server's midnight,
+ * so the next call asks again rather than keep yesterday for the session).
+ */
 export function cachedServerToday(now: Date = new Date()): string | null {
-  if (!known || !known.seenOn || known.seenOn !== deviceGameDay(now)) return null
+  const today = deviceGameDay(now)
+  if (!known || !known.seenOn || known.seenOn !== today) return null
+  if (today && today > known.date) return null
   return known.date
 }
 

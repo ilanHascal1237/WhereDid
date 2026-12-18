@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   cachedServerToday,
   deviceGameDay,
@@ -20,6 +20,11 @@ describe('deviceGameDay', () => {
 })
 
 describe('server today', () => {
+  // Midday Dec 17 in New York, so the dates below are "today" whatever day
+  // the tests run on.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-17T17:00:00Z'), toFake: ['Date'] })
+  })
   afterEach(() => {
     resetServerToday()
     vi.useRealTimers()
@@ -41,11 +46,22 @@ describe('server today', () => {
   })
 
   it('forgets the date once the device day moves on', () => {
-    vi.useFakeTimers({ now: new Date('2026-12-17T15:00:00Z') })
     rememberServerToday('2026-12-17')
     expect(cachedServerToday()).toBe('2026-12-17')
     vi.setSystemTime(new Date('2026-12-18T15:00:00Z'))
     expect(cachedServerToday()).toBeNull()
+  })
+
+  it('asks again when the device day is past the remembered date', async () => {
+    // A device clock a few minutes fast, just after its own midnight: the
+    // server still says yesterday. That answer isn't kept for the session.
+    vi.setSystemTime(new Date('2026-12-18T05:02:00Z'))
+    const load = vi.fn().mockResolvedValueOnce('2026-12-17').mockResolvedValueOnce('2026-12-18')
+    expect(await fetchServerToday(load)).toBe('2026-12-17')
+    expect(cachedServerToday()).toBeNull()
+    expect(await fetchServerToday(load)).toBe('2026-12-18')
+    expect(cachedServerToday()).toBe('2026-12-18')
+    expect(load).toHaveBeenCalledTimes(2)
   })
 
   it('never moves back within a day', () => {

@@ -87,13 +87,17 @@ jobs:
   scan:
     name: Docker image (scan)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Every step of this job is continue-on-error: it only reports, and a
+      # failed check here would also hold back Render's deploy and the
+      # gated Pages deploy, which wait for every check on the commit.
       - name: Pull Docker Hub images through mirror.gcr.io
+        continue-on-error: true
         run: |
           f=/etc/docker/daemon.json
           current=$(sudo cat "$f" 2>/dev/null || echo '{}')
@@ -101,6 +105,7 @@ jobs:
           sudo systemctl restart docker
 
       - name: Build backend/Dockerfile
+        continue-on-error: true
         run: docker build --pull --tag "$IMAGE" backend
 
       # Report only: a scanner outage or a new CVE never blocks a merge.
@@ -118,6 +123,7 @@ jobs:
 
       - name: Summarize the findings
         if: always()
+        continue-on-error: true
         shell: python
         run: |
           import json, os

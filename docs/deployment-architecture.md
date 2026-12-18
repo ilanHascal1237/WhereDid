@@ -56,7 +56,7 @@ Weak points: the keep-alive pinger is load-bearing, a restart wipes the in-proce
 
 ## 2. How a change reaches production
 
-Work starts on a short-lived feature branch cut from `maxbranch`, the integration branch, and reaches production through two PRs. Both `maxbranch` and `main` are protected the same way: a PR with `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses and `Playwright (Chromium)` green, no force-pushes or deletion, and admins exempt for emergencies and small direct doc edits. Every push to `maxbranch` also runs CI and Playwright, which catches PRs that pass alone but break together, and admin pushes that skipped the PR.
+Work starts on a short-lived feature branch cut from `maxbranch`, the integration branch, and reaches production through two PRs. Both `maxbranch` and `main` are protected the same way: a PR with `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses, `Playwright (Chromium)` and `Docker image (build)` green, no force-pushes or deletion, and admins exempt for emergencies and small direct doc edits. Every push to `maxbranch` also runs CI and Playwright, which catches PRs that pass alone but break together, and admin pushes that skipped the PR.
 
 Everything deploys from `main`, and only after the checks on the `main` commit pass. Render waits for every GitHub check (`autoDeployTrigger: checksPass` in `render.yaml`). Cloudflare Pages has automatic production deploys turned off; `pages-deploy.yml` calls its deploy hook once the required checks that run on `main` have passed.
 
