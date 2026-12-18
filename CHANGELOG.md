@@ -6,6 +6,18 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
+## 2026-12-18 · #55 · Daily player count, real rollover e2e test, color fixes
+Merge commit: `1f37cef`
+
+- Game/API: the Daily screen and result ticket show how many people played today's Daily and what share solved it ("1,204 players today · 62% solved"). New public `GET /game/daily-stats?date=` returns `{date, players, solved}`, counted from the existing anonymous `events` data, cached for 60 s on the server and rate-limited like `/game/daily-challenge`. (#51)
+- Backend: official color names for Kansas ("Crimson and Blue"), NJIT ("Red and White") and Loyola Maryland ("Green and Gray"). (#50)
+- Admin: the sparkline end dot is no longer cut off at the chart edge. (#50)
+- Tests: the e2e streak test plays a real day rollover. A test-only `ALLOW_TEST_GAME_DATE` flag lets a request set the API's game date with `X-Test-Game-Date`; the API refuses to start with it in production or on Render. (#52)
+- Docs: the gated Pages deploy is recorded as set up, and the release #49 changelog entry gets its merge commit. (#53, #54)
+- Deploy: first release deployed to Pages only by the deploy hook, after the checks pass (automatic production deploys were turned off on 2026-12-18).
+
+**Revert notes:** No new env vars. After deploy, run `backend/scripts/recolor_colleges.py` from `backend/` against production (dry run first, keep its output in `~/Backups/WhereDid/`), then `--write`, then restart the API, to rewrite the stored hints for the 3 colleges in #50. Reverting the code doesn't restore the old names in the database. Reverting #51 only removes the count; it stores nothing new.
+
 ## 2026-12-18 · #49 · Docker image check, gated Pages deploy, Stats streak fix, Vitest 5
 Merge commit: `79da36e`
 
