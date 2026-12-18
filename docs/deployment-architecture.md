@@ -84,7 +84,7 @@ After Render's deploy succeeds, `smoke.yml` waits until the site's `version.json
 
 [ci.md](ci.md) shows which workflows and checks run on each event, and what the AI agents do on a release PR.
 
-Until the owner finishes the Pages dashboard steps in [deploy.md](deploy.md#gated-production-deploys) (deploy hook, repo secret, automatic production deploys off), Pages still deploys every push to `main` on its own, and `pages-deploy.yml` only prints a notice.
+Since 2026-12-18 (release #49), Pages no longer deploys `main` on its own: automatic production deploys are off, and `pages-deploy.yml` calls the deploy hook once the checks on the `main` commit pass ([deploy.md](deploy.md#gated-production-deploys)).
 
 ## 3. Phase 1: paid instance and in-memory cache (~5-10K players)
 
