@@ -110,4 +110,22 @@ test.describe('Admin', () => {
     await expect(page.getByRole('heading', { name: 'Logs in this trace' })).toBeVisible()
     await expect(page.getByText(/POST \/game\/guess 200/).first()).toBeVisible()
   })
+
+  test('the Saved view reads traces back from the database', async ({ page }) => {
+    await makeTraffic(page)
+    await unlock(page, ADMIN_TOKEN)
+    await page.getByRole('tab', { name: 'Traces' }).click()
+
+    // The writer saves in batches every few seconds; flip views to refetch.
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Recent', exact: true }).click()
+      await page.getByRole('button', { name: 'Saved', exact: true }).click()
+      await expect(page.getByRole('cell', { name: /POST \/game\/guess/ }).first()).toBeVisible({ timeout: 2000 })
+    }).toPass({ timeout: 20000 })
+    await expect(page.getByRole('heading', { name: /^Saved traces/ })).toBeVisible()
+    await expect(page.locator('.admin-error')).toHaveCount(0)
+
+    await page.getByRole('cell', { name: /POST \/game\/guess/ }).first().click()
+    await expect(page.getByRole('table', { name: 'Span waterfall' })).toBeVisible()
+  })
 })

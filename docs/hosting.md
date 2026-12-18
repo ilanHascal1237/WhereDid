@@ -164,7 +164,7 @@ Assumes 20–40 API calls per daily player, with a morning burst of about 10x th
 3. **Process-local state blocks a second instance:**
    - the ESPN sync loop (each replica would run its own)
    - the rate-limit table (`app/ratelimit.py`)
-   - the admin logs and traces (`app/observability/ringbuffer.py`)
+   - the admin logs and recent traces (`app/observability/ringbuffer.py`); saved error, slow and job traces are already in Mongo
    - the college and candidate caches, which only the process that ran the sync invalidates (`invalidate_college_cache`)
 4. **Analytics volume.** Events share M0's 512 MB with the game data (see below).
 
@@ -188,7 +188,7 @@ Each phase starts only when its trigger shows up in the admin view or in Render'
 - Move the ESPN sync out of the web process into a **Render Cron Job** running `scripts/sync_players.py`, and set `AUTO_SYNC=false` on web instances.
 - Move rate limiting to the **edge**: put the API behind a custom domain on Cloudflare and use WAF rate-limiting rules. Use Redis only if per-player limits are still needed.
 - Replace the sync-triggered cache invalidation with a TTL or a data-version check, so every replica refreshes.
-- Admin logs and traces: either accept that they're per instance, or export them through the existing OpenTelemetry hook (`app/observability/otel.py`).
+- Admin logs and recent traces: either accept that they're per instance, or export them through the existing OpenTelemetry hook (`app/observability/otel.py`). Saved traces (errors, slow requests, jobs) are already shared through Mongo.
 - Then drop the "exactly one worker" rule (the Dockerfile `CMD` and the README), and run 2–3 instances.
 - Database: Atlas **Flex** (about $8–30/month for up to 500 ops/s, 5 GB), then **M10** (about $57/month) once backups and an SLA matter.
 

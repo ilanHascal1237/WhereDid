@@ -138,6 +138,7 @@ const TracesTab: React.FC<TracesTabProps> = (props) => {
   const [route, setRoute] = useState('')
   const [errorsOnly, setErrorsOnly] = useState(false)
   const [slowOnly, setSlowOnly] = useState(false)
+  const [savedView, setSavedView] = useState(false)
   const list = usePolling(
     () =>
       adminGet<TracesResponse>('/traces', token, {
@@ -145,8 +146,9 @@ const TracesTab: React.FC<TracesTabProps> = (props) => {
         route: route.trim(),
         errors: errorsOnly || undefined,
         min_ms: slowOnly ? 300 : undefined,
+        saved: savedView || undefined,
       }),
-    [token, route, errorsOnly, slowOnly],
+    [token, route, errorsOnly, slowOnly, savedView],
     selected ? null : 10000,
     onAuthError
   )
@@ -156,6 +158,14 @@ const TracesTab: React.FC<TracesTabProps> = (props) => {
   return (
     <div className="admin-stack">
       <div className="admin-toolbar admin-toolbar-wrap">
+        <div className="admin-seg" role="group" aria-label="Trace source">
+          <button type="button" className={savedView ? '' : 'active'} aria-pressed={!savedView} onClick={() => setSavedView(false)}>
+            Recent
+          </button>
+          <button type="button" className={savedView ? 'active' : ''} aria-pressed={savedView} onClick={() => setSavedView(true)}>
+            Saved
+          </button>
+        </div>
         <input type="search" placeholder="Filter by route" value={route} onChange={(e) => setRoute(e.target.value)} aria-label="Route filter" />
         <label className="admin-check">
           <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} /> Errors
@@ -186,13 +196,21 @@ const TracesTab: React.FC<TracesTabProps> = (props) => {
       )}
       <section className="admin-card">
         <h3>
-          Recent traces{' '}
-          {list.data && (
+          {savedView ? 'Saved traces' : 'Recent traces'}{' '}
+          {list.data && !list.data.saved && (
             <small>
               ({list.data.size} / {list.data.capacity} in memory)
             </small>
           )}
         </h3>
+        {savedView && list.data?.persist && (
+          <p className="admin-note">
+            {list.data.persist.enabled
+              ? `Errors, requests over ${list.data.persist.slow_ms} ms and background jobs, kept for ${list.data.persist.ttl_days} days so they survive restarts.`
+              : 'Saving traces is turned off (TRACE_PERSIST_ENABLED=false).'}
+            {list.data.persist.last_error && <> Last save error: {list.data.persist.last_error}</>}
+          </p>
+        )}
         {list.loading && !list.data && <p className="admin-empty">Loading…</p>}
         {list.data && list.data.items.length === 0 && <p className="admin-empty">No traces match.</p>}
         {list.data && list.data.items.length > 0 && (
@@ -210,12 +228,13 @@ const TracesTab: React.FC<TracesTabProps> = (props) => {
               <tbody>
                 {list.data.items.map((t) => (
                   <tr key={t.trace_id} onClick={() => onSelect(t.trace_id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onSelect(t.trace_id)}>
-                    <td>{fmtTime(t.start)}</td>
+                    <td>{savedView ? fmtDateTime(t.start) : fmtTime(t.start)}</td>
                     <td>
                       <span className={`pill pill-${statusClass(t.status, t.error)}`}>{t.status ?? t.kind}</span>
                     </td>
                     <td>
                       <code>{t.name}</code>
+                      {t.reason && <small> {t.reason}</small>}
                     </td>
                     <td className="num">{fmtMs(t.duration_ms)}</td>
                     <td className="num">{t.span_count}</td>
