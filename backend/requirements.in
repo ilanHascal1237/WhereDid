@@ -1,7 +1,7 @@
 # Runtime dependencies (what the Docker image installs): direct ones only.
 # requirements.txt is generated from this file with every transitive
 # dependency pinned and hashed. To change a version, edit this file and
-# re-run pip-compile (see "Python dependencies" in docs/testing.md).
+# re-run pip-compile (see "Python dependencies" in README.md).
 # Test tools live in requirements-dev.in.
 fastapi==0.168.1
 uvicorn==0.57.0

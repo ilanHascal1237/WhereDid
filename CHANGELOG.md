@@ -7,7 +7,7 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 New releases add their entry here in the release PR itself.
 
 ## 2026-12-17 · #44 · Python dependency hashes, post-deploy smoke test, changelog
-Merge commit: added after merge
+Merge commit: `8174d80`
 
 - Security/Build: Python dependencies are locked with hashes. `backend/requirements*.in` list the direct dependencies, and `requirements*.txt` are `pip-compile --generate-hashes` locks of every package, including transitive ones, resolved for Python 3.15. The Dockerfile and CI install with `--require-hashes`. The OTel SDK and exporter move from 1.46.1 to 1.46.2 (optional trace export only). (#42)
 - CI: a post-deploy smoke test (`.github/workflows/smoke.yml`) runs after each Render deploy, daily at 13:37 UTC and by hand. It checks `/health`, `/ready`, CORS, the security headers, the live `version.json` and a real Daily load in Chromium, and opens a GitHub issue on failure. (#43)
