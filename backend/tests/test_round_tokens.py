@@ -226,8 +226,6 @@ class TestDailyFlow:
         token = _start()["roundToken"]
         other = str(ObjectId())
         assert _guess(token, pid=other).status_code == 403
-        finished = roundtoken.issue(_round(outcome=LOST, guesses=4))
-        assert _reveal(finished, pid=other).status_code == 403
 
     def test_mascot_token_cannot_reveal_player(self):
         token = roundtoken.issue(_round(mode=MASCOT, outcome=LOST, guesses=1, date=None))

@@ -226,8 +226,7 @@ def new_round(mode: str, target: str, difficulty: str, max_guesses: int,
 
 def check_playable(round_: Round, modes: tuple, target: str) -> None:
     """Raise unless `round_` is an unfinished round of one of `modes` for `target`."""
-    if round_.mode not in modes or round_.target != str(target):
-        raise RoundTokenError("This round token is for a different round.")
+    _check_round(round_, modes, target)
     if round_.over:
         raise RoundTokenError("This round is already over.", status=409)
     if round_.guesses >= round_.max_guesses:
@@ -246,9 +245,15 @@ def record_guess(round_: Round, correct: bool) -> Round:
     return replace(round_, guesses=guesses, outcome=outcome)
 
 
-def check_revealable(round_: Round, modes: tuple, target: str) -> None:
-    """Raise unless `round_` is a finished round of one of `modes` for `target`."""
+def _check_round(round_: Round, modes: tuple, target: str) -> None:
+    """Raise unless `round_` is a round of one of `modes` for `target`."""
     if round_.mode not in modes or round_.target != str(target):
+        raise RoundTokenError("This round token is for a different round.")
+
+
+def check_revealable(round_: Round, modes: tuple, target: str) -> None:
+    """Raise unless `round_` is a finished round of one of `modes`."""
+    if round_.mode not in modes:
         raise RoundTokenError("This round token is for a different round.")
     if not round_.over:
         raise RoundTokenError("The answer is only revealed once the round is over.")

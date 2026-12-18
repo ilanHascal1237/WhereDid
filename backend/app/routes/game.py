@@ -27,7 +27,7 @@ def _parse_exclude(exclude: Optional[str]) -> list:
     if not exclude:
         return []
     ids = [i.strip() for i in exclude.split(",") if i.strip()]
-    return ids[-MAX_EXCLUDE_IDS:]
+    return ids[:MAX_EXCLUDE_IDS]
 
 
 def _verified(token: Optional[str]) -> roundtoken.Round:
