@@ -6,7 +6,7 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-18 · #RELEASE · Saved traces, AI test agent on Haiku, docs refresh
+## 2026-12-18 · #60 · Saved traces, AI test agent on Haiku, docs refresh
 Merge commit: added after merge
 
 - Admin/Observability: error, slow (500 ms or more) and background-job traces are saved to a new `traces` collection in MongoDB, so they survive restarts and deploys. Admin > Traces > Saved shows them. Each saved trace expires after 14 days, and saving is capped at 300 an hour and 20,000 stored (about 40 MB at most of Atlas M0's 512 MB). A full queue, a cap or a Mongo outage drops traces without affecting requests. Optional tuning: `TRACE_PERSIST_ENABLED`, `TRACE_PERSIST_SLOW_MS`, `TRACE_PERSIST_TTL_DAYS`, `TRACE_PERSIST_MAX_PER_HOUR`, `TRACE_PERSIST_MAX_STORED`. (#58)
