@@ -1,0 +1,155 @@
+name: Docker image
+
+# Builds backend/Dockerfile on every PR and push, the same way Render does,
+# so a broken image fails here instead of in Render's build after a release
+# is merged into main.
+#
+# - "Docker image (build)" is a required check on main and maxbranch. It
+#   builds the image, then starts it as Render runs it (production mode, the
+#   image's own CMD, non-root, read-only filesystem) and checks /health.
+# - "Docker image (scan)" runs Trivy on the same image and only reports:
+#   fixable HIGH and CRITICAL vulnerabilities go to the run summary and a
+#   warning annotation. It never fails the run.
+#
+# See docs/ci.md ("Docker image").
+on:
+  push:
+    branches: [main, maxbranch]
+  pull_request:
+    branches: [main, maxbranch]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: wheredid-api:ci
+  # Trivy v0.77.0 (released 2026-12-01), from GitHub's registry rather than
+  # Docker Hub, pinned by digest.
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  build:
+    name: Docker image (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Docker Hub rate-limits anonymous pulls from shared runners (it broke
+      # every E2E run on 2026-12-16). Google's mirror serves the same images by
+      # digest; Docker falls back to Docker Hub for anything it lacks.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          f=/etc/docker/daemon.json
+          current=$(sudo cat "$f" 2>/dev/null || echo '{}')
+          echo "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$f" >/dev/null
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}'
+
+      - name: Build backend/Dockerfile
+        run: docker build --pull --tag "$IMAGE" backend
+
+      - name: Check the installed packages are consistent
+        run: docker run --rm --entrypoint pip "$IMAGE" check
+
+      # The same start command, user and settings Render uses, with stand-in
+      # values for the required secrets. The database is unreachable on
+      # purpose: /health never touches it.
+      - name: Start the image like Render does and check /health
+        run: |
+          cid=$(docker run --detach --read-only --tmpfs /tmp --publish 8000:8000 \
+            --env MONGODB_URL=mongodb://127.0.0.1:1 \
+            --env ROUND_TOKEN_SECRET="ci-smoke-$(openssl rand -hex 24)" \
+            --env FRONTEND_URL=https://example.invalid \
+            --env AUTO_SYNC=false \
+            "$IMAGE")
+          ok=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then ok=1; break; fi
+            sleep 1
+          done
+          echo
+          uid=$(docker exec "$cid" id -u 2>/dev/null || echo "not running")
+          echo "Container user id: $uid"
+          docker logs "$cid" 2>&1 | tail -n 20
+          docker rm -f "$cid" >/dev/null
+          if [ "$ok" != 1 ]; then echo "::error::/health never answered"; exit 1; fi
+          if [ "$uid" = 0 ]; then echo "::error::The container runs as root"; exit 1; fi
+          if [ "$uid" = "not running" ]; then echo "::error::The container stopped"; exit 1; fi
+
+  scan:
+    name: Docker image (scan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Every step of this job is continue-on-error: it only reports, and a
+      # failed check here would also hold back Render's deploy and the
+      # gated Pages deploy, which wait for every check on the commit.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        continue-on-error: true
+        run: |
+          f=/etc/docker/daemon.json
+          current=$(sudo cat "$f" 2>/dev/null || echo '{}')
+          echo "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$f" >/dev/null
+          sudo systemctl restart docker
+
+      - name: Build backend/Dockerfile
+        continue-on-error: true
+        run: docker build --pull --tag "$IMAGE" backend
+
+      # Report only: a scanner outage or a new CVE never blocks a merge.
+      - name: Scan with Trivy
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy"
+          docker run --rm \
+            --volume /var/run/docker.sock:/var/run/docker.sock \
+            --volume "$RUNNER_TEMP/trivy:/out" \
+            "$TRIVY_IMAGE" image \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --format json --output /out/report.json --exit-code 0 \
+            "$IMAGE"
+
+      - name: Summarize the findings
+        if: always()
+        continue-on-error: true
+        shell: python
+        run: |
+          import json, os
+          path = os.path.join(os.environ["RUNNER_TEMP"], "trivy", "report.json")
+          lines = ["## Docker image scan (Trivy, report only)", ""]
+          try:
+              report = json.load(open(path))
+          except (OSError, ValueError):
+              lines.append("The scan didn't produce a report. See the **Scan with Trivy** step's log.")
+              print("::warning title=Docker image scan::The scan didn't run; see its log")
+          else:
+              rows = []
+              for result in report.get("Results") or []:
+                  for v in result.get("Vulnerabilities") or []:
+                      rows.append((v.get("Severity", ""), v.get("VulnerabilityID", ""), v.get("PkgName", ""),
+                                   v.get("InstalledVersion", ""), v.get("FixedVersion", ""), result.get("Target", "")))
+              rows.sort(key=lambda r: (r[0] != "CRITICAL", r[2], r[1]))
+              if not rows:
+                  lines.append("No fixable HIGH or CRITICAL vulnerabilities.")
+              else:
+                  lines += [f"{len(rows)} fixable HIGH or CRITICAL vulnerabilities:", "",
+                            "| Severity | ID | Package | Installed | Fixed in | Where |",
+                            "| --- | --- | --- | --- | --- | --- |"]
+                  lines += ["| " + " | ".join(r) + " |" for r in rows]
+                  print(f"::warning title=Docker image scan::{len(rows)} fixable HIGH/CRITICAL vulnerabilities; see the run summary")
+          text = "\n".join(lines) + "\n"
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(text)

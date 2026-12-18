@@ -19,7 +19,9 @@ Steps marked **[YOU]** need a person signed in to a provider dashboard, or a dec
 | `.github/workflows/e2e.yml` | Playwright e2e against a MongoDB service container: on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand |
 | `.github/workflows/ai-review.yml`, `ai-tests.yml` | On same-repo PRs into `main`, once or again with the `ai-review` label: a Claude agent reviews the diff and open review threads and fixes them on an `ai-fix/...` branch, then, when code changed, a test agent writes tests, which run through `ci.yml` and `e2e.yml` (called as reusable workflows). Needs the `ANTHROPIC_API_KEY` secret; see [ci-agents.md](ci-agents.md) |
 | `.github/dependabot.yml` | Weekly pip, npm and Docker base-image update PRs, monthly GitHub Actions updates, all targeting `maxbranch` |
+| `.github/workflows/docker.yml` | On push and PR to `main` / `maxbranch`: builds `backend/Dockerfile`, starts it like Render does and checks `/health` (required), and scans it with Trivy (report only) |
 | `.github/workflows/codeql.yml` | CodeQL security analysis (Python, JavaScript/TypeScript) on push, PR and weekly. CI also runs `pip-audit` and `npm audit` |
+| `.github/workflows/pages-deploy.yml` | After CI, CodeQL and Docker image finish on a push to `main`: calls the Cloudflare Pages deploy hook once all the required checks on that commit have passed (section 4, "Gated production deploys"). Needs the `PAGES_DEPLOY_HOOK_URL` secret; without it, it only prints a notice |
 | `frontend/public/_headers` | Security headers for Cloudflare Pages, including the Content-Security-Policy (see [security.md](security.md#frontend-headers)) |
 | `frontend/.env.example` | Documents `VITE_API_URL`, the only frontend build variable |
 
@@ -120,7 +122,7 @@ To change one of the non-secret values, edit `render.yaml` and push to `main`. V
 
 - The service spins down after 15 minutes without inbound requests, and the next request waits about a minute while it starts. Step 3 prevents that.
 - Each workspace gets 750 free instance hours a month. One service kept awake all month uses at most 744, so **don't keep a second free service awake** in the same workspace, or both get suspended near the end of the month.
-- `render.yaml` sets `autoDeployTrigger: checksPass`: a push to `main` deploys only after every GitHub check on that commit (CI, CodeQL) passes. If a check fails, Render skips the deploy and the old version keeps running. Cloudflare Pages still builds on every push, whatever CI says.
+- `render.yaml` sets `autoDeployTrigger: checksPass`: a push to `main` deploys only after every GitHub check on that commit (CI including the audits, CodeQL and Docker image) passes. If a check fails, Render skips the deploy and the old version keeps running. Cloudflare Pages is held back the same way by `pages-deploy.yml` (section 4, "Gated production deploys").
 - Render may restart free services at any time. That's harmless here: data lives in Atlas, and the in-memory rate-limit table just resets.
 
 ## 3. Keep-alive (UptimeRobot, free)
@@ -169,6 +171,32 @@ Pages is configured in the dashboard, not from a file in the repo.
    /*  /index.html  200
    ```
 6. **Preview deploys:** Pages builds a preview for every branch and PR, for example `https://maxbranch.wheredid.pages.dev`. `render.yaml` already allows the `maxbranch` preview; other preview origins aren't allowed by CORS unless you add them (step 5).
+
+### Gated production deploys
+
+Pages has no "wait for checks" setting like Render's `checksPass`. Instead, automatic production deploys are turned off, and `.github/workflows/pages-deploy.yml` calls a Pages **deploy hook** once the required checks on the `main` commit have passed: `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Docker image (build)`. (`Playwright (Chromium)` doesn't run on `main`; it already passed on the release PR.) The hook makes Cloudflare build the head of `main` with the project's own build settings and variables, so nothing about the build moves into GitHub. Preview deploys of other branches stay automatic.
+
+- **One deploy per commit.** The workflow runs each time CI, CodeQL or Docker image finishes on `main`. Only the run started by the workflow that owns the last required check to finish calls the hook.
+- **Only main's head.** The hook always builds the newest `main` commit, so the workflow calls it only if the commit it checked is still `main`'s head. If another release merged meanwhile, that one deploys once its own checks pass.
+- **A failed check** means no call: the site keeps the previous version, like the API. Re-running the failed check starts the workflow again.
+- **A failed hook call** (Cloudflare down, say) fails the `Deploy site (Cloudflare Pages)` job. Re-run it, or use **Actions > Pages deploy > Run workflow**, which deploys `main`'s head if its checks have passed.
+- **Without the secret** the workflow only prints a notice and Pages keeps deploying every push on its own, so it's safe before the steps below are done.
+- **Retry deployment** in the Pages dashboard still works (for a changed `VITE_API_URL`, say). Branch control never skips retries or deploy-hook builds.
+
+Set it up in this order, so there's never a window where nothing deploys:
+
+1. **[YOU]** Cloudflare dashboard: **Workers & Pages >** `wheredid` **> Settings > Build > Deploy hooks > Add deploy hook**.
+2. **[YOU]** Name it `github-actions-main`, set the branch to `main`, and save.
+3. **[YOU]** Click the copy button next to the new hook URL. Treat it as a secret: anyone with it can start builds.
+4. **[YOU]** In Terminal (bash): `pbpaste | gh secret set PAGES_DEPLOY_HOOK_URL --repo ilanHascal1237/WhereDid`
+5. **[YOU]** Clear the clipboard: `pbcopy < /dev/null`
+6. **[YOU]** Check the secret exists (the value isn't shown): `gh secret list --repo ilanHascal1237/WhereDid`
+7. **[YOU]** Merge the PR that adds `pages-deploy.yml` into `maxbranch`. It takes effect from there, because `workflow_run` workflows run from the default branch (`maxbranch`).
+8. **[YOU]** Ship the next release into `main` as usual. Then check **Actions > Pages deploy**: one run says "Calling the Pages deploy hook", and Pages **Deployments** shows a second production build of the same commit, started by the hook. Two builds this once is expected.
+9. **[YOU]** Cloudflare dashboard: **Workers & Pages >** `wheredid` **> Settings > Build > Branch control**, turn off **Enable automatic production branch deployments**, leave the preview setting as it is, and save.
+10. **[YOU]** On the release after that, check that Pages **Deployments** shows one production build, started by the hook only after the checks passed, and that the smoke test passes.
+
+To undo: turn automatic production deploys back on (step 9) and delete the secret (`gh secret delete PAGES_DEPLOY_HOOK_URL --repo ilanHascal1237/WhereDid`).
 
 ## 5. CORS origins
 

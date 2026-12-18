@@ -9,7 +9,9 @@ name: Smoke test
 #   deployments ("main - wheredid-api"); its "success" status means the new
 #   API is live. The job then waits until Cloudflare Pages serves the same
 #   commit (https://wheredid.pages.dev/version.json, up to 20 minutes) and
-#   tests that. A failed Render deploy fails this workflow straight away.
+#   tests that. Pages starts building at about the same moment Render does:
+#   pages-deploy.yml calls its deploy hook once the same checks pass.
+#   A failed Render deploy fails this workflow straight away.
 # - Daily, as a cheap uptime and config check of whatever is live.
 # - By hand (Actions tab > Smoke test > Run workflow).
 #
@@ -71,7 +73,8 @@ jobs:
           persist-credentials: false
 
       # Render's success status means the API runs the new commit. Pages
-      # deploys main on its own, so wait until it serves the same commit.
+      # deploys separately (pages-deploy.yml, after the same checks), so wait
+      # until it serves the same commit.
       # If Pages already serves a newer commit (another merge came in), test
       # that instead of waiting forever.
       - name: Wait for Cloudflare Pages to serve this commit

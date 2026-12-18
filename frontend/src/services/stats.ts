@@ -185,6 +185,25 @@ export function computeDailyStats(today: string | null): DailyStats {
   }
 }
 
+/**
+ * Daily stats for the stats dialog, which can open from any mode. The streak
+ * is judged as of the latest of: the server's today (`serverToday`, null
+ * when unknown), the newest saved Daily board (the server's today when the
+ * player last opened Daily) and the newest finished game. So a missed day
+ * shows 0 even if Daily hasn't loaded today, and without the server's date
+ * it falls back to what storage knows.
+ */
+export function dailyStatsAsOf(serverToday: string | null): DailyStats {
+  const history = loadDailyHistory()
+  const candidates = [
+    serverToday && /^\d{4}-\d{2}-\d{2}$/.test(serverToday) ? serverToday : null,
+    latestDailyDate(),
+    history.length ? history[history.length - 1].date : null,
+  ]
+  const asOf = candidates.reduce<string | null>((a, b) => (b && (!a || b > a) ? b : a), null)
+  return computeDailyStats(asOf)
+}
+
 export const bestScoreKey = {
   endless: (league: League, difficulty: Difficulty) => `endless:${league}:${difficulty}`,
   mascot: (difficulty: Difficulty) => `mascot:${difficulty}`,

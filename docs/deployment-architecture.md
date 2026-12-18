@@ -56,9 +56,9 @@ Weak points: the keep-alive pinger is load-bearing, a restart wipes the in-proce
 
 ## 2. How a change reaches production
 
-Work starts on a short-lived feature branch cut from `maxbranch`, the integration branch, and reaches production through two PRs. Both `maxbranch` and `main` are protected the same way: a PR with `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses and `Playwright (Chromium)` green, no force-pushes or deletion, and admins exempt for emergencies and small direct doc edits. Every push to `maxbranch` also runs CI and Playwright, which catches PRs that pass alone but break together, and admin pushes that skipped the PR.
+Work starts on a short-lived feature branch cut from `maxbranch`, the integration branch, and reaches production through two PRs. Both `maxbranch` and `main` are protected the same way: a PR with `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses, `Playwright (Chromium)` and `Docker image (build)` green, no force-pushes or deletion, and admins exempt for emergencies and small direct doc edits. Every push to `maxbranch` also runs CI and Playwright, which catches PRs that pass alone but break together, and admin pushes that skipped the PR.
 
-Everything deploys from `main`. Render waits for every GitHub check to pass (`autoDeployTrigger: checksPass` in `render.yaml`); Cloudflare Pages deploys on every push.
+Everything deploys from `main`, and only after the checks on the `main` commit pass. Render waits for every GitHub check (`autoDeployTrigger: checksPass` in `render.yaml`). Cloudflare Pages has automatic production deploys turned off; `pages-deploy.yml` calls its deploy hook once the required checks that run on `main` have passed.
 
 ```mermaid
 flowchart LR
@@ -68,10 +68,11 @@ flowchart LR
     Int --> PR["PR into main"]
     PR --> Checks["Same checks again,<br/>plus AI review and test agents"]
     Checks -- "merge" --> Main["main"]
-    Main --> PagesBuild["Cloudflare Pages build<br/>needs VITE_API_URL"]
-    Main --> CI2["CI + CodeQL on the main commit<br/>(no Playwright)"]
+    Main --> CI2["CI, CodeQL, Docker image<br/>on the main commit<br/>(no Playwright)"]
     CI2 -- "all pass" --> RenderDeploy["Render builds<br/>backend/Dockerfile"]
-    CI2 -- "any fail" --> Skip["Render skips the deploy"]
+    CI2 -- "all pass" --> Gate["pages-deploy.yml<br/>calls the Pages deploy hook"]
+    Gate --> PagesBuild["Cloudflare Pages build<br/>needs VITE_API_URL"]
+    CI2 -- "any fail" --> Skip["Render and Pages<br/>skip the deploy"]
     PagesBuild --> Site["wheredid.pages.dev"]
     RenderDeploy --> API["wheredid-api.onrender.com"]
     API -- "deploy succeeded" --> Smoke["Smoke test (smoke.yml)<br/>waits for Pages to serve the commit,<br/>then checks site + API read-only"]
@@ -83,7 +84,7 @@ After Render's deploy succeeds, `smoke.yml` waits until the site's `version.json
 
 [ci.md](ci.md) shows which workflows and checks run on each event, and what the AI agents do on a release PR.
 
-The Pages deploy isn't gated on CI yet (see the CI/CD section of the backlog).
+Until the owner finishes the Pages dashboard steps in [deploy.md](deploy.md#gated-production-deploys) (deploy hook, repo secret, automatic production deploys off), Pages still deploys every push to `main` on its own, and `pages-deploy.yml` only prints a notice.
 
 ## 3. Phase 1: paid instance and in-memory cache (~5-10K players)
 

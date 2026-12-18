@@ -50,6 +50,19 @@ export const gameService = {
   },
 
   /**
+   * The server's game date (YYYY-MM-DD in GAME_TZ), from /ready. Also read
+   * from a 503 (not ready yet): the date doesn't depend on the database.
+   * Null when the response has no usable date.
+   */
+  getGameDate: async (): Promise<string | null> => {
+    const response = await api.get('/ready', {
+      validateStatus: (status) => status === 200 || status === 503,
+    })
+    const date = response.data?.gameDate
+    return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null
+  },
+
+  /**
    * Get hints for the current player based on difficulty
    */
   getHints: async (playerId: string, difficulty: string): Promise<string[]> => {

@@ -241,6 +241,48 @@ test.describe('Daily streak persistence', () => {
     expect(await storedStreak(page)).toEqual({ count: 1, lastWonDate: today, best: 5 })
   })
 
+  for (const mode of ['Endless', 'Mascot'] as const) {
+    test(`a missed day reads 0 in stats opened from ${mode}, without Daily loading that day`, async ({
+      page,
+      request,
+    }) => {
+      const { today } = await serverDay(request)
+      // Same history as above: won through the day before yesterday (best
+      // ever 5). The player comes back straight into another mode, so no
+      // Daily board for today (or yesterday) is in storage.
+      await seedStorage(page, { ...wonDays(shiftDate(today, -2), 3, 5), 'wheredid:mode': mode.toLowerCase() })
+      const asked = page.waitForResponse((r) => r.url() === `${API_URL}/ready`)
+      let dailyRequests = 0
+      page.on('request', (r) => {
+        if (r.url().startsWith(`${API_URL}/game/daily-challenge`)) dailyRequests++
+      })
+
+      await page.goto('/')
+      await expect(page.getByRole('radio', { name: mode, exact: true })).toBeChecked()
+      await expectStatsDialog(page, { played: '3', streak: '0', best: '5' })
+      expect((await (await asked).json()).gameDate).toBe(today)
+
+      // Asked once for the day: reopening doesn't ask again.
+      let readyAgain = 0
+      page.on('request', (r) => {
+        if (r.url() === `${API_URL}/ready`) readyAgain++
+      })
+      await expectStatsDialog(page, { played: '3', streak: '0', best: '5' })
+      expect(readyAgain).toBe(0)
+      expect(dailyRequests).toBe(0)
+      // Storage keeps the old count until the next win starts a new streak.
+      expect(await storedStreak(page)).toEqual({ count: 3, lastWonDate: shiftDate(today, -2), best: 5 })
+    })
+  }
+
+  test(`yesterday's win is still live in stats opened from Endless`, async ({ page, request }) => {
+    const { today } = await serverDay(request)
+    await seedStorage(page, { ...wonDays(shiftDate(today, -1), 2), 'wheredid:mode': 'endless' })
+    await page.goto('/')
+    await expect(page.getByRole('radio', { name: 'Endless', exact: true })).toBeChecked()
+    await expectStatsDialog(page, { played: '2', streak: '2', best: '2' })
+  })
+
   test('a loss today ends the streak', async ({ page, request }) => {
     const { today } = await serverDay(request)
     await seedStorage(page, wonDays(shiftDate(today, -1), 4))

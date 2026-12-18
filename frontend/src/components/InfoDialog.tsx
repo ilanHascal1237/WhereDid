@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from 'react'
 import OptionPicker, { Option } from './OptionPicker'
 import { CloseIcon } from './icons'
 import {
-  computeDailyStats,
+  dailyStatsAsOf,
   bestScoreKey,
-  latestDailyDate,
   loadBestScore,
+  loadStreak,
   formatShortDate,
 } from '../services/stats'
+import { cachedServerToday, fetchServerToday } from '../services/serverDate'
 import { ThemePreference } from '../services/theme'
 import { Difficulty, League } from '../types'
 import './InfoDialog.css'
@@ -102,15 +103,28 @@ const HowToPlay: React.FC = () => (
 )
 
 const Stats: React.FC = () => {
-  const daily = computeDailyStats(null)
-  // Streak "as of today" needs the server's date, which the dialog doesn't
-  // have. The newest saved Daily board is the day the server last served
-  // (an unplayed day after a missed one ends the streak); the most recent
-  // finished game is the fallback.
-  const lastGame = daily.recent.length ? daily.recent[daily.recent.length - 1].date : null
-  const lastShown = latestDailyDate()
-  const asOf = lastShown && (!lastGame || lastShown > lastGame) ? lastShown : lastGame
-  const current = asOf ? computeDailyStats(asOf).current : 0
+  // The streak is judged as of the server's today, which Endless and Mascot
+  // don't load, so it's asked for here (remembered for the day). Until it
+  // answers, or if it can't, storage's newest Daily date stands in.
+  const [serverToday, setServerToday] = useState<string | null>(() => cachedServerToday())
+  // While the date is being asked for, the streak shows a placeholder rather
+  // than the storage guess, which could flip (say 3 to 0) when it answers.
+  // Without a won day there's no streak to judge, so nothing is asked.
+  const [checking, setChecking] = useState(() => !serverToday && !!loadStreak().lastWonDate)
+  useEffect(() => {
+    if (serverToday || !loadStreak().lastWonDate) return
+    let live = true
+    fetchServerToday().then((date) => {
+      if (!live) return
+      if (date) setServerToday(date)
+      setChecking(false)
+    })
+    return () => {
+      live = false
+    }
+  }, [serverToday])
+  const daily = dailyStatsAsOf(serverToday)
+  const current = daily.current
   const maxDist = Math.max(1, ...daily.distribution)
 
   return (
@@ -131,7 +145,9 @@ const Stats: React.FC = () => {
             </div>
             <div>
               <dt>Streak</dt>
-              <dd>{current}</dd>
+              <dd aria-busy={checking || undefined}>
+                {checking ? <span aria-label="Checking today's date">…</span> : current}
+              </dd>
             </div>
             <div>
               <dt>Best streak</dt>

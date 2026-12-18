@@ -15,6 +15,7 @@ flowchart LR
         Weekly["Weekly<br/>Mon 06:17 UTC"]
         Daily["Daily<br/>13:37 UTC"]
         Manual["By hand<br/>(Actions tab)"]
+        ChecksDone["CI, CodeQL or Docker image<br/>finished on a main push"]
         RenderDone["Render deploy of main<br/>finished (GitHub deployment)"]
     end
 
@@ -22,38 +23,43 @@ flowchart LR
         CI["CI<br/>ci.yml"]
         E2E["E2E<br/>e2e.yml"]
         CodeQL["CodeQL<br/>codeql.yml"]
+        Docker["Docker image<br/>docker.yml"]
         AI["AI review<br/>ai-review.yml"]
+        PagesGate["Pages deploy<br/>pages-deploy.yml"]
         Smoke["Smoke test<br/>smoke.yml<br/>(against production)"]
     end
 
-    PRmax --> CI & E2E & CodeQL
-    Pushmax --> CI & E2E & CodeQL
-    PRmain --> CI & E2E & CodeQL
+    PRmax --> CI & E2E & CodeQL & Docker
+    Pushmax --> CI & E2E & CodeQL & Docker
+    PRmain --> CI & E2E & CodeQL & Docker
     PRmain -- "opened, reopened,<br/>ready for review" --> AI
     Label --> AI
-    Pushmain --> CI & CodeQL
+    Pushmain --> CI & CodeQL & Docker
     Weekly --> CodeQL
-    Manual --> E2E & Smoke
+    Manual --> E2E & Smoke & Docker & PagesGate
     Daily --> Smoke
     RenderDone --> Smoke
+    ChecksDone --> PagesGate
 
-    Pushmain --> Deploy["Deploy<br/>Render after all checks pass,<br/>Cloudflare Pages on every push"]
-    Deploy -. "Render reports<br/>the deploy" .-> RenderDone
+    Pushmain --> Render["Render deploy<br/>after all checks pass"]
+    Render -. "Render reports<br/>the deploy" .-> RenderDone
+    PagesGate -- "required checks passed:<br/>deploy hook" --> Pages["Cloudflare Pages<br/>production deploy"]
 ```
 
-| Event | CI | E2E | CodeQL | AI review | Smoke test |
-| --- | --- | --- | --- | --- | --- |
-| PR into `maxbranch` | ✓ | ✓ | ✓ | | |
-| Push to `maxbranch` | ✓ | ✓ | ✓ | | |
-| PR into `main` | ✓ | ✓ | ✓ | once, when opened, reopened or marked ready | |
-| `ai-review` label added to a PR into `main` | | | | ✓ | |
-| Push to `main` | ✓ | | ✓ | | |
-| Render finishes deploying `main` | | | | | ✓ (waits for Pages to serve the same commit) |
-| Daily (13:37 UTC) | | | | | ✓ |
-| Weekly (Monday 06:17 UTC) | | | ✓ | | |
-| By hand | | ✓ | | | ✓ |
+| Event | CI | E2E | CodeQL | Docker image | AI review | Pages deploy | Smoke test |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| PR into `maxbranch` | ✓ | ✓ | ✓ | ✓ | | | |
+| Push to `maxbranch` | ✓ | ✓ | ✓ | ✓ | | | |
+| PR into `main` | ✓ | ✓ | ✓ | ✓ | once, when opened, reopened or marked ready | | |
+| `ai-review` label added to a PR into `main` | | | | | ✓ | | |
+| Push to `main` | ✓ | | ✓ | ✓ | | | |
+| CI, CodeQL or Docker image finishes on a push to `main` | | | | | | ✓ (deploys once all required checks passed) | |
+| Render finishes deploying `main` | | | | | | | ✓ (waits for Pages to serve the same commit) |
+| Daily (13:37 UTC) | | | | | | | ✓ |
+| Weekly (Monday 06:17 UTC) | | | ✓ | | | | |
+| By hand | | ✓ | | ✓ | | ✓ | ✓ |
 
-Pushes to feature branches start nothing until a PR is open. Cloudflare Pages also builds a preview of every branch, which shows as the `Cloudflare Pages` check. Dependabot opens its PRs into `maxbranch`: pip, npm and the Docker base image weekly, and GitHub Actions monthly.
+Pushes to feature branches start nothing until a PR is open. Cloudflare Pages also builds a preview of every branch, which shows as the `Cloudflare Pages` check. Production deploys of `main` go through `pages-deploy.yml` instead (section 6). Dependabot opens its PRs into `maxbranch`: pip, npm and the Docker base image weekly, and GitHub Actions monthly.
 
 ## 2. Jobs and required checks
 
@@ -74,13 +80,17 @@ flowchart TB
         CQpy["Analyze (python)"]
         CQjs["Analyze (javascript-typescript)"]
     end
+    subgraph Docker["Docker image (docker.yml)"]
+        DBuild["Docker image (build)<br/>backend/Dockerfile, started like<br/>Render runs it, /health"]
+        DScan["Docker image (scan)<br/>Trivy, report only"]
+    end
 
-    Backend & Frontend & PW & CQpy & CQjs --> Merge{"PR can merge<br/>(a person merges)"}
+    Backend & Frontend & PW & CQpy & CQjs & DBuild --> Merge{"PR can merge<br/>(a person merges)"}
 
     classDef required fill:#d4edda,stroke:#2e7d32,color:#1b3a1f
     classDef optional fill:#f3f3f3,stroke:#999,color:#333
-    class Backend,Frontend,PW,CQpy,CQjs required
-    class AuditPy,AuditNpm optional
+    class Backend,Frontend,PW,CQpy,CQjs,DBuild required
+    class AuditPy,AuditNpm,DScan optional
 ```
 
 | Check | Workflow | Required | What it covers |
@@ -89,12 +99,15 @@ flowchart TB
 | `Frontend (lint + build)` | `ci.yml` | yes | ESLint, Vitest unit tests and the production build |
 | `Playwright (Chromium)` | `e2e.yml` | yes | Browser tests against the real API and a seeded MongoDB, plus the axe accessibility scan. The MongoDB service image comes from `public.ecr.aws/docker/library/mongo:7`, because Docker Hub rate-limits anonymous pulls from shared runners |
 | `Analyze (python)` and `Analyze (javascript-typescript)` | `codeql.yml` | yes | CodeQL static security analysis |
+| `Docker image (build)` | `docker.yml` | yes | Builds `backend/Dockerfile`, runs `pip check` in it, then starts it the way Render does (production mode, the image's own start command, non-root, read-only filesystem, stand-in secrets, no database) and checks that `/health` answers. The `python` base image is pulled through `mirror.gcr.io`, falling back to Docker Hub |
+| `Docker image (scan)` | `docker.yml` | no | Trivy (pinned by digest, from `ghcr.io`) scans the built image, OS packages and Python packages, for HIGH and CRITICAL vulnerabilities that have a fix. Report only: the findings go to the run summary and a warning annotation |
 | `Audit (pip-audit)` and `Audit (npm)` | `ci.yml` | no | Known-vulnerable dependencies. Optional, so a new upstream advisory doesn't block every merge. |
 | `Claude review`, `AI tests / ...` | `ai-review.yml` | no | AI review, fixes and tests on PRs into `main` (section 3) |
 | `Cloudflare Pages` | Cloudflare | no | Preview build of the branch |
+| `Deploy site (Cloudflare Pages)` | `pages-deploy.yml` | no | Calls the Pages deploy hook once the required checks on a `main` commit pass (section 6). Not a PR check: its runs belong to the `maxbranch` head, so Render doesn't wait for them |
 | `Smoke test (production)`, `Alert` | `smoke.yml` | no | Read-only checks of the live site and API after each deploy and daily (section 5). Not a PR check: it runs on `main` only |
 
-After a release merges into `main`, the same checks run on the `main` commit, except Playwright. Render deploys the API only once they've all passed (`autoDeployTrigger: checksPass`). Pages deploys on every push to `main` without waiting.
+After a release merges into `main`, the same checks run on the `main` commit, except Playwright. Render deploys the API only once they've all passed, so it never builds an image that failed `Docker image (build)` (`autoDeployTrigger: checksPass`). `pages-deploy.yml` holds back the site the same way (section 6).
 
 ## 3. The AI agents on a release PR
 
@@ -223,8 +236,8 @@ sequenceDiagram
     participant P as Cloudflare Pages
     participant S as smoke.yml
 
-    GH->>P: push to main: Pages builds and deploys
     GH->>R: all checks passed (checksPass)
+    GH->>P: all checks passed: pages-deploy.yml<br/>calls the deploy hook, Pages builds main
     R->>GH: deployment "main - wheredid-api": in_progress
     R->>GH: deployment status: success (new API live)
     GH->>S: deployment_status event
@@ -263,6 +276,33 @@ Only GET, HEAD and OPTIONS reach production: about 10 requests to the API, plus 
 
 **Run it locally** (read-only against production): `cd frontend && npm run test:smoke`. `SMOKE_SITE_URL` and `SMOKE_API_URL` point it at another deploy, and `SMOKE_EXPECT_COMMIT=<sha>` also requires that commit in `version.json`. Locally a missing `version.json` is skipped; the workflow requires it (`SMOKE_REQUIRE_VERSION=true`).
 
+## 6. Gated Pages deploy
+
+`pages-deploy.yml` deploys the production site only after the checks on the `main` commit pass, like Render's `checksPass`. Cloudflare Pages has automatic production deploys turned off and a deploy hook for `main`, whose URL is the `PAGES_DEPLOY_HOOK_URL` secret. Setup and the dashboard steps are in [deploy.md](deploy.md#gated-production-deploys).
+
+```mermaid
+flowchart TB
+    Done["CI, CodeQL or Docker image<br/>finished on main<br/>(push or run by hand)"] --> Secret{"PAGES_DEPLOY_HOOK_URL<br/>set?"}
+    Secret -- "no" --> NoSecret["Notice, exit.<br/>Pages deploys on its own<br/>until auto deploys are off"]
+    Secret -- "yes" --> Head{"Commit still<br/>main's head?"}
+    Head -- "no" --> Newer["Skip: the newer commit<br/>deploys after its own checks"]
+    Head -- "yes" --> Checks{"Every check<br/>on the commit"}
+    Checks -- "one failed" --> Failed["Skip: the site keeps<br/>the previous version"]
+    Checks -- "some still running" --> Wait["Exit: a later run<br/>picks it up"]
+    Checks -- "all passed" --> Last{"Did this workflow own<br/>the last check to finish?"}
+    Last -- "no" --> Other["Exit: that workflow's<br/>run deploys"]
+    Last -- "yes" --> Hook["POST to the deploy hook<br/>(3 tries, none after a timeout)"]
+    Hook --> Build["Cloudflare builds main<br/>with the dashboard settings"]
+    Build -. "version.json" .-> Smoke["smoke.yml waits for it"]
+```
+
+- **It waits for every check on the commit, the same rule as Render's `checksPass`.** That's every GitHub Actions check run on the `main` commit, the newest per name, except the smoke test and its alert (they run after the deploy). Each must end `success`, `skipped` or `neutral`. So a failed audit holds back the site as well as the API, and the site never ships ahead of an API that Render held back. `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Docker image (build)` must also be present, so it doesn't deploy before their workflow has started. `Playwright (Chromium)` doesn't run on `main`. Every step of `Docker image (scan)` is `continue-on-error`, so the scan can't fail and hold back a deploy.
+- **It calls the hook once per commit.** Several runs can see every check passed when workflows finish close together, so only the run started by the workflow that owns the last check to finish calls the hook. A workflow run by hand on `main` (for example Docker image > Run workflow after a flaky build) counts too, so it can deploy when it's the last to finish. A hook call that times out isn't retried, because Cloudflare may already be building.
+- **It builds `main`'s head, not a fixed commit.** The hook takes no commit, so a push to `main` in the few seconds between the head check and the hook call would be built before its own checks finish. Releases are minutes apart, so this is accepted; `wrangler pages deploy` of a fixed build would close it. There's deliberately no `concurrency` group, because GitHub would cancel queued runs in it.
+- **It runs from `maxbranch`.** `workflow_run` workflows use the default branch's copy of the file, and their runs are attached to the default branch's head commit. So the job doesn't show as a check on the `main` commit, and Render doesn't wait for it.
+- **Permissions:** `checks: read` and `contents: read`. The secret only goes to `curl`, and the log never prints it.
+- **By hand:** Actions > Pages deploy > Run workflow deploys `main`'s head if all its checks have passed. Use it after a failed hook call. After a failed check, prefer **Re-run failed jobs** on that run; its success starts this workflow again.
+
 ## Where to look when something fails
 
 First check which step failed (`gh run view <run-id> --log-failed`). A failure in "Set up job" or "Initialize containers" is infrastructure, such as an image pull, and a re-run won't help while it lasts; see [testing.md](testing.md#when-a-ci-run-fails).
@@ -272,7 +312,10 @@ First check which step failed (`gh run view <run-id> --log-failed`). A failure i
 | `Backend (pytest)` | The job log. Run it locally with `cd backend && pytest -q`. |
 | `Frontend (lint + build)` | The job log. Run it locally with `cd frontend && npm run lint && npm test && npm run build`. |
 | `Playwright (Chromium)` | The `playwright-report` artifact on the run's summary page, with traces (see [testing.md](testing.md#debugging-a-failure)) |
+| `Docker image (build)` | Which step failed: the build (a Dockerfile change, or a package without a Linux wheel for Python 3.15), `pip check`, or the start-up check (the container log is printed in that step) |
+| `Docker image (scan)` | The run summary lists each finding and the version that fixes it. Usually a newer base image fixes OS packages (Dependabot proposes it weekly) and a lock update fixes Python packages |
 | `Analyze (...)` | Security > Code scanning |
 | `Audit (...)` | The job log, then [security.md](security.md) for the known exceptions |
-| `Smoke test (production)` | Which step failed. "Stop if the Render deploy failed": the Render deploy log linked in the error. "Wait for Cloudflare Pages": the Pages build for that commit. "Run the smoke test": the test that failed names the problem, and the `smoke-test-results` artifact has traces. Then fix forward or roll back ([deploy.md](deploy.md#how-to-roll-back)). |
+| `Smoke test (production)` | Which step failed. "Stop if the Render deploy failed": the Render deploy log linked in the error. "Wait for Cloudflare Pages": the `Pages deploy` run for that commit (did it call the hook?), then the Pages build. "Run the smoke test": the test that failed names the problem, and the `smoke-test-results` artifact has traces. Then fix forward or roll back ([deploy.md](deploy.md#how-to-roll-back)). |
+| `Deploy site (Cloudflare Pages)` | The job log names the checks it found. If the hook call failed, re-run the job or use Run workflow. If the job passed but nothing deployed, check the Pages project's **Deployments** list and its deploy hook (section 6) |
 | `Claude review` or `AI tests / ...` | The job log. An API error usually means the prepaid balance is used up (see [ci-agents.md](ci-agents.md#cost)). |
