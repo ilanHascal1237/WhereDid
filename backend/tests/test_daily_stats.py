@@ -1,0 +1,174 @@
+"""GET /game/daily-stats: aggregation, caching, date validation and the
+response shape. Mongo is replaced by tests.obs_helpers.FakeCollection."""
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+from pymongo.errors import ServerSelectionTimeoutError
+
+import main
+from app import security
+from app.analytics import aggregations as agg
+from app.analytics import daily_stats
+from tests.obs_helpers import FakeCollection
+
+client = TestClient(main.app)
+
+DAY = "2026-03-10"
+
+
+def ev(t, c, d=DAY, **extra):
+    doc = {"t": t, "m": "daily", "d": d, **extra}
+    if c is not None:
+        doc["c"] = c
+    return doc
+
+
+def stats_for(docs, day=DAY):
+    return agg.run_daily_stats(day, FakeCollection(docs))
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    daily_stats.cache.clear()
+    yield
+    daily_stats.cache.clear()
+
+
+class TestAggregation:
+    def test_empty_day(self):
+        assert stats_for([]) == {"players": 0, "solved": 0}
+
+    def test_duplicates_from_one_player_count_once(self):
+        docs = [
+            ev("daily_start", "a"), ev("daily_start", "a"),
+            ev("daily_finish", "a", w=True, g=2), ev("daily_finish", "a", w=True, g=2),
+        ]
+        assert stats_for(docs) == {"players": 1, "solved": 1}
+
+    def test_several_difficulties_are_one_player(self):
+        docs = [
+            ev("daily_start", "a", df="easy"), ev("daily_finish", "a", df="easy", w=False, g=6),
+            ev("daily_start", "a", df="hard"), ev("daily_finish", "a", df="hard", w=True, g=3),
+            ev("daily_start", "b", df="medium"), ev("daily_finish", "b", df="medium", w=False, g=4),
+        ]
+        assert stats_for(docs) == {"players": 2, "solved": 1}
+
+    def test_started_but_unfinished_counts_as_player_not_solver(self):
+        docs = [ev("daily_start", "a"), ev("daily_start", "b"), ev("daily_finish", "b", w=True, g=1)]
+        assert stats_for(docs) == {"players": 2, "solved": 1}
+
+    def test_finish_without_start_still_counts(self):
+        assert stats_for([ev("daily_finish", "a", w=True, g=1)]) == {"players": 1, "solved": 1}
+
+    def test_ignores_other_days_modes_and_unhashed_events(self):
+        docs = [
+            ev("daily_start", "a", d="2026-03-09"),
+            {"t": "endless_end", "m": "endless", "d": DAY, "c": "b", "s": 4},
+            {"t": "guess", "m": "daily", "d": DAY, "c": "c", "ok": True},
+            ev("daily_finish", None, w=True, g=1),
+            ev("daily_start", "d"),
+        ]
+        assert stats_for(docs) == {"players": 1, "solved": 0}
+
+    def test_pipelines_match_on_the_indexed_date(self):
+        for pipeline in (agg.pipeline_daily_players(DAY), agg.pipeline_daily_solvers(DAY)):
+            assert pipeline[0]["$match"]["d"] == DAY
+
+    def test_solved_never_exceeds_players(self):
+        assert agg.daily_stats([{"_id": None, "n": 2}], [{"_id": None, "n": 5}]) == {"players": 2, "solved": 2}
+
+
+class TestCache:
+    def test_reuses_result_within_ttl_then_recomputes(self):
+        now = [0.0]
+        calls = []
+
+        def compute(day):
+            calls.append(day)
+            return {"players": len(calls), "solved": 0}
+
+        cache = daily_stats.DailyStatsCache(compute, ttl=60, clock=lambda: now[0])
+        assert cache.get(DAY)["players"] == 1
+        now[0] = 59
+        assert cache.get(DAY)["players"] == 1
+        now[0] = 61
+        assert cache.get(DAY)["players"] == 2
+        assert calls == [DAY, DAY]
+
+    def test_dates_are_cached_separately_and_bounded(self):
+        calls = []
+        cache = daily_stats.DailyStatsCache(lambda d: calls.append(d) or {"players": 0, "solved": 0},
+                                            max_dates=2)
+        for d in ("2026-03-01", "2026-03-02", "2026-03-03", "2026-03-03"):
+            cache.get(d)
+        assert calls == ["2026-03-01", "2026-03-02", "2026-03-03"]
+        assert len(cache._entries) == 2
+        cache.get("2026-03-01")  # evicted, so computed again
+        assert calls[-1] == "2026-03-01"
+
+    def test_returned_dict_is_a_copy(self):
+        cache = daily_stats.DailyStatsCache(lambda d: {"players": 3, "solved": 1})
+        cache.get(DAY)["players"] = 999
+        assert cache.get(DAY)["players"] == 3
+
+
+class TestEndpoint:
+    def _events(self, monkeypatch, docs):
+        coll = FakeCollection(docs)
+        monkeypatch.setattr(daily_stats, "get_events_collection", lambda: coll)
+        return coll
+
+    def test_shape_for_today(self, monkeypatch):
+        today = main.game_today()
+        self._events(monkeypatch, [
+            ev("daily_start", "a", d=today), ev("daily_finish", "a", d=today, w=True, g=2),
+            ev("daily_start", "b", d=today),
+        ])
+        resp = client.get("/game/daily-stats")
+        assert resp.status_code == 200
+        assert resp.json() == {"date": today, "players": 2, "solved": 1}
+
+    def test_past_date(self, monkeypatch):
+        self._events(monkeypatch, [ev("daily_start", "a", d="2026-01-05")])
+        resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
+        assert resp.status_code == 200
+        assert resp.json() == {"date": "2026-01-05", "players": 1, "solved": 0}
+
+    def test_no_per_player_data_in_response(self, monkeypatch):
+        self._events(monkeypatch, [ev("daily_start", "secret-hash", d="2026-01-05")])
+        resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
+        assert set(resp.json()) == {"date", "players", "solved"}
+        assert "secret-hash" not in resp.text
+
+    def test_cached_between_requests(self, monkeypatch):
+        coll = self._events(monkeypatch, [ev("daily_start", "a", d="2026-01-05")])
+        first = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
+        coll.docs.append(ev("daily_start", "b", d="2026-01-05"))
+        second = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
+        assert first == second == {"date": "2026-01-05", "players": 1, "solved": 0}
+        assert len(coll.pipelines) == 2  # one players + one solvers query, once
+
+    @pytest.mark.parametrize("value, message", [
+        ("2026-02-30", "calendar"),
+        ("03/10/2026", "YYYY-MM-DD"),
+        ("2024-12-31", "on or after"),
+        ("2999-01-01", "future"),
+    ])
+    def test_rejects_bad_dates(self, monkeypatch, value, message):
+        coll = self._events(monkeypatch, [])
+        resp = client.get("/game/daily-stats", params={"date": value})
+        assert resp.status_code == 400
+        assert message in resp.json()["detail"]
+        assert coll.pipelines == []
+
+    def test_db_unreachable_is_503(self, monkeypatch):
+        def boom():
+            raise ServerSelectionTimeoutError("no servers")
+        monkeypatch.setattr(daily_stats, "get_events_collection", boom)
+        resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
+        assert resp.status_code == 503
+        assert "no servers" not in resp.text
+
+    def test_is_rate_limited_as_a_heavy_route(self):
+        assert "/game/daily-stats".startswith(security.HEAVY_PATHS)

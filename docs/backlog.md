@@ -6,7 +6,7 @@ Outstanding work that isn't done yet, so it isn't lost between sessions. When yo
 
 Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everything else can be done in code.
 
-_Last updated: 2026-12-17._
+_Last updated: 2026-12-18._
 
 ## Current state
 
@@ -40,16 +40,14 @@ _Last updated: 2026-12-17._
 - [ ] **[YOU] Finish gating the Pages deploy on CI.** `.github/workflows/pages-deploy.yml` (merged into `maxbranch` in #46, tightened in #48 after the code review) calls a Pages deploy hook once every check on a `main` commit has passed, the same rule as Render's `checksPass`. Until the dashboard steps are done it only prints a notice and Pages still deploys every push. Do the steps in [deploy.md](deploy.md#gated-production-deploys), in order: create the deploy hook, store it with `pbpaste | gh secret set PAGES_DEPLOY_HOOK_URL`, check the hook fires on the next release, then turn off automatic production deploys in Branch control. (The "merge the PR" step is done.)
 - [ ] **Finish the college-color hint cleanup.** The production rewrite ran on 2026-12-16 with release #38: 97 colleges and 957 players, the same list as the dry run. The before → after list, which holds every old value in case it needs restoring, is in `~/Backups/WhereDid/college-colors-before-recolor-2026-12-16.txt`. Left to do:
   - (done 2026-12-16 with release #40: Stephen F. Austin, Lehigh and UMass rewritten, 3 colleges / 6 players; old values in `~/Backups/WhereDid/college-colors-before-overrides-2026-12-16.txt`)
-  - review the remaining names by eye and add official names to `COLLEGE_COLOR_OVERRIDES` where the computed one reads wrong. Candidates: Kansas ("Blue and Red", officially crimson and blue), NJIT ("Orange" for its red), Loyola Maryland ("Light Blue and Silver" for green and gray)
+  - (done 2026-12-18 in code: Kansas "Crimson and Blue", NJIT "Red and White" and Loyola Maryland "Green and Gray" added to `COLLEGE_COLOR_OVERRIDES`)
+  - **[YOU]** after that release, run `backend/scripts/recolor_colleges.py` (dry run, saved to `~/Backups/WhereDid/`) and then `--write`, so the 3 colleges' stored hints change
+  - review the remaining names by eye and add official names to `COLLEGE_COLOR_OVERRIDES` where the computed one reads wrong
 - [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
 
 ## P2: next (accessibility, testing, player-facing features)
 
-- [ ] **Show how many people played today** (and, from the same data, "62% solved it"). A public `GET /game/daily-stats?date=` that returns `{players, solved}` for one date, shown on the Daily screen and the result ticket ("1,204 players today · 62% solved").
-  - Count distinct anonymous player hashes (`c` in `events`, already salted per day) on Daily start and finish events. No new tracking, and no per-player data in the response.
-  - It counts only browsers that send analytics, so players whose ad blocker stops `/events` are missed. The number runs a little low, which is fine for this.
-  - Cache the result for about a minute, so the endpoint isn't a free database query on every page load. Rate-limit it like the other game routes, and only allow today and past dates.
-  - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
+- [ ] **E2E test for the "players today" line.** `GET /game/daily-stats` and the line on the Daily screen and result ticket are in (pytest and Vitest cover the aggregation, cache, date rules and formatting). Still missing: a Playwright test that the count appears and goes up after a new player finishes. The server caches each date for 60 s (`CACHE_SECONDS` in `backend/app/analytics/daily_stats.py`), so the test needs a way to shorten that for the e2e API, such as an env override.
 - [ ] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Each needs a palette decision, so show the proposed colors before changing anything. They're tracked in `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts`, and any *new* violation still fails the test. Remove entries there as they're fixed.
   - Wrong-guess rows: cream on brick `#c1453a` (4.3:1; the "Wrong" label at 90% opacity is 3.7:1).
   - "Correct" label on grass `#3f9d5d` (3.0:1).
@@ -57,7 +55,6 @@ _Last updated: 2026-12-17._
   - Hint rung numbers in the light theme (4.48:1).
 - [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
 - [ ] **Add the admin pages to the axe scan.**
-- [ ] **Admin sparkline end dot is clipped.** The dot marking the newest value sits at `x = width` in `Sparkline` (`frontend/src/pages/admin/charts.tsx`), so half of it is cut off at the right edge. Inset the line by the dot's radius.
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
   - a real 503 from an empty database (currently mocked)

@@ -129,6 +129,14 @@
   color: var(--text-soft);
 }
 
+.community-line {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-soft);
+}
+
 .mini-stats {
   margin: 0;
   display: grid;

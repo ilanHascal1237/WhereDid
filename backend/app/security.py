@@ -41,6 +41,7 @@ BODY_READ_TIMEOUT = 10.0
 # Routes that run several Mongo queries or scan a candidate list per call.
 HEAVY_PATHS = (
     "/game/daily-challenge",
+    "/game/daily-stats",
     "/game/endless/next",
     "/game/mascot/next",
     "/players/search",
