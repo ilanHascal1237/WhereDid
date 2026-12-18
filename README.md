@@ -201,11 +201,14 @@ WhereDid/
 ├── backend/
 │   ├── app/
 │   │   ├── routes/       # game, players, events (analytics), admin
-│   │   ├── services/     # game logic; espn.py = ESPN sync; popularity.py = fame score and tiers
-│   │   ├── analytics/    # batched event writer, aggregations for the admin view
+│   │   ├── services/     # game logic; espn.py = ESPN sync; popularity.py = fame score and tiers;
+│   │   │                 # colors.py = college color hint names
+│   │   ├── analytics/    # batched event writer, aggregations for the admin view, "players today" count
 │   │   ├── observability/  # request logs, metrics and traces (in memory, optional OTLP)
 │   │   ├── roundtoken.py # signed round tokens
 │   │   ├── security.py   # rate limits, body size limit, security headers
+│   │   ├── ratelimit.py  # client IP, guess rate limit
+│   │   ├── testclock.py  # X-Test-Game-Date for e2e tests (refused in production)
 │   │   ├── config.py     # env var parsing and production checks
 │   │   ├── data/         # stars.json, hand-curated household names
 │   │   ├── models/
@@ -216,6 +219,7 @@ WhereDid/
 │   └── main.py
 ├── docs/                 # architecture, deploy, hosting, security, testing, backlog...
 ├── images/               # README screenshots
+├── CHANGELOG.md          # every release into main, with revert notes
 ├── render.yaml           # Render Blueprint for the API
 └── .github/workflows/    # CI, CodeQL, e2e, AI review, gated Pages deploy, production smoke test
 ```
@@ -274,4 +278,4 @@ _To be updated_
 
 ---
 
-_Last updated: December 16, 2026_
+_Last updated: December 18, 2026_

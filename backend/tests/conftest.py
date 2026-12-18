@@ -26,6 +26,8 @@ os.environ.pop("TRUSTED_PROXY_HOPS", None)
 os.environ.pop("CORS_ORIGINS", None)
 os.environ.pop("FRONTEND_URLS", None)
 os.environ["FRONTEND_URL"] = "https://wheredid.example"
+# Saved traces need Mongo; tests that cover them enable it themselves.
+os.environ["TRACE_PERSIST_ENABLED"] = "false"
 
 from app import config, ratelimit, services  # noqa: E402
 

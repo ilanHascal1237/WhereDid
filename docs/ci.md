@@ -192,7 +192,7 @@ The agent commits each fix as soon as it's made. If it reaches its budget or tur
 
 ### Test agent (`AI tests / Write tests`)
 
-Runs only when the PR changes source code. One Claude session (Sonnet by default, capped at `AI_TESTS_MAX_USD` and 60 turns), with the backend and frontend dependencies installed, so it can run the tests it writes.
+Runs only when the PR changes source code. One Claude session (Haiku by default, capped at `AI_TESTS_MAX_USD` and 60 turns), with the backend and frontend dependencies installed, so it can run the tests it writes.
 
 ```mermaid
 flowchart TB

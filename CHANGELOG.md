@@ -6,8 +6,17 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-18 · #RELEASE · Daily player count, real rollover e2e test, color fixes
+## 2026-12-18 · #60 · Saved traces, AI test agent on Haiku, docs refresh
 Merge commit: added after merge
+
+- Admin/Observability: error, slow (500 ms or more) and background-job traces are saved to a new `traces` collection in MongoDB, so they survive restarts and deploys. Admin > Traces > Saved shows them. Each saved trace expires after 14 days, and saving is capped at 300 an hour and 20,000 stored (about 40 MB at most of Atlas M0's 512 MB). A full queue, a cap or a Mongo outage drops traces without affecting requests. Optional tuning: `TRACE_PERSIST_ENABLED`, `TRACE_PERSIST_SLOW_MS`, `TRACE_PERSIST_TTL_DAYS`, `TRACE_PERSIST_MAX_PER_HOUR`, `TRACE_PERSIST_MAX_STORED`. (#58)
+- CI: the AI test agent (`ai-tests.yml`) runs on Haiku 5.5. (#59)
+- Docs: docs and diagrams brought up to date with the code (#57), and release #55's changelog entry numbered with its merge commit, plus the 2026-12-18 college-color rewrite recorded in the backlog (#56).
+
+**Revert notes:** No required env vars or data migrations. The `traces` collection and its indexes are created on the first save. Reverting #58 leaves the collection behind; it empties itself within 14 days through its TTL index, or can be dropped.
+
+## 2026-12-18 · #55 · Daily player count, real rollover e2e test, color fixes
+Merge commit: `1f37cef`
 
 - Game/API: the Daily screen and result ticket show how many people played today's Daily and what share solved it ("1,204 players today · 62% solved"). New public `GET /game/daily-stats?date=` returns `{date, players, solved}`, counted from the existing anonymous `events` data, cached for 60 s on the server and rate-limited like `/game/daily-challenge`. (#51)
 - Backend: official color names for Kansas ("Crimson and Blue"), NJIT ("Red and White") and Loyola Maryland ("Green and Gray"). (#50)

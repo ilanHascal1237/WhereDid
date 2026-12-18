@@ -10,7 +10,8 @@ What to carry over, and what to check, when the backend plan, the backend host, 
 | `MONGODB_URL`, `ADMIN_TOKEN` | Render env vars, copied in the Keychain (`wheredid-mongodb-url`, `wheredid-admin-token`) | Only if you set them on the new host. |
 | `ROUND_TOKEN_SECRET`, `ANALYTICS_SALT` | Render env vars (`generateValue: true`), copied in the Keychain (`wheredid-round-token-secret`, `wheredid-analytics-salt`) | Only if you set them on the new host. See below. |
 | Streaks, past Daily results, best scores, theme | **Each player's browser** (`localStorage`, keys `wheredid:*`) | Yes for backend moves. **No if the frontend's domain changes:** `localStorage` belongs to one origin. |
-| Rate-limit counters, admin logs and traces | API process memory | No, and that's fine. They reset on every restart anyway. |
+| Rate-limit counters, admin logs and recent traces | API process memory | No, and that's fine. They reset on every restart anyway. |
+| Saved traces (errors, slow requests, jobs) | MongoDB Atlas, `traces` collection, deleted after 14 days | Yes, with the database. Safe to drop; nothing depends on them. |
 
 ### Secrets to carry over
 
@@ -19,7 +20,7 @@ Read them from the Keychain (`security find-generic-password -s <name> -w`) and 
 - **`MONGODB_URL`**: required. Without it production refuses to start.
 - **`ROUND_TOKEN_SECRET`**: required in production (at least 32 characters). A *new* value only breaks rounds already in progress, but carrying it over means nobody notices the move.
 - **`ADMIN_TOKEN`**: at least 32 characters, or production refuses to start.
-- **`ANALYTICS_SALT`**: if it changes, the anonymous player hash changes, so the same player counts twice in the admin stats on the day of the switch. If it's missing completely, the API makes one and keeps it in Mongo, which is also stable. Carry it over anyway.
+- **`ANALYTICS_SALT`**: if it changes, the anonymous player hash changes, so the same player counts twice in the admin stats and the Daily's "players today" count on the day of the switch. If it's missing completely, the API makes one and keeps it in Mongo, which is also stable. Carry it over anyway.
 - The non-secret settings are in `render.yaml` (`APP_ENV`, `GAME_TZ`, `FRONTEND_URL`, `CLIENT_IP_HEADER`, and the rest). A host without Blueprints needs them set by hand. `render.yaml` is the source of truth; the table in `docs/deploy.md`, step 2, mirrors it.
 
 ## Before any change

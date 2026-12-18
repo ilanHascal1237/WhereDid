@@ -101,8 +101,9 @@ The backend changes are done (backend items below); the rest is configuration.
 | `CLIENT_IP_HEADER` | none (`CF-Connecting-IP` in `render.yaml`) | Header your edge sets with the client IP; takes precedence over `X-Forwarded-For` |
 | `ADMIN_TOKEN` | unset (admin off) | At least 32 characters in production, or the API won't start. See [security.md](security.md) |
 | `RATE_LIMIT_PER_MINUTE` | `300` | Requests per minute per client (IPv4 address or IPv6 /64) on every route except `/health`. `0` disables |
-| `HEAVY_RATE_LIMIT_PER_MINUTE` | `60` | Tighter per-client limit on the routes that do the most database work (daily, endless, mascot, search, colleges, `/ready`). `0` disables |
+| `HEAVY_RATE_LIMIT_PER_MINUTE` | `60` | Tighter per-client limit on the routes that do the most database work (daily challenge, daily stats, endless, mascot, search, colleges, `/ready`). `0` disables |
 | `MAX_REQUEST_BODY_BYTES` | `16384` | Larger request bodies get 413 |
+| `ALLOW_TEST_GAME_DATE` | `false` | End-to-end tests only: lets a request set the game date with `X-Test-Game-Date`. The API refuses to start with it in production or on Render or Railway. See [testing.md](testing.md#moving-the-apis-game-date-test-only) |
 
 `render.yaml` sets `GUESS_RATE_LIMIT_PER_MINUTE=60` in production. Analytics (`ANALYTICS_*`), the extra access log (`ACCESS_LOG_JSON`), OpenTelemetry export (`OTEL_*`) and the commit shown in the admin view (`GIT_SHA`; Render sets `RENDER_GIT_COMMIT` itself) are listed in [observability.md](observability.md#environment-variables).
 
@@ -164,7 +165,7 @@ Assumes 20–40 API calls per daily player, with a morning burst of about 10x th
 3. **Process-local state blocks a second instance:**
    - the ESPN sync loop (each replica would run its own)
    - the rate-limit table (`app/ratelimit.py`)
-   - the admin logs and traces (`app/observability/ringbuffer.py`)
+   - the admin logs and recent traces (`app/observability/ringbuffer.py`); saved error, slow and job traces are already in Mongo
    - the college and candidate caches, which only the process that ran the sync invalidates (`invalidate_college_cache`)
 4. **Analytics volume.** Events share M0's 512 MB with the game data (see below).
 
@@ -188,7 +189,7 @@ Each phase starts only when its trigger shows up in the admin view or in Render'
 - Move the ESPN sync out of the web process into a **Render Cron Job** running `scripts/sync_players.py`, and set `AUTO_SYNC=false` on web instances.
 - Move rate limiting to the **edge**: put the API behind a custom domain on Cloudflare and use WAF rate-limiting rules. Use Redis only if per-player limits are still needed.
 - Replace the sync-triggered cache invalidation with a TTL or a data-version check, so every replica refreshes.
-- Admin logs and traces: either accept that they're per instance, or export them through the existing OpenTelemetry hook (`app/observability/otel.py`).
+- Admin logs and recent traces: either accept that they're per instance, or export them through the existing OpenTelemetry hook (`app/observability/otel.py`). Saved traces (errors, slow requests, jobs) are already shared through Mongo.
 - Then drop the "exactly one worker" rule (the Dockerfile `CMD` and the README), and run 2–3 instances.
 - Database: Atlas **Flex** (about $8–30/month for up to 500 ops/s, 5 GB), then **M10** (about $57/month) once backups and an SLA matter.
 

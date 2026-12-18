@@ -23,17 +23,22 @@ flowchart LR
         Tracer["Tracer<br/>+ Mongo command spans"]
         Buffers[("In-memory ring buffers<br/>logs · traces · metrics")]
         Writer["Event writer<br/>(batched, non-blocking)"]
+        TraceWriter["Trace writer<br/>errors, slow, jobs<br/>(batched, non-blocking)"]
         MW --> Routes --> Writer
         MW --> EventsRoute --> Writer
         MW --> Tracer --> Buffers
+        Tracer --> TraceWriter
         MW --> Buffers
     end
     Writer --> Events[("Mongo: events<br/>TTL 30-90 days")]
+    TraceWriter --> SavedTraces[("Mongo: traces<br/>TTL 14 days")]
     Mongo[("Mongo: players,<br/>daily_challenges")]
     Admin["#admin page"] -- "Bearer ADMIN_TOKEN" --> AdminAPI["/admin/*"]
     AdminAPI --> Buffers
     AdminAPI --> Events
+    AdminAPI --> SavedTraces
     AdminAPI -- "analytics report reads" --> Mongo
+    Routes -- "GET /game/daily-stats<br/>(cached 60 s)" --> Events
     Tracer -. "optional OTLP" .-> Grafana["Grafana Cloud"]
 ```
 
@@ -43,8 +48,9 @@ flowchart LR
 | Tracer | `backend/app/observability/tracing.py` | One trace per request, plus background jobs such as the ESPN sync. Every Mongo command becomes a child span automatically (a pymongo `CommandListener`). `with span("name"):` and `@traced("name")` add more. |
 | Log buffer | `backend/app/observability/logs.py` | A standard `logging.Handler` on the root logger. It sits beside whatever other handlers or formatters the app uses. It keeps the last 2,000 records, plus the last 300 WARNING+ records separately, so errors survive bursts of traffic. Tracebacks are kept, truncated to 4 KB. |
 | Metrics | `backend/app/observability/metrics.py` | Per route: totals, plus the last 1,024 samples, from which p50/p95/p99 over 5 min, 1 h or 24 h windows are computed. Also a per-minute series for the last 24 h. |
+| Saved traces | `backend/app/observability/persist.py` | Copies error, slow and background-job traces to the `traces` collection so they survive restarts. See [Saved traces](#saved-traces). |
 | OpenTelemetry export | `backend/app/observability/otel.py` | Optional. See [Grafana Cloud](#grafana-cloud-traces-optional). |
-| Game analytics | `backend/app/analytics/` | Tiny event documents in the `events` collection, plus the aggregations behind the **Players & games** tab. |
+| Game analytics | `backend/app/analytics/` | Tiny event documents in the `events` collection, plus the aggregations behind the **Players & games** tab and the public "players today" count (`daily_stats.py`). |
 | Admin API | `backend/app/routes/admin.py` | `/admin/overview`, `/metrics`, `/logs`, `/traces`, `/traces/{id}`, `/analytics`. |
 | Event intake | `backend/app/routes/events.py` | `POST /events` for the few things only the browser knows. |
 | Admin UI | `frontend/src/pages/admin/` | Lazy-loaded, so it adds nothing to the game's bundle. |
@@ -55,7 +61,7 @@ flowchart LR
 - **Players & games:** daily active players, games per mode, daily win rate, guess distribution, hardest dailies (with the most common wrong answers), most common wrong guesses, Endless and Mascot score distributions, and player tier mix when players have a `tier` field.
 - **Requests:** a per-route table with request count, requests per minute, 5xx/4xx counts, p50/p95/p99, and when the route was last hit.
 - **Logs:** a live tail that polls every 3 s, with a level filter and search. Click a line for its details and a link to its trace.
-- **Traces:** recent traces (filter by route, errors, slow) and a span waterfall, with the trace's log lines underneath.
+- **Traces:** recent traces (filter by route, errors, slow) and a span waterfall, with the trace's log lines underneath. **Recent** shows the in-memory traces since the last restart; **Saved** shows the error, slow and job traces kept in Mongo for 14 days.
 
 ### Memory budget
 
@@ -71,7 +77,29 @@ All in-memory data is bounded. The worst case is roughly 20-30 MB, typically und
 
 Requests to `/admin/*` are never traced, counted or kept in the log buffers, so the admin page's own polling doesn't push out real traffic. `/health` is counted in metrics but not traced.
 
-**In-memory logs, traces and metrics reset when the process restarts.** Free instances (Render's free tier, for example) sleep after about 15 minutes idle; production is kept awake by UptimeRobot, but Render can still restart it at any time (and every deploy restarts it), so these views cover "since the last restart". That's fine for spotting problems. Game analytics live in Mongo and survive restarts.
+**In-memory logs, traces and metrics reset when the process restarts.** Free instances (Render's free tier, for example) sleep after about 15 minutes idle; production is kept awake by UptimeRobot, but Render can still restart it at any time (and every deploy restarts it), so these views cover "since the last restart". That's fine for spotting problems. Game analytics and saved traces live in Mongo and survive restarts.
+
+### Saved traces
+
+Every finished trace still goes to the in-memory buffer. A trace is also saved to the `traces` collection when it's worth keeping:
+
+- **error:** status 500 or above, a trace error, or any span with an error
+- **slow:** `duration_ms` at or above `TRACE_PERSIST_SLOW_MS` (default 500)
+- **job:** a background job such as the ESPN sync
+
+Normal fast requests are not saved. Saving works like the event writer: requests only add to a bounded queue (500), and a thread inserts batches every 5 seconds. A full queue, the hourly cap, the storage cap or a Mongo outage drops traces (counted on the Overview tab as `saved_traces`) and never slows or fails a request. The writer's own inserts are not traced.
+
+Each document is the trace as the admin API returns it (spans included, about 1-2 KB), with `_id` = `trace_id`, `reason`, `is_error` and `exp`. A TTL index on `exp` deletes it after `TRACE_PERSIST_TTL_DAYS`. The caps keep this to roughly 40 MB of Atlas M0's 512 MB.
+
+| Env var | Default | |
+| --- | --- | --- |
+| `TRACE_PERSIST_ENABLED` | `true` | `false` turns saving off (the tests do this) |
+| `TRACE_PERSIST_SLOW_MS` | `500` | Requests at or above this are saved |
+| `TRACE_PERSIST_TTL_DAYS` | `14` | How long saved traces are kept |
+| `TRACE_PERSIST_MAX_PER_HOUR` | `300` | Saves per hour per process; protects storage during an outage when every request errors |
+| `TRACE_PERSIST_MAX_STORED` | `20000` | Stop saving above this many documents until old ones expire (checked every 10 minutes) |
+
+`GET /admin/traces?saved=true` lists them newest first (same filters; `before` is a `start` timestamp), and `GET /admin/traces/{id}` falls back to the saved copy when a trace is no longer in memory. Log lines are not saved, so an old trace's "Logs in this trace" is usually empty.
 
 ## Game analytics
 
@@ -86,6 +114,8 @@ Requests to `/admin/*` are never traced, counted or kept in the log buffers, so 
 | `guess` | server, in `/game/guess` and `/game/mascot/guess` | mode, correct, the wrong answer (if wrong), difficulty, league, player tier if present |
 
 `/game/guess` serves both Daily and Endless. A guess counts as Daily when the player is one of the last three daily picks.
+
+The Daily `daily_start` and `daily_finish` events also feed the one public use of this data: `GET /game/daily-stats` returns how many distinct players started or finished a date's Daily and how many won it, shown in the game as "1,204 players today · 62% solved". Only the two counts leave the server. They're cached for 60 s per date and the aggregation has a 3 s `maxTimeMS`. Browsers that block `/events` aren't counted, so the numbers run a little low.
 
 Documents use short keys and are about 100-170 bytes each (see `backend/app/analytics/events.py`). `POST /events` accepts only the four browser event types, validates every field, caps the body at 2 KB, and is rate limited to 30 events a minute (burst of 20) per client. It's sent with `fetch(..., { keepalive: true })` as `text/plain`, so there's no CORS preflight and gameplay never waits on it.
 
@@ -166,4 +196,4 @@ UptimeRobot's free plan includes 50 monitors at 5-minute intervals. Production u
 - **Add a span:** `from app.observability import span`, then `with span("thing", key=value): ...`. Outside a request it's a no-op unless you pass `root=True`.
 - **Add a server-side event:** build a doc with `app.analytics.events.guess_doc` (or a new builder in that file), then call `app.analytics.store.writer.enqueue(doc, client_id=..., ip=..., user_agent=...)`. Use `app.observability.current_client()` for the identity fields.
 - **Add a client-side event type:** add it to `CLIENT_EVENT_TYPES` and `validate_client_event` in `events.py`, then add a helper in `frontend/src/services/analytics.ts`.
-- **Tests:** `backend/tests/test_observability.py`, `test_admin.py` and `test_analytics.py`. They use an in-memory fake collection with a tiny aggregation evaluator (`tests/obs_helpers.py`), so no Mongo or network is needed.
+- **Tests:** `backend/tests/test_observability.py`, `test_admin.py`, `test_analytics.py` and `test_saved_traces.py`. They use an in-memory fake collection with a tiny aggregation evaluator (`tests/obs_helpers.py`), so no Mongo or network is needed.

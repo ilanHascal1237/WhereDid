@@ -25,7 +25,7 @@ flowchart LR
         Edge["Render edge (Cloudflare)<br/>sets CF-Connecting-IP"]
         subgraph Proc["One uvicorn worker (FastAPI)"]
             Routes["/game, /players,<br/>/events, /admin"]
-            Mem["In-process state<br/>rate limits, college cache,<br/>admin logs and traces"]
+            Mem["In-process state<br/>rate limits, college and Endless caches,<br/>Daily player counts (60 s),<br/>admin logs and traces"]
             Sync["ESPN sync loop<br/>checks every 6 h,<br/>syncs if over 7 days old"]
             Queue["Analytics queue<br/>batched writes"]
         end
@@ -37,6 +37,7 @@ flowchart LR
         Daily[("daily_challenges")]
         Events[("events<br/>TTL 30-90 days")]
         Meta[("analytics_meta<br/>only if ANALYTICS_SALT unset")]
+        SavedTraces[("traces<br/>errors, slow, jobs; TTL 14 days")]
     end
 
     Browser -- "site files" --> Pages
@@ -47,7 +48,8 @@ flowchart LR
     Routes <--> Daily
     Routes -- "POST /events" --> Queue
     Queue --> Events
-    Routes -- "admin reports" --> Events
+    Routes -- "admin reports,<br/>Daily player counts" --> Events
+    Routes -- "saved traces" --> SavedTraces
     Sync -- "fetch" --> ESPN
     Sync -- "upsert" --> Players
 ```

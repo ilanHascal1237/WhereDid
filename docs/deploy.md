@@ -194,7 +194,7 @@ Set it up in this order, so there's never a window where nothing deploys:
 7. **[YOU]** Merge the PR that adds `pages-deploy.yml` into `maxbranch`. It takes effect from there, because `workflow_run` workflows run from the default branch (`maxbranch`).
 8. **[YOU]** Ship the next release into `main` as usual. Then check **Actions > Pages deploy**: one run says "Calling the Pages deploy hook", and Pages **Deployments** shows a second production build of the same commit, started by the hook. Two builds this once is expected.
 9. **[YOU]** Cloudflare dashboard: **Workers & Pages >** `wheredid` **> Settings > Build > Branch control**, turn off **Enable automatic production branch deployments**, leave the preview setting as it is, and save.
-10. **[YOU]** On the release after that, check that Pages **Deployments** shows one production build, started by the hook only after the checks passed, and that the smoke test passes.
+10. **[YOU]** On the release after that, check that Pages **Deployments** shows one production build, started by the hook only after the checks passed, and that the smoke test passes. Done on release #55 (2026-12-18).
 
 To undo: turn automatic production deploys back on (step 9) and delete the secret (`gh secret delete PAGES_DEPLOY_HOOK_URL --repo ilanHascal1237/WhereDid`).
 
