@@ -6,7 +6,7 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-18 · #RELEASE · Docker image check, gated Pages deploy, Stats streak fix, Vitest 5
+## 2026-12-18 · #49 · Docker image check, gated Pages deploy, Stats streak fix, Vitest 5
 Merge commit: added after merge
 
 - CI: `.github/workflows/docker.yml` builds `backend/Dockerfile` on every push and PR to `main` and `maxbranch`, starts it the way Render does and checks `/health`. `Docker image (build)` is a required check; `Docker image (scan)` runs Trivy and only reports (first run: 3 HIGH, 0 CRITICAL, all in the `python:3.15-slim` base image). (#45)
