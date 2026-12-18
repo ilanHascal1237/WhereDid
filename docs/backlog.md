@@ -41,7 +41,7 @@ _Last updated: 2026-12-18._
 - [ ] **Finish the college-color hint cleanup.** The production rewrite ran on 2026-12-16 with release #38: 97 colleges and 957 players, the same list as the dry run. The before → after list, which holds every old value in case it needs restoring, is in `~/Backups/WhereDid/college-colors-before-recolor-2026-12-16.txt`. Left to do:
   - (done 2026-12-16 with release #40: Stephen F. Austin, Lehigh and UMass rewritten, 3 colleges / 6 players; old values in `~/Backups/WhereDid/college-colors-before-overrides-2026-12-16.txt`)
   - (done 2026-12-18 in code: Kansas "Crimson and Blue", NJIT "Red and White" and Loyola Maryland "Green and Gray" added to `COLLEGE_COLOR_OVERRIDES`)
-  - **[YOU]** after that release, run `backend/scripts/recolor_colleges.py` (dry run, saved to `~/Backups/WhereDid/`) and then `--write`, so the 3 colleges' stored hints change
+  - (done 2026-12-18 after release #55: Kansas (16 players) and Loyola Maryland (1 player) rewritten in production; no NJIT players are stored, so nothing to change there. Old values in `~/Backups/WhereDid/college-colors-before-overrides-2026-12-18.txt`)
   - review the remaining names by eye and add official names to `COLLEGE_COLOR_OVERRIDES` where the computed one reads wrong
 - [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
 
