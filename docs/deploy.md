@@ -19,6 +19,7 @@ Steps marked **[YOU]** need a person signed in to a provider dashboard, or a dec
 | `.github/workflows/e2e.yml` | Playwright e2e against a MongoDB service container: on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand |
 | `.github/workflows/ai-review.yml`, `ai-tests.yml` | On same-repo PRs into `main`, once or again with the `ai-review` label: a Claude agent reviews the diff and open review threads and fixes them on an `ai-fix/...` branch, then, when code changed, a test agent writes tests, which run through `ci.yml` and `e2e.yml` (called as reusable workflows). Needs the `ANTHROPIC_API_KEY` secret; see [ci-agents.md](ci-agents.md) |
 | `.github/dependabot.yml` | Weekly pip, npm and Docker base-image update PRs, monthly GitHub Actions updates, all targeting `maxbranch` |
+| `.github/workflows/docker.yml` | On push and PR to `main` / `maxbranch`: builds `backend/Dockerfile`, starts it like Render does and checks `/health` (required), and scans it with Trivy (report only) |
 | `.github/workflows/codeql.yml` | CodeQL security analysis (Python, JavaScript/TypeScript) on push, PR and weekly. CI also runs `pip-audit` and `npm audit` |
 | `frontend/public/_headers` | Security headers for Cloudflare Pages, including the Content-Security-Policy (see [security.md](security.md#frontend-headers)) |
 | `frontend/.env.example` | Documents `VITE_API_URL`, the only frontend build variable |

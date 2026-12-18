@@ -82,7 +82,7 @@ flowchart LR
 | Secrets kept out of `repr`; no log line includes query strings or request headers; Mongo spans record only command and collection names; control characters in paths escaped in logs | `app/config.py`, `main.py`, `app/observability/*` | Secrets or round tokens in logs and traces, log forging |
 | Site headers: strict CSP (`script-src 'self'` plus one hash), HSTS, `frame-ancestors 'none'`, `Referrer-Policy`, `Permissions-Policy` | `frontend/public/_headers` | XSS stealing the admin token, clickjacking, data exfiltration |
 | Non-root container, code owned by root (read-only to the app), wheels only, base image pinned by digest | `backend/Dockerfile` | Container breakout impact, build-time tampering |
-| Actions pinned to commit SHAs, minimal `permissions`, no persisted checkout token; pip-audit, npm audit, CodeQL; Dependabot for pip, npm, actions and docker | `.github/` | Supply-chain attacks, known-vulnerable dependencies |
+| Actions pinned to commit SHAs, minimal `permissions`, no persisted checkout token; pip-audit, npm audit, CodeQL, a Trivy scan of the backend image; Dependabot for pip, npm, actions and docker | `.github/` | Supply-chain attacks, known-vulnerable dependencies |
 | AI review-and-fix and test agents: same-repo PRs into `main` only, run once per PR or on the `ai-review` label, `pull_request` (never `pull_request_target`), only `ANTHROPIC_API_KEY` as a secret, the job's own `GITHUB_TOKEN` (read-only contents, plus `pull-requests: write` for comments; "Allow GitHub Actions to create and approve pull requests" off, so it can't approve), the agent sees only review threads and `/ai` requests from the owner, collaborators and the AI review, filtered by the workflow; tool allowlists (no web, no `gh pr view`, no reading `/proc`), turn, budget and time caps; the agents can't push; fix and test commits are checked by separate jobs, go only to a new `ai-fix/...` branch, and reach `maxbranch` only through a PR the owner opens and merges | `.github/workflows/ai-review.yml`, `ai-tests.yml`, [ci-agents.md](ci-agents.md) | Prompt injection steering an agent, agents changing protected files, runaway cost |
 
 ### Frontend headers
@@ -185,7 +185,7 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
   - Actions are pinned to SHAs.
   - The base image is pinned by digest, and Dependabot now watches it.
   - `npm audit fix` was run (lockfile only, within the existing semver ranges), and `npm audit --omit=dev` is now clean.
-  - CI runs pip-audit and npm audit, plus CodeQL (security-extended queries on application code; test code is excluded in `.github/codeql/codeql-config.yml`).
+  - CI runs pip-audit and npm audit, builds the backend image on every PR and scans it with Trivy (report only: fixable HIGH and CRITICAL findings in OS and Python packages), plus CodeQL (security-extended queries on application code; test code is excluded in `.github/codeql/codeql-config.yml`).
 
 **L6. CORS allowed any request header** (`allow_headers=["*"]`). Not exploitable on its own, since there are no cookies and origins are allowlisted. It now lists the four headers the app uses.
 - *Tests:* `TestCors`.

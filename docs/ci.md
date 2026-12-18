@@ -22,18 +22,19 @@ flowchart LR
         CI["CI<br/>ci.yml"]
         E2E["E2E<br/>e2e.yml"]
         CodeQL["CodeQL<br/>codeql.yml"]
+        Docker["Docker image<br/>docker.yml"]
         AI["AI review<br/>ai-review.yml"]
         Smoke["Smoke test<br/>smoke.yml<br/>(against production)"]
     end
 
-    PRmax --> CI & E2E & CodeQL
-    Pushmax --> CI & E2E & CodeQL
-    PRmain --> CI & E2E & CodeQL
+    PRmax --> CI & E2E & CodeQL & Docker
+    Pushmax --> CI & E2E & CodeQL & Docker
+    PRmain --> CI & E2E & CodeQL & Docker
     PRmain -- "opened, reopened,<br/>ready for review" --> AI
     Label --> AI
-    Pushmain --> CI & CodeQL
+    Pushmain --> CI & CodeQL & Docker
     Weekly --> CodeQL
-    Manual --> E2E & Smoke
+    Manual --> E2E & Smoke & Docker
     Daily --> Smoke
     RenderDone --> Smoke
 
@@ -41,17 +42,17 @@ flowchart LR
     Deploy -. "Render reports<br/>the deploy" .-> RenderDone
 ```
 
-| Event | CI | E2E | CodeQL | AI review | Smoke test |
-| --- | --- | --- | --- | --- | --- |
-| PR into `maxbranch` | ✓ | ✓ | ✓ | | |
-| Push to `maxbranch` | ✓ | ✓ | ✓ | | |
-| PR into `main` | ✓ | ✓ | ✓ | once, when opened, reopened or marked ready | |
-| `ai-review` label added to a PR into `main` | | | | ✓ | |
-| Push to `main` | ✓ | | ✓ | | |
-| Render finishes deploying `main` | | | | | ✓ (waits for Pages to serve the same commit) |
-| Daily (13:37 UTC) | | | | | ✓ |
-| Weekly (Monday 06:17 UTC) | | | ✓ | | |
-| By hand | | ✓ | | | ✓ |
+| Event | CI | E2E | CodeQL | Docker image | AI review | Smoke test |
+| --- | --- | --- | --- | --- | --- | --- |
+| PR into `maxbranch` | ✓ | ✓ | ✓ | ✓ | | |
+| Push to `maxbranch` | ✓ | ✓ | ✓ | ✓ | | |
+| PR into `main` | ✓ | ✓ | ✓ | ✓ | once, when opened, reopened or marked ready | |
+| `ai-review` label added to a PR into `main` | | | | | ✓ | |
+| Push to `main` | ✓ | | ✓ | ✓ | | |
+| Render finishes deploying `main` | | | | | | ✓ (waits for Pages to serve the same commit) |
+| Daily (13:37 UTC) | | | | | | ✓ |
+| Weekly (Monday 06:17 UTC) | | | ✓ | | | |
+| By hand | | ✓ | | ✓ | | ✓ |
 
 Pushes to feature branches start nothing until a PR is open. Cloudflare Pages also builds a preview of every branch, which shows as the `Cloudflare Pages` check. Dependabot opens its PRs into `maxbranch`: pip, npm and the Docker base image weekly, and GitHub Actions monthly.
 
@@ -74,13 +75,17 @@ flowchart TB
         CQpy["Analyze (python)"]
         CQjs["Analyze (javascript-typescript)"]
     end
+    subgraph Docker["Docker image (docker.yml)"]
+        DBuild["Docker image (build)<br/>backend/Dockerfile, started like<br/>Render runs it, /health"]
+        DScan["Docker image (scan)<br/>Trivy, report only"]
+    end
 
-    Backend & Frontend & PW & CQpy & CQjs --> Merge{"PR can merge<br/>(a person merges)"}
+    Backend & Frontend & PW & CQpy & CQjs & DBuild --> Merge{"PR can merge<br/>(a person merges)"}
 
     classDef required fill:#d4edda,stroke:#2e7d32,color:#1b3a1f
     classDef optional fill:#f3f3f3,stroke:#999,color:#333
-    class Backend,Frontend,PW,CQpy,CQjs required
-    class AuditPy,AuditNpm optional
+    class Backend,Frontend,PW,CQpy,CQjs,DBuild required
+    class AuditPy,AuditNpm,DScan optional
 ```
 
 | Check | Workflow | Required | What it covers |
@@ -89,12 +94,14 @@ flowchart TB
 | `Frontend (lint + build)` | `ci.yml` | yes | ESLint, Vitest unit tests and the production build |
 | `Playwright (Chromium)` | `e2e.yml` | yes | Browser tests against the real API and a seeded MongoDB, plus the axe accessibility scan. The MongoDB service image comes from `public.ecr.aws/docker/library/mongo:7`, because Docker Hub rate-limits anonymous pulls from shared runners |
 | `Analyze (python)` and `Analyze (javascript-typescript)` | `codeql.yml` | yes | CodeQL static security analysis |
+| `Docker image (build)` | `docker.yml` | yes | Builds `backend/Dockerfile`, runs `pip check` in it, then starts it the way Render does (production mode, the image's own start command, non-root, read-only filesystem, stand-in secrets, no database) and checks that `/health` answers. The `python` base image is pulled through `mirror.gcr.io`, falling back to Docker Hub |
+| `Docker image (scan)` | `docker.yml` | no | Trivy (pinned by digest, from `ghcr.io`) scans the built image, OS packages and Python packages, for HIGH and CRITICAL vulnerabilities that have a fix. Report only: the findings go to the run summary and a warning annotation |
 | `Audit (pip-audit)` and `Audit (npm)` | `ci.yml` | no | Known-vulnerable dependencies. Optional, so a new upstream advisory doesn't block every merge. |
 | `Claude review`, `AI tests / ...` | `ai-review.yml` | no | AI review, fixes and tests on PRs into `main` (section 3) |
 | `Cloudflare Pages` | Cloudflare | no | Preview build of the branch |
 | `Smoke test (production)`, `Alert` | `smoke.yml` | no | Read-only checks of the live site and API after each deploy and daily (section 5). Not a PR check: it runs on `main` only |
 
-After a release merges into `main`, the same checks run on the `main` commit, except Playwright. Render deploys the API only once they've all passed (`autoDeployTrigger: checksPass`). Pages deploys on every push to `main` without waiting.
+After a release merges into `main`, the same checks run on the `main` commit, except Playwright. Render deploys the API only once they've all passed, so it never builds an image that failed `Docker image (build)` (`autoDeployTrigger: checksPass`). Pages deploys on every push to `main` without waiting.
 
 ## 3. The AI agents on a release PR
 
@@ -272,6 +279,8 @@ First check which step failed (`gh run view <run-id> --log-failed`). A failure i
 | `Backend (pytest)` | The job log. Run it locally with `cd backend && pytest -q`. |
 | `Frontend (lint + build)` | The job log. Run it locally with `cd frontend && npm run lint && npm test && npm run build`. |
 | `Playwright (Chromium)` | The `playwright-report` artifact on the run's summary page, with traces (see [testing.md](testing.md#debugging-a-failure)) |
+| `Docker image (build)` | Which step failed: the build (a Dockerfile change, or a package without a Linux wheel for Python 3.15), `pip check`, or the start-up check (the container log is printed in that step) |
+| `Docker image (scan)` | The run summary lists each finding and the version that fixes it. Usually a newer base image fixes OS packages (Dependabot proposes it weekly) and a lock update fixes Python packages |
 | `Analyze (...)` | Security > Code scanning |
 | `Audit (...)` | The job log, then [security.md](security.md) for the known exceptions |
 | `Smoke test (production)` | Which step failed. "Stop if the Render deploy failed": the Render deploy log linked in the error. "Wait for Cloudflare Pages": the Pages build for that commit. "Run the smoke test": the test that failed names the problem, and the `smoke-test-results` artifact has traces. Then fix forward or roll back ([deploy.md](deploy.md#how-to-roll-back)). |
