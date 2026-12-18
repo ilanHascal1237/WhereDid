@@ -311,3 +311,44 @@ def run(frm: str, to: str, events, players=None, challenges=None, min_plays: int
         "scores": score_distribution(_agg(events, pipeline_scores(frm, to))),
         "tiers": tier_mix(_agg(events, pipeline_tiers(frm, to)), player_tier_rows),
     }
+
+
+# --------------------------------------------------------------------------
+# Public Daily stats ("1,204 players today · 62% solved")
+# --------------------------------------------------------------------------
+
+DAILY_PLAYER_TYPES = ["daily_start", "daily_finish"]
+
+
+def pipeline_daily_players(day: str) -> list:
+    """Distinct players (client hashes) who started or finished the Daily on
+    `day`, at any difficulty. One output row: ``{"_id": None, "n": ...}``."""
+    return [
+        {"$match": {"d": day, "t": {"$in": DAILY_PLAYER_TYPES}, "c": {"$exists": True}}},
+        {"$group": {"_id": "$c"}},
+        {"$group": {"_id": None, "n": {"$sum": 1}}},
+    ]
+
+
+def pipeline_daily_solvers(day: str) -> list:
+    """Distinct players who won the Daily on `day` at least once."""
+    return [
+        {"$match": {"d": day, "t": "daily_finish", "w": True, "c": {"$exists": True}}},
+        {"$group": {"_id": "$c"}},
+        {"$group": {"_id": None, "n": {"$sum": 1}}},
+    ]
+
+
+def daily_stats(player_rows: Iterable[dict], solver_rows: Iterable[dict]) -> dict:
+    """``{"players", "solved"}`` from the two pipelines above. `solved` never
+    exceeds `players` (a finish without a start still counts as a player)."""
+    players = sum(r.get("n", 0) for r in player_rows)
+    solved = sum(r.get("n", 0) for r in solver_rows)
+    return {"players": players, "solved": min(solved, players)}
+
+
+def run_daily_stats(day: str, events, timeout_ms: int = 3000) -> dict:
+    def agg(pipeline):
+        return list(events.aggregate(pipeline, maxTimeMS=timeout_ms))
+
+    return daily_stats(agg(pipeline_daily_players(day)), agg(pipeline_daily_solvers(day)))

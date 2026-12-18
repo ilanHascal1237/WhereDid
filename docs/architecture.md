@@ -65,7 +65,7 @@ flowchart LR
     main["main.py<br/>app, middleware, /health, /ready,<br/>lifespan starts sync thread"]
 
     subgraph routes["app/routes"]
-        game_r["game.py<br/>/game/daily-challenge<br/>/game/hints/{id}<br/>/game/guess<br/>/game/endless/next<br/>/game/mascot/next<br/>/game/mascot/guess<br/>/game/reveal/{id}"]
+        game_r["game.py<br/>/game/daily-challenge<br/>/game/daily-stats<br/>/game/hints/{id}<br/>/game/guess<br/>/game/endless/next<br/>/game/mascot/next<br/>/game/mascot/guess<br/>/game/reveal/{id}"]
         players_r["players.py<br/>/players/search<br/>/players/colleges<br/>/players/{id}"]
         events_r["events.py<br/>POST /events"]
         admin_r["admin.py<br/>/admin/overview, metrics,<br/>logs, traces, analytics"]

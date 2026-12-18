@@ -6,7 +6,7 @@ Outstanding work that isn't done yet, so it isn't lost between sessions. When yo
 
 Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everything else can be done in code.
 
-_Last updated: 2026-12-17._
+_Last updated: 2026-12-18._
 
 ## Current state
 
@@ -48,11 +48,7 @@ _Last updated: 2026-12-17._
 
 ## P2: next (accessibility, testing, player-facing features)
 
-- [ ] **Show how many people played today** (and, from the same data, "62% solved it"). A public `GET /game/daily-stats?date=` that returns `{players, solved}` for one date, shown on the Daily screen and the result ticket ("1,204 players today · 62% solved").
-  - Count distinct anonymous player hashes (`c` in `events`, already salted per day) on Daily start and finish events. No new tracking, and no per-player data in the response.
-  - It counts only browsers that send analytics, so players whose ad blocker stops `/events` are missed. The number runs a little low, which is fine for this.
-  - Cache the result for about a minute, so the endpoint isn't a free database query on every page load. Rate-limit it like the other game routes, and only allow today and past dates.
-  - Tests: aggregation unit tests (duplicates from one player, several difficulties, empty day), an API test for the response shape, caching and date validation, and an e2e test that the count appears and goes up after a new player finishes.
+- [ ] **E2E test for the "players today" line.** `GET /game/daily-stats` and the line on the Daily screen and result ticket are in (pytest and Vitest cover the aggregation, cache, date rules and formatting). Still missing: a Playwright test that the count appears and goes up after a new player finishes. The server caches each date for 60 s (`CACHE_SECONDS` in `backend/app/analytics/daily_stats.py`), so the test needs a way to shorten that for the e2e API, such as an env override.
 - [ ] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Each needs a palette decision, so show the proposed colors before changing anything. They're tracked in `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts`, and any *new* violation still fails the test. Remove entries there as they're fixed.
   - Wrong-guess rows: cream on brick `#c1453a` (4.3:1; the "Wrong" label at 90% opacity is 3.7:1).
   - "Correct" label on grass `#3f9d5d` (3.0:1).
