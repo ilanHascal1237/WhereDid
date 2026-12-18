@@ -120,7 +120,7 @@ jobs:
             5. If the change is already well tested, or changes no code, add nothing.
             6. Do not commit or push. Finish with one comment, `gh pr comment ${{ github.event.pull_request.number }} --body "..."`, that starts with "**AI tests**" and lists the tests you added and any bugs you found.
           claude_args: >-
-            --model ${{ vars.AI_TESTS_MODEL || 'claude-sonnet-5-5' }}
+            --model ${{ vars.AI_TESTS_MODEL || 'claude-haiku-5-5' }}
             --max-turns 60
             --max-budget-usd ${{ vars.AI_TESTS_MAX_USD || '5' }}
             --allowedTools "Read,Glob,Grep,Edit,Write,Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(cd backend && python -m pytest:*),Bash(python -m pytest:*),Bash(cd frontend && npx vitest run:*),Bash(npx vitest run:*),Bash(cd frontend && npx eslint:*),Bash(npx eslint:*)"

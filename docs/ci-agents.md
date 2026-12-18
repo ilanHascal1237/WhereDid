@@ -59,7 +59,7 @@ Set these under **Settings > Secrets and variables > Actions > Variables**. Unse
 | `AI_REVIEW_FIX` | on | `false` makes the review comment only: no fix commits, and tests stay in the run's `ai-tests` artifact. |
 | `AI_REVIEW_MODEL` | `claude-sonnet-5-5` | Model for the review-and-fix agent |
 | `AI_REVIEW_MAX_USD` | `2` | Spending cap per review-and-fix run (`--max-budget-usd`) |
-| `AI_TESTS_MODEL` | `claude-sonnet-5-5` | Model for the test agent |
+| `AI_TESTS_MODEL` | `claude-haiku-5-5` | Model for the test agent |
 | `AI_TESTS_MAX_USD` | `5` | Spending cap per test-agent run |
 
 Other caps: the review job times out after 25 minutes or 60 turns, and the test agent after 20 minutes or 60 turns.
@@ -68,7 +68,7 @@ If the `ANTHROPIC_API_KEY` secret isn't set, both agents skip with a notice and 
 
 ## Cost
 
-A run is one review-and-fix session plus, when code changed, one test session. Measured on PR #23 (workflows and docs only): $0.46 for a review on Opus, and $0.05 for the test agent with nothing to test. With Sonnet, expect very roughly $0.30–1.50 for review and fix, depending on how many fixes it makes, plus $0.50–2 for tests on a code change.
+A run is one review-and-fix session plus, when code changed, one test session. Measured from the job logs of 11 runs on release PRs (2026-12-16 to 12-18), with both agents on Sonnet 5.5: the review cost $0.03–0.15 a run (one run $0.59) and the test agent $0.04–0.10, about $0.15–0.25 per release. Since 2026-12-18 the test agent defaults to Haiku 5.5, which is about 20 times cheaper per token than Sonnet 5.5, so its share should drop to a cent or less. The review stays on Sonnet, because it is the security check before production. Set `AI_TESTS_MODEL` to `claude-sonnet-5-5` to switch the test agent back.
 
 The agent commits each fix as soon as it's made. If it reaches the cap, the fixes it finished are still pushed, and the rest are listed as open in its summary. Add the `ai-review` label to continue.
 
