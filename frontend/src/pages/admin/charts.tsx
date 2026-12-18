@@ -39,6 +39,8 @@ const niceMax = (v: number) => {
 // Sparkline
 // ---------------------------------------------------------------------------
 
+const SPARK_DOT_R = 4
+
 interface SparklineProps {
   values: (number | null)[]
   labels?: string[]
@@ -61,14 +63,19 @@ export const Sparkline: React.FC<SparklineProps> = ({
   const nums = values.map((v) => v ?? 0)
   const max = Math.max(1, ...nums)
   const w = Math.max(width, 1)
-  const step = values.length > 1 ? w / (values.length - 1) : 0
-  const y = (v: number) => height - 3 - (v / max) * (height - 8)
-  const points = nums.map((v, i) => `${(i * step).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  // Inset the line by the end dot's radius plus its stroke, so the dot on
+  // the first and last values (and at 0 or the max) isn't cut off.
+  const inset = SPARK_DOT_R + 1
+  const inner = Math.max(w - 2 * inset, 1)
+  const step = values.length > 1 ? inner / (values.length - 1) : 0
+  const x = (i: number) => inset + i * step
+  const y = (v: number) => height - inset - (v / max) * (height - 2 * inset)
+  const points = nums.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
   const last = nums.length - 1
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
-    const i = Math.round(((e.clientX - rect.left) / rect.width) * last)
+    const i = Math.round(((e.clientX - rect.left - inset) / Math.max(rect.width - 2 * inset, 1)) * last)
     setHover(Math.max(0, Math.min(last, i)))
   }
 
@@ -84,8 +91,8 @@ export const Sparkline: React.FC<SparklineProps> = ({
           onPointerLeave={() => setHover(null)}
         >
           <polyline points={points} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          {hover !== null && <line x1={hover * step} x2={hover * step} y1={0} y2={height} className="viz-crosshair" />}
-          <circle cx={(hover ?? last) * step} cy={y(nums[hover ?? last])} r={4} fill={color} stroke="var(--viz-surface)" strokeWidth={2} />
+          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={0} y2={height} className="viz-crosshair" />}
+          <circle cx={x(hover ?? last)} cy={y(nums[hover ?? last])} r={SPARK_DOT_R} fill={color} stroke="var(--viz-surface)" strokeWidth={2} />
         </svg>
       )}
       {hover !== null && (

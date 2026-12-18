@@ -88,6 +88,11 @@ COLLEGE_COLOR_OVERRIDES = {
     "2617": "Purple and White",     # Stephen F. Austin
     "2329": "Brown and White",      # Lehigh
     "113": "Maroon and White",      # Massachusetts
+    # Found reviewing the remaining names by eye on 2026-12-18: computed as
+    # Blue and Red, Orange, and Light Blue and Silver.
+    "2305": "Crimson and Blue",     # Kansas
+    "2885": "Red and White",        # NJIT
+    "2352": "Green and Gray",       # Loyola Maryland
 }
 
 
