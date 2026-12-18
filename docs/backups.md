@@ -8,7 +8,7 @@ Atlas M0 (the free tier) has **no automatic backups or snapshots**. `backend/scr
 | --- | --- |
 | `players` | Yes. The next ESPN sync recreates it (`python backend/scripts/sync_players.py`). |
 | `daily_challenges` | **No.** It's the history of daily picks, which stops repeats within 120 days and keeps every past day's answer fixed. |
-| `events` | **No.** These are the admin dashboard's game stats. They expire on their own (guess events after 30 days, `ANALYTICS_GUESS_TTL_DAYS`; the rest after 90, `ANALYTICS_TTL_DAYS`), so a backup is the only long-term copy. |
+| `events` | **No.** These are the admin dashboard's game stats and the Daily's "players today" count. They expire on their own (guess events after 30 days, `ANALYTICS_GUESS_TTL_DAYS`; the rest after 90, `ANALYTICS_TTL_DAYS`), so a backup is the only long-term copy. |
 | `traces` | Yes, nothing depends on it. Saved error, slow and background-job traces for the admin view, deleted after 14 days (`TRACE_PERSIST_TTL_DAYS`). |
 | `analytics_meta` | Only matters if `ANALYTICS_SALT` is unset: the API then stores an auto-generated analytics salt here (`backend/app/analytics/store.py`). Production sets `ANALYTICS_SALT`, so it's normally empty. |
 
