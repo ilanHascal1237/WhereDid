@@ -22,6 +22,8 @@ interface ResultTicketProps {
   hintsUsed?: number
   hintsTotal?: number
   stats: TicketStats
+  // "1,204 players today · 62% solved"; left out when null.
+  community?: string | null
   onNewPuzzle?: () => void
   // Next Daily reset from the API (ISO instant) and its time zone
   resetAt?: string
@@ -55,6 +57,7 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
   hintsUsed = 0,
   hintsTotal = 0,
   stats,
+  community = null,
   onNewPuzzle,
   resetAt,
   timeZone,
@@ -165,6 +168,7 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
             <dd>{stats.winRate}%</dd>
           </div>
         </dl>
+        {community && <p className="community-line">{community}</p>}
 
         <Countdown
           label="Next player in"

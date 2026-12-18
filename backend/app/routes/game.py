@@ -5,10 +5,12 @@ from app.config import get_settings
 from app.roundtoken import DAILY, ENDLESS, MASCOT, RoundTokenError
 from app.services import (
     GameService, MascotService, difficulty_rules, next_reset_at, public_college, public_player,
+    validate_challenge_date,
 )
 from app.models import MAX_TOKEN_LENGTH, GuessResponse, GameGuess, MascotGuess
 from app.ratelimit import limit_guesses
 from app.analytics import hooks as analytics  # analytics
+from app.analytics import daily_stats
 
 router = APIRouter(prefix="/game", tags=["game"])
 
@@ -80,6 +82,22 @@ def get_daily_challenge(
         "timeZone": get_settings().game_tz,
         "nextResetAt": next_reset_at(),
     }
+
+@router.get("/daily-stats")
+def get_daily_stats(date: Optional[str] = None):
+    """How many people played the Daily on `date` (YYYY-MM-DD, default today)
+    and how many solved it: ``{"date", "players", "solved"}``.
+
+    Counts distinct anonymous players (the daily-salted hashes in `events`)
+    with a Daily start or finish, at any difficulty. Browsers that block
+    analytics aren't counted, so the numbers run a little low. Cached on the
+    server for about a minute (browsers get no-store like every /game/ route,
+    so a player sees their own finish once the cache turns over). Same date rules as /daily-challenge: a malformed date,
+    one before 2025-01-01, or one in the future returns 400.
+    """
+    day = validate_challenge_date(date)
+    stats = daily_stats.cache.get(day)
+    return {"date": day, "players": stats["players"], "solved": stats["solved"]}
 
 @router.get("/endless/next")
 def get_endless_player(

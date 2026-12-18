@@ -3,6 +3,7 @@ from typing import Optional
 from app.config import get_settings
 from app.db import get_daily_challenges_collection, get_players_collection
 from app.services import popularity
+from app import testclock
 from bson.objectid import ObjectId
 from pymongo.errors import DuplicateKeyError
 import hashlib
@@ -35,7 +36,13 @@ def game_today() -> str:
     Uses an explicit zone rather than the host clock's local time, so the
     daily puzzle flips at midnight GAME_TZ (default America/New_York) whether
     the server runs on UTC (any cloud host) or a laptop in another zone.
+
+    End-to-end tests can override it per request (app/testclock.py); that's
+    refused in production.
     """
+    override = testclock.current_override()
+    if override is not None:
+        return override
     return datetime.now(get_settings().tz).strftime("%Y-%m-%d")
 
 
@@ -43,7 +50,7 @@ def next_reset_at() -> str:
     """ISO-8601 instant of the next daily rollover (midnight GAME_TZ), with
     its UTC offset, so the client's countdown doesn't hardcode the zone."""
     tz = get_settings().tz
-    tomorrow = datetime.now(tz).date() + timedelta(days=1)
+    tomorrow = date_type.fromisoformat(game_today()) + timedelta(days=1)
     return datetime.combine(tomorrow, datetime.min.time(), tzinfo=tz).isoformat()
 
 

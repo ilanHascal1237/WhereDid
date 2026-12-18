@@ -6,13 +6,25 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-18 · #49 · Docker image check, gated Pages deploy, Stats streak fix, Vitest 5
+## 2026-12-18 · #RELEASE · Daily player count, real rollover e2e test, color fixes
 Merge commit: added after merge
+
+- Game/API: the Daily screen and result ticket show how many people played today's Daily and what share solved it ("1,204 players today · 62% solved"). New public `GET /game/daily-stats?date=` returns `{date, players, solved}`, counted from the existing anonymous `events` data, cached for 60 s on the server and rate-limited like `/game/daily-challenge`. (#51)
+- Backend: official color names for Kansas ("Crimson and Blue"), NJIT ("Red and White") and Loyola Maryland ("Green and Gray"). (#50)
+- Admin: the sparkline end dot is no longer cut off at the chart edge. (#50)
+- Tests: the e2e streak test plays a real day rollover. A test-only `ALLOW_TEST_GAME_DATE` flag lets a request set the API's game date with `X-Test-Game-Date`; the API refuses to start with it in production or on Render. (#52)
+- Docs: the gated Pages deploy is recorded as set up, and the release #49 changelog entry gets its merge commit. (#53, #54)
+- Deploy: first release deployed to Pages only by the deploy hook, after the checks pass (automatic production deploys were turned off on 2026-12-18).
+
+**Revert notes:** No new env vars. After deploy, run `backend/scripts/recolor_colleges.py` from `backend/` against production (dry run first, keep its output in `~/Backups/WhereDid/`), then `--write`, then restart the API, to rewrite the stored hints for the 3 colleges in #50. Reverting the code doesn't restore the old names in the database. Reverting #51 only removes the count; it stores nothing new.
+
+## 2026-12-18 · #49 · Docker image check, gated Pages deploy, Stats streak fix, Vitest 5
+Merge commit: `79da36e`
 
 - CI: `.github/workflows/docker.yml` builds `backend/Dockerfile` on every push and PR to `main` and `maxbranch`, starts it the way Render does and checks `/health`. `Docker image (build)` is a required check; `Docker image (scan)` runs Trivy and only reports (first run: 3 HIGH, 0 CRITICAL, all in the `python:3.15-slim` base image). (#45)
 - CI/Deploy: `.github/workflows/pages-deploy.yml` calls a Cloudflare Pages deploy hook once every required check on a `main` commit has passed, the same rule as Render's `checksPass`. Until the `PAGES_DEPLOY_HOOK_URL` secret exists it only prints a notice, and Pages keeps deploying every push. The dashboard steps are in `docs/deploy.md` ("Gated production deploys"). (#46, #48)
 - Game: the stats dialog shows the right streak when opened from Endless or Mascot after a missed day. It asks `/ready` for the server's game date (remembered for the day) and shows a placeholder until it answers. (#47, #48)
-- Tests: unit tests for the server-date cache and `dailyStatsAsOf`, and a Playwright test for the streak after a missed day. (#47)
+- Tests: unit tests for the server-date cache and `dailyStatsAsOf`, and a Playwright test for the streak after a missed day (#47). Unit tests for `getGameDate`, written by the AI test agent (#49).
 - Build: Vitest 4.1.12 → 5.1.2 (dev dependency only). (#37)
 - Docs: README, CI, deploy, security and backlog docs updated for the above. (#48)
 

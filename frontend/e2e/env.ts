@@ -68,5 +68,9 @@ export function backendEnv(): Record<string, string> {
     OTEL_EXPORTER_OTLP_ENDPOINT: '',
     OTEL_EXPORTER_OTLP_HEADERS: '',
     PYTHONUNBUFFERED: '1',
+    // Test-only: lets a request set the API's game date with X-Test-Game-Date,
+    // so the rollover test can play the next day (backend/app/testclock.py).
+    // The API refuses to start with it in production.
+    ALLOW_TEST_GAME_DATE: 'true',
   }
 }

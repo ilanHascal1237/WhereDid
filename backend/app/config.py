@@ -67,6 +67,9 @@ class Settings:
     # HMAC key for round tokens (app/roundtoken.py). None outside production
     # means a random per-process key. Kept out of repr so it never gets logged.
     round_token_secret: Optional[str] = field(default=None, repr=False)
+    # Test-only: honour the X-Test-Game-Date request header (app/testclock.py)
+    # so end-to-end tests can play a real day rollover. Refused in production.
+    allow_test_game_date: bool = False
 
     @property
     def tz(self) -> ZoneInfo:
@@ -205,6 +208,15 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
             "or leave it unset to disable the admin API"
         )
 
+    allow_test_game_date = _bool(env, "ALLOW_TEST_GAME_DATE", False)
+    if allow_test_game_date and (production or on_platform):
+        # Anyone could send the header and play (or read) a future day's
+        # Daily, so this must never be on where real players are.
+        raise ConfigError(
+            "ALLOW_TEST_GAME_DATE is for end-to-end tests only and can't be enabled in "
+            "production or on a hosting platform"
+        )
+
     return Settings(
         app_env=app_env,
         mongodb_url=_str(env, "MONGODB_URL", "mongodb://localhost:27017"),
@@ -234,6 +246,7 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
         heavy_rate_limit_per_minute=_number(
             env, "HEAVY_RATE_LIMIT_PER_MINUTE", Settings.heavy_rate_limit_per_minute
         ),
+        allow_test_game_date=allow_test_game_date,
     )
 
 
