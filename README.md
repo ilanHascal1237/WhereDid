@@ -257,7 +257,7 @@ Production runs the backend on Render's free tier (configured by [render.yaml](r
 Work happens on short-lived feature branches:
 
 1. Branch from `maxbranch`, the integration branch (`git switch -c fix/thing origin/maxbranch`).
-2. Open a PR into `maxbranch`. It needs `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses and `Playwright (Chromium)` green before it can merge.
+2. Open a PR into `maxbranch`. It needs `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses, `Playwright (Chromium)` and `Docker image (build)` green before it can merge.
 3. When `maxbranch` is ready to ship, open a PR from `maxbranch` into `main`, and add its entry to [CHANGELOG.md](CHANGELOG.md) (what changed, and anything a revert would need to know). The same checks run again; merging deploys. To undo a release, see [docs/deploy.md](docs/deploy.md#how-to-roll-back).
 
 Both branches are protected the same way, with admins exempt for emergencies and small direct doc edits (which still run CI and e2e on push to `maxbranch`). Dependabot PRs target `maxbranch` too. See [docs/deployment-architecture.md](docs/deployment-architecture.md#2-how-a-change-reaches-production).

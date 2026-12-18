@@ -282,25 +282,26 @@ Only GET, HEAD and OPTIONS reach production: about 10 requests to the API, plus 
 
 ```mermaid
 flowchart TB
-    Done["CI, CodeQL or Docker image<br/>finished on a push to main<br/>(workflow_run)"] --> Secret{"PAGES_DEPLOY_HOOK_URL<br/>set?"}
+    Done["CI, CodeQL or Docker image<br/>finished on main<br/>(push or run by hand)"] --> Secret{"PAGES_DEPLOY_HOOK_URL<br/>set?"}
     Secret -- "no" --> NoSecret["Notice, exit.<br/>Pages deploys on its own<br/>until auto deploys are off"]
     Secret -- "yes" --> Head{"Commit still<br/>main's head?"}
     Head -- "no" --> Newer["Skip: the newer commit<br/>deploys after its own checks"]
-    Head -- "yes" --> Checks{"Required checks<br/>on the commit"}
+    Head -- "yes" --> Checks{"Every check<br/>on the commit"}
     Checks -- "one failed" --> Failed["Skip: the site keeps<br/>the previous version"]
     Checks -- "some still running" --> Wait["Exit: a later run<br/>picks it up"]
     Checks -- "all passed" --> Last{"Did this workflow own<br/>the last check to finish?"}
     Last -- "no" --> Other["Exit: that workflow's<br/>run deploys"]
-    Last -- "yes" --> Hook["POST to the deploy hook<br/>(3 tries)"]
+    Last -- "yes" --> Hook["POST to the deploy hook<br/>(3 tries, none after a timeout)"]
     Hook --> Build["Cloudflare builds main<br/>with the dashboard settings"]
     Build -. "version.json" .-> Smoke["smoke.yml waits for it"]
 ```
 
-- **The required checks it waits for** are the ones that run on a push to `main`: `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Docker image (build)`. `Playwright (Chromium)` doesn't run on `main`. The non-blocking checks (audits, Trivy scan) don't hold the deploy.
-- **It calls the hook once per commit.** Several runs can see every check passed when workflows finish close together, so only the run started by the workflow that owns the last required check to finish calls the hook. There's deliberately no `concurrency` group, because GitHub would cancel queued runs in it.
+- **It waits for every check on the commit, the same rule as Render's `checksPass`.** That's every GitHub Actions check run on the `main` commit, the newest per name, except the smoke test and its alert (they run after the deploy). Each must end `success`, `skipped` or `neutral`. So a failed audit holds back the site as well as the API, and the site never ships ahead of an API that Render held back. `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Docker image (build)` must also be present, so it doesn't deploy before their workflow has started. `Playwright (Chromium)` doesn't run on `main`. Every step of `Docker image (scan)` is `continue-on-error`, so the scan can't fail and hold back a deploy.
+- **It calls the hook once per commit.** Several runs can see every check passed when workflows finish close together, so only the run started by the workflow that owns the last check to finish calls the hook. A workflow run by hand on `main` (for example Docker image > Run workflow after a flaky build) counts too, so it can deploy when it's the last to finish. A hook call that times out isn't retried, because Cloudflare may already be building.
+- **It builds `main`'s head, not a fixed commit.** The hook takes no commit, so a push to `main` in the few seconds between the head check and the hook call would be built before its own checks finish. Releases are minutes apart, so this is accepted; `wrangler pages deploy` of a fixed build would close it. There's deliberately no `concurrency` group, because GitHub would cancel queued runs in it.
 - **It runs from `maxbranch`.** `workflow_run` workflows use the default branch's copy of the file, and their runs are attached to the default branch's head commit. So the job doesn't show as a check on the `main` commit, and Render doesn't wait for it.
 - **Permissions:** `checks: read` and `contents: read`. The secret only goes to `curl`, and the log never prints it.
-- **By hand:** Actions > Pages deploy > Run workflow deploys `main`'s head if its required checks have passed. Use it after a failed hook call.
+- **By hand:** Actions > Pages deploy > Run workflow deploys `main`'s head if all its checks have passed. Use it after a failed hook call. After a failed check, prefer **Re-run failed jobs** on that run; its success starts this workflow again.
 
 ## Where to look when something fails
 

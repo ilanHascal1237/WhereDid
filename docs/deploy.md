@@ -122,7 +122,7 @@ To change one of the non-secret values, edit `render.yaml` and push to `main`. V
 
 - The service spins down after 15 minutes without inbound requests, and the next request waits about a minute while it starts. Step 3 prevents that.
 - Each workspace gets 750 free instance hours a month. One service kept awake all month uses at most 744, so **don't keep a second free service awake** in the same workspace, or both get suspended near the end of the month.
-- `render.yaml` sets `autoDeployTrigger: checksPass`: a push to `main` deploys only after every GitHub check on that commit (CI, CodeQL) passes. If a check fails, Render skips the deploy and the old version keeps running. Cloudflare Pages is held back the same way by `pages-deploy.yml` (section 4, "Gated production deploys").
+- `render.yaml` sets `autoDeployTrigger: checksPass`: a push to `main` deploys only after every GitHub check on that commit (CI including the audits, CodeQL and Docker image) passes. If a check fails, Render skips the deploy and the old version keeps running. Cloudflare Pages is held back the same way by `pages-deploy.yml` (section 4, "Gated production deploys").
 - Render may restart free services at any time. That's harmless here: data lives in Atlas, and the in-memory rate-limit table just resets.
 
 ## 3. Keep-alive (UptimeRobot, free)

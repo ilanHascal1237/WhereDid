@@ -107,12 +107,17 @@ const Stats: React.FC = () => {
   // don't load, so it's asked for here (remembered for the day). Until it
   // answers, or if it can't, storage's newest Daily date stands in.
   const [serverToday, setServerToday] = useState<string | null>(() => cachedServerToday())
+  // While the date is being asked for, the streak shows a placeholder rather
+  // than the storage guess, which could flip (say 3 to 0) when it answers.
+  // Without a won day there's no streak to judge, so nothing is asked.
+  const [checking, setChecking] = useState(() => !serverToday && !!loadStreak().lastWonDate)
   useEffect(() => {
-    // Without a won day there's no streak to judge: skip the request.
     if (serverToday || !loadStreak().lastWonDate) return
     let live = true
     fetchServerToday().then((date) => {
-      if (live && date) setServerToday(date)
+      if (!live) return
+      if (date) setServerToday(date)
+      setChecking(false)
     })
     return () => {
       live = false
@@ -140,7 +145,9 @@ const Stats: React.FC = () => {
             </div>
             <div>
               <dt>Streak</dt>
-              <dd>{current}</dd>
+              <dd aria-busy={checking || undefined}>
+                {checking ? <span aria-label="Checking today's date">…</span> : current}
+              </dd>
             </div>
             <div>
               <dt>Best streak</dt>

@@ -10,7 +10,8 @@ name: Smoke test
 #   API is live. The job then waits until Cloudflare Pages serves the same
 #   commit (https://wheredid.pages.dev/version.json, up to 20 minutes) and
 #   tests that. Pages starts building at about the same moment Render does:
-#   pages-deploy.yml calls its deploy hook once the same checks pass. A failed Render deploy fails this workflow straight away.
+#   pages-deploy.yml calls its deploy hook once the same checks pass.
+#   A failed Render deploy fails this workflow straight away.
 # - Daily, as a cheap uptime and config check of whatever is live.
 # - By hand (Actions tab > Smoke test > Run workflow).
 #
