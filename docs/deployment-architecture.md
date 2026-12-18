@@ -74,7 +74,12 @@ flowchart LR
     CI2 -- "any fail" --> Skip["Render skips the deploy"]
     PagesBuild --> Site["wheredid.pages.dev"]
     RenderDeploy --> API["wheredid-api.onrender.com"]
+    API -- "deploy succeeded" --> Smoke["Smoke test (smoke.yml)<br/>waits for Pages to serve the commit,<br/>then checks site + API read-only"]
+    Site -. "version.json" .-> Smoke
+    Smoke -- "fails" --> Alert["Email + 'Production smoke test<br/>is failing' issue"]
 ```
+
+After Render's deploy succeeds, `smoke.yml` waits until the site's `version.json` names the same commit, then checks the live site and API, and alerts on failure. It also runs daily. See [ci.md](ci.md#5-post-deploy-smoke-test).
 
 [ci.md](ci.md) shows which workflows and checks run on each event, and what the AI agents do on a release PR.
 

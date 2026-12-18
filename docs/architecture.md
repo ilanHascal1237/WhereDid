@@ -84,6 +84,7 @@ flowchart LR
         helpers["public_player / public_college<br/>difficulty_rules<br/>(answer normalization)"]
         pop_s["popularity.py<br/>tier scoring, weighted picks,<br/>candidate cache"]
         espn_s["espn.py<br/>sync_players / needs_sync<br/>sync_loop (locked)"]
+        colors_s["colors.py<br/>college color hint names<br/>(overrides, OKLab)"]
     end
 
     subgraph analytics["app/analytics"]
@@ -131,6 +132,7 @@ flowchart LR
     game_s --> mongo
     mascot_s --> mongo
     espn_s --> pop_s
+    espn_s --> colors_s
     espn_s --> mongo
     security --> ratelimit
     game_r -.-> pyd

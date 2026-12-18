@@ -6,13 +6,14 @@ Outstanding work that isn't done yet, so it isn't lost between sessions. When yo
 
 Items marked **[YOU]** need the owner (accounts, secrets, dashboards). Everything else can be done in code.
 
-_Last updated: 2026-12-16._
+_Last updated: 2026-12-17._
 
 ## Current state
 
 - **Production:** API https://wheredid-api.onrender.com and site https://wheredid.pages.dev, both deploying from `main`. **Anything merged into `main` deploys.** Pages has `VITE_API_URL` and `NODE_VERSION=20` for Production and Preview, and both were verified loading the daily on 2026-12-15.
 - **Deploy gates:** `main` is protected. Merging needs a PR with `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Playwright (Chromium)` green, and force-pushes and deletion are blocked (admins can bypass in an emergency). `maxbranch`, the integration branch, has the same protection, so feature PRs into it need the same checks. The audit jobs stay optional so a new upstream advisory doesn't block every merge. Render deploys only after checks pass (`autoDeployTrigger: checksPass`; the dashboard shows "After CI checks pass"). Verified on release #28 (`c3a3a1c`, 2026-12-16): merged at 18:40:37 UTC, last check finished at 18:41:48, and Render's GitHub deployment was created at 18:41:54 and was live at 18:42:20, with no downtime. Pages still builds on every push.
-- **CI:** every push and PR to `main` and `maxbranch` runs `ci.yml` (pytest, lint, vitest, build, pip-audit, npm audit) and CodeQL. Playwright (`e2e.yml`) runs on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand. On same-repo PRs into `main` (once per PR, or again with the `ai-review` label), `ai-review.yml` runs an AI review-and-fix agent that pushes its fixes to an `ai-fix/...` branch for the owner to merge. When code changed, an AI test agent follows, and its tests run through the same `ci.yml` and `e2e.yml` jobs (see `docs/ci-agents.md`).
+- **CI:** every push and PR to `main` and `maxbranch` runs `ci.yml` (pytest, lint, vitest, build, pip-audit, npm audit) and CodeQL. Playwright (`e2e.yml`) runs on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand. On same-repo PRs into `main` (once per PR, or again with the `ai-review` label), `ai-review.yml` runs an AI review-and-fix agent that pushes its fixes to an `ai-fix/...` branch for the owner to merge. When code changed, an AI test agent follows, and its tests run through the same `ci.yml` and `e2e.yml` jobs (see `docs/ci-agents.md`). After each Render deploy of `main`, and daily, `smoke.yml` checks the live site and API read-only and opens a "Production smoke test is failing" issue on failure (`docs/ci.md`, section 5).
+- **Releases:** each merge into `main` gets an entry in `CHANGELOG.md` with revert notes, written in the release PR. Rolling back is described in `docs/deploy.md` ("How to roll back").
 - **Monitoring:** UptimeRobot checks `/health` with an HTTP(s) monitor every 5 minutes (also the keep-alive), and `/ready` with a Keyword monitor every 30 minutes that emails when `"status":"ready"` is missing (`/ready` answers HEAD with 405).
 - **Secrets:** `MONGODB_URL`, `ADMIN_TOKEN`, `ROUND_TOKEN_SECRET` and `ANALYTICS_SALT` are in Render and in the Keychain. See `docs/data-migration.md` for a host change.
 - **Backups:** read-only Atlas user `wheredid-backup`, its URI in the Keychain (`wheredid-mongodb-backup`), and a first backup in `~/Backups/WhereDid` that test-restored with matching counts. Run by hand for now (`backend/scripts/backup_db.sh`).
@@ -20,9 +21,9 @@ _Last updated: 2026-12-16._
 
 ## P0: now (security and launch-critical)
 
-- [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15:
-  - the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev`
-  - the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, and there are no console errors. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
+- [ ] **Production smoke test** (`docs/deploy.md`, step 8). Already verified on 2026-12-15, and now checked automatically after every deploy and daily by `.github/workflows/smoke.yml` (see `docs/ci.md`, section 5):
+  - [x] the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev` (and no other origin)
+  - [x] the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, nothing goes to `localhost`, and there are no console errors. The served CSP matches `frontend/public/_headers`. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
 
   Still to do:
   - a full Daily round works, and the copied result ends with `https://wheredid.pages.dev` (after the share-link release)
@@ -34,9 +35,8 @@ _Last updated: 2026-12-16._
 ## P1: soon (security hardening and reliability)
 
 - [ ] **[YOU] Turn on Dependabot alerts** (GitHub > Settings > Code security). They're free and only notify; this was deferred on 2026-12-15. Dependabot *security updates* (auto-PRs) can stay off, because the weekly version-update PRs already target `maxbranch`.
-- [ ] **Lock Python dependencies with hashes,** e.g. `pip-compile --generate-hashes`. Today only direct dependencies are pinned, so a compromised transitive release could be installed in the next image build.
 - [ ] **Docker image build and scan in CI.** Build `backend/Dockerfile` on every PR and scan it (e.g. Trivy), so the image is never first built by Render and base-image CVEs show up in review.
-- [ ] **Post-deploy smoke test in CI.** After Render and Pages deploy, a workflow hits `https://wheredid.pages.dev`, the API's `/health` and `/ready`, and loads today's daily, then alerts on failure. It covers config mistakes that tests can't see (env vars, CORS, CSP).
+- [ ] **Check the first runs of the post-deploy smoke test** (`smoke.yml`). It can only run from `main`, so after the release that ships it: confirm the run that follows Render's deploy waited for `version.json` to show the new commit and passed, start one by hand (Actions > Smoke test > Run workflow), and check the next daily run at 13:37 UTC. If Render's GitHub deployment environment isn't named `main - wheredid-api`, fix the `if:` in the workflow.
 - [ ] **Gate the Pages deploy on CI too.** Render already waits for checks. Pages has no equivalent setting, so deploying the frontend from a workflow step after CI passes (`wrangler pages deploy`, with an API token secret) would replace its own Git integration.
 - [ ] **Finish the college-color hint cleanup.** The production rewrite ran on 2026-12-16 with release #38: 97 colleges and 957 players, the same list as the dry run. The before → after list, which holds every old value in case it needs restoring, is in `~/Backups/WhereDid/college-colors-before-recolor-2026-12-16.txt`. Left to do:
   - after the overrides for Stephen F. Austin, Lehigh and UMass reach `main`, re-run `python ./scripts/recolor_colleges.py` (dry run, then `--write`) from `backend/` against production, then restart the API so mascot mode reloads its cached college list
@@ -65,7 +65,7 @@ _Last updated: 2026-12-16._
   - analytics events posted to the real API (currently recorded in the browser)
 - [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
-- [ ] **[YOU] Prove the AI review-and-fix and test agents on the next release PR** (`ai-review.yml`, `ai-tests.yml`, see `docs/ci-agents.md`). Check that the fixes on its `ai-fix/...` branch are right before merging them, and check the run's cost in the Anthropic Console. Then raise or lower `AI_REVIEW_MAX_USD` and `AI_TESTS_MAX_USD`. After a few good releases, consider making `Claude review` a required check (not the `AI tests / ...` checks, which only run when code changed).
+- [ ] **[YOU] Check the AI agents' cost and tune their limits** (`ai-review.yml`, `ai-tests.yml`, see `docs/ci-agents.md`). They have now run on release PRs #38 and #40: the review found no problems on either, and the test agent's 4 tests for the recolor script (on `ai-fix/pr-38-r9-a1`) were correct and merged through #39. Check the runs' cost in the Anthropic Console. Then raise or lower `AI_REVIEW_MAX_USD` and `AI_TESTS_MAX_USD`. After a few good releases, consider making `Claude review` a required check (not the `AI tests / ...` checks, which only run when code changed).
 - [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before. The full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. They're style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
 
 ## P3: later (nice to have)
@@ -80,12 +80,7 @@ _Last updated: 2026-12-16._
 - [ ] **Coverage reports.** Publish pytest and vitest coverage on PRs and track the trend; don't block on a threshold at first.
 - [ ] **Skip e2e on docs-only PRs (optional).** Measured on 2026-12-16: CI isn't slow. Jobs start within seconds, caches hit, jobs already run in parallel, and push to all checks green takes about 2 minutes (63 s without e2e). Skipping e2e when only `docs/` or `*.md` changed would save about 55 s per docs PR. It can't be a `paths:` filter, because `Playwright (Chromium)` is a required check and would stay pending; it needs a first step in the job that checks the changed files and exits early with success. Small gain, so only if docs PRs start to feel slow.
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
-- [ ] **Changelog, release tags and a revert guide.** There's no record today of what each release to `main` shipped, apart from PR titles and git history.
-  - Add a `CHANGELOG.md` with one entry per merge into `main`: date, PR number, merge commit, what changed in plain words, and anything a revert would need to know (data or config changes, env vars, one-way migrations).
-  - Backfill it from the release PRs into `main` (#18 onward).
-  - Tag each release on merge (e.g. `v2026.12.16`) and create a GitHub Release from it, so every deploy has a name.
-  - Add a short "How to roll back" section to `docs/deploy.md`: `git revert -m 1 <merge commit>` through a PR into `main`, or Render's and Cloudflare Pages' "roll back to a previous deploy" for an emergency.
-  - The admin view already shows the running commit on Render, which sets `RENDER_GIT_COMMIT`; `GIT_SHA` is only needed on other hosts.
+- [ ] **Release tags.** `CHANGELOG.md` (one entry per merge into `main`, with revert notes) and the "How to roll back" section of `docs/deploy.md` exist since 2026-12-16. Left: tag each release on merge (e.g. `v2026.12.16`, or `-2` for a second release that day) and create a GitHub Release from the changelog entry, so every deploy has a name. Could be a small workflow on push to `main`.
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
 - [ ] **[YOU] Repair the local dev setup.** `backend/venv` is broken (built for Python 3.13; `pydantic_core` won't import), so local pytest and e2e need another Python (`E2E_PYTHON=...`). Rebuild it with the Python version in `backend/Dockerfile`. The shell's default `node` is 20.11, but the tooling needs 20.19+ (`nvm use 20.20.2`).
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.

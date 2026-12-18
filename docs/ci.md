@@ -13,7 +13,9 @@ flowchart LR
         Label["ai-review label<br/>on a PR into main"]
         Pushmain["Push to main<br/>(merged release)"]
         Weekly["Weekly<br/>Mon 06:17 UTC"]
+        Daily["Daily<br/>13:37 UTC"]
         Manual["By hand<br/>(Actions tab)"]
+        RenderDone["Render deploy of main<br/>finished (GitHub deployment)"]
     end
 
     subgraph Workflows
@@ -21,6 +23,7 @@ flowchart LR
         E2E["E2E<br/>e2e.yml"]
         CodeQL["CodeQL<br/>codeql.yml"]
         AI["AI review<br/>ai-review.yml"]
+        Smoke["Smoke test<br/>smoke.yml<br/>(against production)"]
     end
 
     PRmax --> CI & E2E & CodeQL
@@ -30,20 +33,25 @@ flowchart LR
     Label --> AI
     Pushmain --> CI & CodeQL
     Weekly --> CodeQL
-    Manual --> E2E
+    Manual --> E2E & Smoke
+    Daily --> Smoke
+    RenderDone --> Smoke
 
     Pushmain --> Deploy["Deploy<br/>Render after all checks pass,<br/>Cloudflare Pages on every push"]
+    Deploy -. "Render reports<br/>the deploy" .-> RenderDone
 ```
 
-| Event | CI | E2E | CodeQL | AI review |
-| --- | --- | --- | --- | --- |
-| PR into `maxbranch` | ✓ | ✓ | ✓ | |
-| Push to `maxbranch` | ✓ | ✓ | ✓ | |
-| PR into `main` | ✓ | ✓ | ✓ | once, when opened, reopened or marked ready |
-| `ai-review` label added to a PR into `main` | | | | ✓ |
-| Push to `main` | ✓ | | ✓ | |
-| Weekly (Monday 06:17 UTC) | | | ✓ | |
-| By hand | | ✓ | | |
+| Event | CI | E2E | CodeQL | AI review | Smoke test |
+| --- | --- | --- | --- | --- | --- |
+| PR into `maxbranch` | ✓ | ✓ | ✓ | | |
+| Push to `maxbranch` | ✓ | ✓ | ✓ | | |
+| PR into `main` | ✓ | ✓ | ✓ | once, when opened, reopened or marked ready | |
+| `ai-review` label added to a PR into `main` | | | | ✓ | |
+| Push to `main` | ✓ | | ✓ | | |
+| Render finishes deploying `main` | | | | | ✓ (waits for Pages to serve the same commit) |
+| Daily (13:37 UTC) | | | | | ✓ |
+| Weekly (Monday 06:17 UTC) | | | ✓ | | |
+| By hand | | ✓ | | | ✓ |
 
 Pushes to feature branches start nothing until a PR is open. Cloudflare Pages also builds a preview of every branch, which shows as the `Cloudflare Pages` check. Dependabot opens its PRs into `maxbranch`: pip, npm and the Docker base image weekly, and GitHub Actions monthly.
 
@@ -79,11 +87,12 @@ flowchart TB
 | --- | --- | --- | --- |
 | `Backend (pytest)` | `ci.yml` | yes | Backend unit and API tests. No live database or network. |
 | `Frontend (lint + build)` | `ci.yml` | yes | ESLint, Vitest unit tests and the production build |
-| `Playwright (Chromium)` | `e2e.yml` | yes | Browser tests against the real API and a seeded MongoDB, plus the axe accessibility scan |
+| `Playwright (Chromium)` | `e2e.yml` | yes | Browser tests against the real API and a seeded MongoDB, plus the axe accessibility scan. The MongoDB service image comes from `public.ecr.aws/docker/library/mongo:7`, because Docker Hub rate-limits anonymous pulls from shared runners |
 | `Analyze (python)` and `Analyze (javascript-typescript)` | `codeql.yml` | yes | CodeQL static security analysis |
 | `Audit (pip-audit)` and `Audit (npm)` | `ci.yml` | no | Known-vulnerable dependencies. Optional, so a new upstream advisory doesn't block every merge. |
 | `Claude review`, `AI tests / ...` | `ai-review.yml` | no | AI review, fixes and tests on PRs into `main` (section 3) |
 | `Cloudflare Pages` | Cloudflare | no | Preview build of the branch |
+| `Smoke test (production)`, `Alert` | `smoke.yml` | no | Read-only checks of the live site and API after each deploy and daily (section 5). Not a PR check: it runs on `main` only |
 
 After a release merges into `main`, the same checks run on the `main` commit, except Playwright. Render deploys the API only once they've all passed (`autoDeployTrigger: checksPass`). Pages deploys on every push to `main` without waiting.
 
@@ -203,7 +212,60 @@ flowchart TB
     Regression -- "anything fails" --> Fail["The AI tests check fails,<br/>nothing is committed"]
 ```
 
+## 5. Post-deploy smoke test
+
+`smoke.yml` checks the **live** production site and API, read-only, to catch what the test suites can't see: env vars, CORS, CSP and other deploy config. It's the automated part of [deploy.md](deploy.md#8-post-deploy-smoke-test) step 8.
+
+```mermaid
+sequenceDiagram
+    participant GH as GitHub (main)
+    participant R as Render
+    participant P as Cloudflare Pages
+    participant S as smoke.yml
+
+    GH->>P: push to main: Pages builds and deploys
+    GH->>R: all checks passed (checksPass)
+    R->>GH: deployment "main - wheredid-api": in_progress
+    R->>GH: deployment status: success (new API live)
+    GH->>S: deployment_status event
+    loop every 20 s, up to 20 min
+        S->>P: GET /version.json
+        P-->>S: {"commit": "<sha>"}
+    end
+    Note over S: same commit, or a newer one on main
+    S->>R: /health GET + HEAD, /ready, CORS preflights
+    S->>P: GET / (headers), headless Chromium loads today's Daily
+    S->>GH: on failure, open or comment on the alert issue.<br/>On the next pass, close it.
+```
+
+**When it runs.**
+
+- **After each deploy.** Render reports every deploy of `main` to GitHub as a deployment in the `main - wheredid-api` environment. Its `success` status means the new API is live, and that event starts the workflow. A `failure` or `error` status fails the run at once, since production still runs the old version. It doesn't trigger on "push to `main`": Render deploys only once every check on the commit has passed, so a check that waited for the deploy would block it.
+- **Daily at 13:37 UTC,** a cheap uptime and config check of whatever is live (expired settings, a broken daily, a paused database). GitHub turns off scheduled workflows after 60 days without repo activity.
+- **By hand:** Actions > Smoke test > Run workflow (on `main`). Don't start it within a few minutes of merging into `main`: the run counts as a check on the newest `main` commit, and if production is broken at that moment, Render won't deploy that commit (the fix). The same applies, rarely, to the daily run.
+
+**How it waits for the new version.** The API side needs no waiting, because Render's `success` status is the signal. For the site, the Pages build writes `version.json` (`{"commit": "<sha>"}`, from `CF_PAGES_COMMIT_SHA`; see `frontend/vite.config.ts`), and the workflow polls `https://wheredid.pages.dev/version.json` every 20 seconds, for up to 20 minutes, until it names the deployed commit. If it names a newer `main` commit, another merge came in, so it tests that one. If Pages never gets there, the run fails and points at the Pages build.
+
+**What it checks** (`frontend/smoke/production.smoke.ts`, config `frontend/playwright.smoke.config.ts`, desktop Chromium, one test at a time):
+
+| Check | Catches |
+| --- | --- |
+| `/health` answers GET and HEAD with 200, waiting up to 2.5 minutes for the free instance to wake | API down, or not waking |
+| `/ready` is 200 with `status: ready`, `database: ok`, over 1,000 players, and today's game date in `America/New_York` | Atlas unreachable (`MONGODB_URL`), no player data, wrong `GAME_TZ` |
+| CORS preflight: `https://wheredid.pages.dev` is allowed, another origin isn't | `FRONTEND_URL` wrong or too broad |
+| The site serves the app with the exact CSP from this commit's `frontend/public/_headers`, its `connect-src` names the API, plus HSTS, `nosniff` and `X-Frame-Options` | `_headers` not deployed, CSP blocking the API |
+| `version.json` names the expected commit | The site serves an old or wrong build |
+| Headless Chromium loads today's Daily: the player's name shows, the guess box is enabled, every API call is 2xx, nothing goes to `localhost`, and there are no console errors, page errors or failed requests (CSP violations show up as console errors) | `VITE_API_URL`, CSP, CORS from the browser, broken bundle |
+
+Only GET, HEAD and OPTIONS reach production: about 10 requests to the API, plus the page load. The page's one write, the `daily_start` analytics event (`POST /events`), is answered inside the browser, so smoke runs never count as players. The requests' user agent ends in `WhereDid-smoke-test`.
+
+**Alerts.** A failed run emails the owner (GitHub's default; for the daily run, whoever last edited its `cron` line). The `Alert` job also opens an issue titled **Production smoke test is failing**, or comments on it if it's already open, and the next passing run closes it. It uses only the job's `GITHUB_TOKEN` with `issues: write`, no secrets. Traces of a failed run are in the `smoke-test-results` artifact.
+
+**Run it locally** (read-only against production): `cd frontend && npm run test:smoke`. `SMOKE_SITE_URL` and `SMOKE_API_URL` point it at another deploy, and `SMOKE_EXPECT_COMMIT=<sha>` also requires that commit in `version.json`. Locally a missing `version.json` is skipped; the workflow requires it (`SMOKE_REQUIRE_VERSION=true`).
+
 ## Where to look when something fails
+
+First check which step failed (`gh run view <run-id> --log-failed`). A failure in "Set up job" or "Initialize containers" is infrastructure, such as an image pull, and a re-run won't help while it lasts; see [testing.md](testing.md#when-a-ci-run-fails).
 
 | Failed | Start with |
 | --- | --- |
@@ -212,4 +274,5 @@ flowchart TB
 | `Playwright (Chromium)` | The `playwright-report` artifact on the run's summary page, with traces (see [testing.md](testing.md#debugging-a-failure)) |
 | `Analyze (...)` | Security > Code scanning |
 | `Audit (...)` | The job log, then [security.md](security.md) for the known exceptions |
+| `Smoke test (production)` | Which step failed. "Stop if the Render deploy failed": the Render deploy log linked in the error. "Wait for Cloudflare Pages": the Pages build for that commit. "Run the smoke test": the test that failed names the problem, and the `smoke-test-results` artifact has traces. Then fix forward or roll back ([deploy.md](deploy.md#how-to-roll-back)). |
 | `Claude review` or `AI tests / ...` | The job log. An API error usually means the prepaid balance is used up (see [ci-agents.md](ci-agents.md#cost)). |

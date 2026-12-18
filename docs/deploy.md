@@ -234,24 +234,26 @@ This assumes a domain such as `wheredid.app` that you add to Cloudflare as a zon
 
 ## 8. Post-deploy smoke test
 
-Run this after the first deploy, and after any deploy that changes env vars, CORS, or the daily-puzzle logic.
+**Automated part:** after every deploy of `main`, and daily, `.github/workflows/smoke.yml` checks production read-only: `/health` (GET and HEAD), `/ready`, the CORS preflight, the site's CSP and security headers, `version.json`, and today's Daily loading in headless Chromium with every API call 2xx and no console errors. A failure emails you and opens a "Production smoke test is failing" issue. See [ci.md](ci.md#5-post-deploy-smoke-test). Run it yourself with `cd frontend && npm run test:smoke`.
+
+Run the manual checks below after the first deploy, and after any deploy that changes env vars, CORS, or the daily-puzzle logic. The ones marked *(automated)* are covered by the workflow.
 
 **API (from a terminal):**
 
-- [ ] `curl -fsS $API/health` returns 200.
-- [ ] `curl -fsS $API/ready` returns 200, with `"players"` around 2,600 and `"database": "ok"`.
+- [ ] *(automated)* `curl -fsS $API/health` returns 200.
+- [ ] *(automated)* `curl -fsS $API/ready` returns 200, with `"players"` around 2,600 and `"database": "ok"`.
 - [ ] `curl -fsS "$API/game/daily-challenge?difficulty=easy"` returns a player.
 - [ ] Two calls a few seconds apart return the **same** daily player.
 - [ ] `curl -fsS "$API/players/colleges?q=duke"` returns suggestions.
 - [ ] `curl -fsS "$API/game/endless/next?league=NBA&difficulty=easy"` and `curl -fsS "$API/game/mascot/next?difficulty=easy"` both return data.
-- [ ] The CORS preflight in step 5 shows the right `access-control-allow-origin`.
+- [ ] *(automated)* The CORS preflight in step 5 shows the right `access-control-allow-origin`.
 - [ ] The `client_ip` check in step 6 passes.
 - [ ] Render logs show `ESPN sync finished`, with no tracebacks.
 
 **Site (desktop browser, with devtools open):**
 
-- [ ] The site loads over HTTPS and the Console has no CORS or network errors.
-- [ ] In the Network tab, API requests go to the Render (or `api.`) URL, **not** `localhost` or `127.0.0.1`. If they go to localhost, `VITE_API_URL` wasn't set at build time.
+- [ ] *(automated)* The site loads over HTTPS and the Console has no CORS or network errors.
+- [ ] *(automated)* In the Network tab, API requests go to the Render (or `api.`) URL, **not** `localhost` or `127.0.0.1`. If they go to localhost, `VITE_API_URL` wasn't set at build time.
 - [ ] **Daily:** play a round on Easy through to a win or loss. The hints, the college autocomplete and the logo reveal all work.
 - [ ] **Endless:** play a few rounds on NBA, NFL and Both.
 - [ ] **Mascot:** play a few rounds.
@@ -266,8 +268,13 @@ Run this after the first deploy, and after any deploy that changes env vars, COR
 - [ ] After midnight in `GAME_TZ`, the daily player changes, and a streak continues if you won the day before.
 - [ ] UptimeRobot shows the `/health` monitor up all day. Render's **Events** tab shows no spin-downs.
 
-## Rollback
+## How to roll back
 
-- **Backend:** Render > service > **Events** (or **Deploys**) > pick the last good deploy > **Rollback**.
-- **Frontend:** Cloudflare Pages > Deployments > pick the last good deployment > **Rollback to this deployment**.
+Every release is one merge commit on `main`, listed with its revert notes in [CHANGELOG.md](../CHANGELOG.md). Read the entry first: some releases changed production data or settings that a code revert doesn't undo.
+
+1. **Normal case: revert through a PR.** On a branch from `main`, run `git revert -m 1 <merge commit>`, open a PR into `main`, and merge it once the checks pass. Render and Pages then deploy the reverted code. Bring the revert back into `maxbranch` too (merge `main` into it, or cherry-pick the revert), or the next release will ship the change again.
+2. **Emergency: roll back the deploys first.** This is faster and needs no checks, but it only changes what's running. Do step 1 afterwards so `main` matches.
+   - **Backend:** Render > service > **Events** (or **Deploys**) > pick the last good deploy > **Rollback**.
+   - **Frontend:** Cloudflare Pages > Deployments > pick the last good deployment > **Rollback to this deployment**.
+3. **Data changes need their own undo.** A one-off script run alongside a release (for example `recolor_colleges.py --write`) isn't undone by reverting the code. Its dry-run output, kept in `~/Backups/WhereDid/`, lists every old value.
 - **Data:** Atlas M0 has no backups. Restore from `backend/scripts/backup_db.sh` archives; see [backups.md](backups.md). For plan, host, database or domain changes, see [data-migration.md](data-migration.md).

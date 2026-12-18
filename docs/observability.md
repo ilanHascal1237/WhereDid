@@ -139,14 +139,14 @@ Privacy-friendly page views and Core Web Vitals, with no cookies. If the site is
 
 ### Sentry (frontend and backend errors)
 
-The free Developer plan includes about 5K errors a month. For the backend, `pip install sentry-sdk` and call `sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], traces_sample_rate=0)` at the top of `main.py`; the FastAPI integration turns on automatically. For the frontend, `npm i @sentry/react` and call `Sentry.init({ dsn: import.meta.env.VITE_SENTRY_DSN })` in `main.tsx`. Keep `sendDefaultPii` off to match the privacy choices above. Sentry gives you alerting and history across restarts, which the in-memory buffers can't.
+The free Developer plan includes about 5K errors a month. For the backend, add `sentry-sdk` to `backend/requirements.in` and re-compile the locks (README, "Python dependencies"), then call `sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], traces_sample_rate=0)` at the top of `main.py`; the FastAPI integration turns on automatically. For the frontend, `npm i @sentry/react` and call `Sentry.init({ dsn: import.meta.env.VITE_SENTRY_DSN })` in `main.tsx`. Keep `sendDefaultPii` off to match the privacy choices above. Sentry gives you alerting and history across restarts, which the in-memory buffers can't.
 
 ### Grafana Cloud (traces, optional)
 
 The free tier includes 50 GB of traces a month. Install the optional packages and set three env vars:
 
 ```bash
-pip install -r requirements.txt -r requirements-otel.txt
+pip install -r requirements-otel.txt   # runtime deps + OTel, all hashed
 ```
 
 ```
@@ -155,7 +155,7 @@ OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic <base64 of instanceId:token>
 OTEL_SERVICE_NAME=wheredid-api
 ```
 
-The OTel packages are imported lazily and aren't in `requirements.txt`. If the endpoint is set but they're missing, the app logs one warning and runs normally. Every finished trace, including its Mongo spans, is replayed into OTel with its original timings and exported in the background. The Overview tab shows whether export is running.
+The OTel SDK and exporter are imported lazily and aren't in `requirements.txt` (FastAPI already brings in `opentelemetry-api`, so `requirements-otel.in` pins the SDK to the same version). If the endpoint is set but they're missing, the app logs one warning and runs normally. Every finished trace, including its Mongo spans, is replayed into OTel with its original timings and exported in the background. The Overview tab shows whether export is running.
 
 ### UptimeRobot (uptime ping)
 

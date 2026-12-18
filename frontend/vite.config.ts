@@ -1,7 +1,27 @@
 /// <reference types="vitest/config" />
 import { readFileSync } from 'node:fs'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+
+/**
+ * Writes dist/version.json, {"commit": "<sha>"}, so anyone can see which
+ * commit the live site was built from. The post-deploy smoke test
+ * (.github/workflows/smoke.yml) polls it to wait for a new release.
+ * Cloudflare Pages sets CF_PAGES_COMMIT_SHA during its build; elsewhere
+ * (local, CI, e2e) the commit is null. A commit hash isn't secret: the repo
+ * is public.
+ */
+function versionFile(): Plugin {
+  const sha = (process.env.CF_PAGES_COMMIT_SHA ?? '').trim().toLowerCase()
+  const commit = /^[0-9a-f]{40}$/.test(sha) ? sha : null
+  return {
+    name: 'wheredid-version-file',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ commit }) + '\n' })
+    },
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
@@ -45,7 +65,7 @@ export default defineConfig(({ command, mode }) => {
   }
 
   return {
-    plugins: [react()],
+    plugins: [react(), versionFile()],
     test: {
       // Unit tests only; the Playwright suite in e2e/ runs with `npm run test:e2e`.
       include: ['src/**/*.test.{ts,tsx}'],

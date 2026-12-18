@@ -304,7 +304,7 @@ jobs:
           fi
           # Files the agent must never change.
           blocked=$(git diff --name-only "$HEAD_SHA" "$tip" \
-            | grep -E '^\.github/|^\.ai-review/|(^|/)(\.env[^/]*|render\.yaml|Dockerfile|package(-lock)?\.json|requirements[^/]*\.txt|pytest\.ini|conftest\.py|[^/]+\.config\.(ts|js|mjs|cjs))$|^frontend/e2e/(fixtures\.ts|global-setup\.ts|env\.ts|fixtures/)|^frontend/public/_headers$|^frontend/index\.html$|^\.gitmodules$' || true)
+            | grep -E '^\.github/|^\.ai-review/|(^|/)(\.env[^/]*|render\.yaml|Dockerfile|package(-lock)?\.json|requirements[^/]*\.(txt|in)|pytest\.ini|conftest\.py|[^/]+\.config\.(ts|js|mjs|cjs))$|^frontend/e2e/(fixtures\.ts|global-setup\.ts|env\.ts|fixtures/)|^frontend/public/_headers$|^frontend/index\.html$|^\.gitmodules$' || true)
           if [ -n "$blocked" ]; then
             echo "::error::The fix commits change protected files:"; echo "$blocked"; exit 1
           fi

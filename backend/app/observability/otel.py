@@ -1,8 +1,8 @@
 """Optional OpenTelemetry export (e.g. to Grafana Cloud's free OTLP endpoint).
 
 Enabled only when ``OTEL_EXPORTER_OTLP_ENDPOINT`` is set. The OTel packages
-are imported lazily and are *not* in requirements.txt; install them with
-``pip install -r requirements-otel.txt``. If they're missing, a single warning
+(SDK + exporter) are imported lazily and are *not* in requirements.txt; install
+them with ``pip install -r requirements-otel.txt``. If they're missing, a single warning
 is logged and the app runs normally.
 
 Our own tracer stays the source of truth: each finished trace is replayed into

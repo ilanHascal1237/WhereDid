@@ -23,7 +23,7 @@ Browser analytics (`POST /events`) are recorded by the test harness instead of b
 
 ### Running locally
 
-You need MongoDB, Python 3.15 with `backend/requirements.txt` installed, and Node 20.19 or newer (Vite 8 and ESLint 10 need it).
+You need MongoDB, Python 3.15 with `backend/requirements-dev.txt` installed, and Node 20.19 or newer (Vite 8 and ESLint 10 need it).
 
 ```bash
 cd frontend
@@ -90,7 +90,7 @@ In CI, a failed run uploads `playwright-report/` and `test-results/` as the `pla
 Before re-running, open the failed job and see which step failed (`gh run view <run-id> --log-failed`):
 
 - **"Set up job" or "Initialize containers"** (for example, the Mongo image pull): an infrastructure problem, not your change. A re-run gets the same result while the outside service is down, and every attempt sends another failure email. Wait, or fix the cause, such as the image source in `e2e.yml`.
-- **"Install …" steps** (`npm ci`, `pip install`): usually a dependency conflict, such as a Dependabot bump that needs a partner package. Fix the versions; a re-run won't help.
+- **"Install …" steps** (`npm ci`, `pip install`): usually a dependency conflict, such as a Dependabot bump that needs a partner package. Fix the versions; a re-run won't help. "Hashes are required" or "do not match the hashes" means a `.txt` lock is out of date with its `.in` file or was edited by hand: re-compile it (README, "Python dependencies").
 - **"Run Playwright"**: a real test failure. Read the report and traces as above. The suite has no retries on purpose, so treat a one-off failure as a bug to find, not something to re-run away.
 
 ### Writing tests
@@ -99,6 +99,10 @@ Before re-running, open the failed job and see which step failed (`gh run view <
 - Select by role and accessible name (`getByRole('button', { name: 'Stats' })`), not by CSS classes. If something has no good name, that's usually an accessibility bug in the app.
 - Don't add retries or sleeps. Wait for the API response or the UI state you need. A flaky test is a bug in the test or in the app.
 - The axe check fails on any serious or critical violation. Known ones are listed with a reason in `KNOWN_ISSUES` in `e2e/a11y.spec.ts`. Remove an entry once it's fixed.
+
+## Production smoke test
+
+`npm run test:smoke` (from `frontend/`) runs `playwright.smoke.config.ts` and `smoke/production.smoke.ts` against the **live** site and API: no local servers and no database. It's read-only, and the normal e2e suite (`testDir: ./e2e`) never picks it up. `.github/workflows/smoke.yml` runs it after each deploy and daily; what it checks and how it waits for a new release are in [ci.md](ci.md#5-post-deploy-smoke-test). Point it elsewhere with `SMOKE_SITE_URL` and `SMOKE_API_URL`.
 
 ## Screenshots
 

@@ -1,0 +1,120 @@
+# Changelog
+
+This file lists every release of WhereDid. Each entry is one merge into `main`, and every merge into `main` deploys: Render rebuilds the API once all checks on the merge commit pass, and Cloudflare Pages rebuilds the site on the push. Newest first.
+
+To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each entry's **Revert notes** say what a revert of that release does not undo.
+
+New releases add their entry here in the release PR itself.
+
+## 2026-12-17 · #44 · Python dependency hashes, post-deploy smoke test, changelog
+Merge commit: added after merge
+
+- Security/Build: Python dependencies are locked with hashes. `backend/requirements*.in` list the direct dependencies, and `requirements*.txt` are `pip-compile --generate-hashes` locks of every package, including transitive ones, resolved for Python 3.15. The Dockerfile and CI install with `--require-hashes`. The OTel SDK and exporter move from 1.46.1 to 1.46.2 (optional trace export only). (#42)
+- CI: a post-deploy smoke test (`.github/workflows/smoke.yml`) runs after each Render deploy, daily at 13:37 UTC and by hand. It checks `/health`, `/ready`, CORS, the security headers, the live `version.json` and a real Daily load in Chromium, and opens a GitHub issue on failure. (#43)
+- Site: the build publishes `version.json` with the commit it was built from. (#43)
+- Docs: `CHANGELOG.md`, the "How to roll back" guide in `docs/deploy.md`, and docs and diagrams synced with the 2026-12-16 changes. (#41)
+
+**Revert notes:** Code only. This is the first Render build with `--require-hashes`; if it fails, the previous deploy keeps serving, so fix forward. Reverting #42 goes back to unhashed installs, and reverting #43 removes the smoke test, but any open "Production smoke test is failing" issue stays open and has to be closed by hand.
+
+## 2026-12-16 · #40 · Color overrides for Stephen F. Austin, Lehigh and UMass
+Merge commit: `b43eb07`
+
+- Backend: official-name color overrides for Stephen F. Austin ("Purple and White"), Lehigh ("Brown and White") and UMass ("Maroon and White"). The color rules from #38 read them as Royal Blue, Maroon and Crimson. (#39)
+- Tests: unit tests for `backend/scripts/recolor_colleges.py`, written by the AI test agent. (#39)
+- Docs: the backlog records the production color rewrite and what's left. (#39)
+
+**Revert notes:** Alongside the deploy, `backend/scripts/recolor_colleges.py --write` rewrote `college_colors` in production for 3 colleges / 6 players. The old values are in `~/Backups/WhereDid/college-colors-before-overrides-2026-12-16.txt`. Reverting the code does not restore the old names in the database. The next ESPN sync recomputes colors for current-roster players with whatever code is deployed then. After any change to stored colors, restart the API so mascot mode reloads its cached college list.
+
+## 2026-12-16 · #38 · College-color hints fix, streak e2e tests, CI image mirror
+Merge commit: `6d90f3f`
+
+- Game/Backend: college-color hints are named correctly. New `backend/app/services/colors.py`: near-blacks read as Black, other colors are matched in OKLab, and official names (Iowa "Black and Gold", Iowa State "Cardinal and Gold", ...) take priority. (#34)
+- Backend: new `backend/scripts/recolor_colleges.py` rewrites stored hints. It's a dry run unless given `--write`. (#34)
+- Game: the stats dialog no longer shows an old streak after a missed day, and with storage blocked the badge no longer shows a streak the share text doesn't. (#35)
+- Tests: 7 Playwright tests that Daily streaks persist, on desktop and mobile. (#35)
+- CI: the e2e Mongo image comes from `public.ecr.aws` instead of Docker Hub (rate limits), and Dependabot updates are grouped. (#36)
+- Docs: `docs/testing.md` explains how to read a CI failure before re-running. (#36)
+
+**Revert notes:** Alongside the deploy, `backend/scripts/recolor_colleges.py --write` rewrote `college_colors` in production for 97 colleges / 957 players. The old values are in `~/Backups/WhereDid/college-colors-before-recolor-2026-12-16.txt`. Reverting the code does not restore the old names in the database, and the next ESPN sync recomputes colors for current-roster players with whatever code is deployed then. Restoring the old names means writing them back from that file, then restarting the API. If you revert this, revert #40 first (it builds on `colors.py`).
+
+## 2026-12-16 · #33 · Backlog updates
+Merge commit: `bd91499`
+
+- Docs: in `docs/backlog.md`, the players-today stat moves to the top of P2 (#32), and the release-notes item grows into a changelog, tags and revert guide.
+
+**Revert notes:** Code only; a plain revert is safe.
+
+## 2026-12-16 · #31 · Close the daily-answer leak
+Merge commit: `d13a940`
+
+- Security/API: both guess endpoints now require a round token. A missing token gets a 403, the same as an invalid one. `?used=` is removed from `/game/daily-challenge`. Before this, a script could get the daily answer in two requests (`?used=10`, then one wrong guess) and make uncounted guesses without a token. (#30)
+- Game: the frontend drops its tokenless fallbacks. A mid-game reload resumes as before; an unfinished save from before round tokens existed starts fresh. (#30)
+- Docs: the backlog records that Render waits for every check before deploying, verified on #28. (#29)
+
+**Revert notes:** Do not revert this. Reverting it reopens the daily-answer leak and tokenless guessing. If something breaks, fix forward. No data or settings changes.
+
+## 2026-12-16 · #28 · Admin charts fix, AI review-and-fix agents, CI diagrams
+Merge commit: `c3a3a1c`
+
+- Admin: the charts in the admin view draw again. They were blank because the admin CSS used color names the design-token change had removed. Adds a unit test for undefined color names and an e2e check that the charts draw. (#24)
+- CI: Playwright e2e also runs on PRs into `maxbranch` and on every push to it, and the integration-branch flow is documented. (#25)
+- CI: AI review-and-fix agent and AI test agent on PRs into `main`. They run once when a PR opens; the `ai-review` label runs them again. Fixes go to an `ai-fix/...` branch. See `docs/ci-agents.md`. (#23, #26)
+- Docs: `docs/ci.md` with CI diagrams, and corrections to the existing diagrams. (#27)
+- No backend changes.
+
+**Revert notes:** Settings outside git that a revert does not undo: the `ANTHROPIC_API_KEY` Actions secret and the `ai-review` label (both added 2026-12-16), and `maxbranch` branch protection, set in GitHub settings on 2026-12-16 to match `main` (required checks: pytest, lint + build, CodeQL, Playwright; a PR is required, with 0 approvals; admins exempt). If you revert #25, `maxbranch` protection still requires the Playwright check, which would then never run on `maxbranch` PRs; remove it from the protection rule too. To just stop the AI agents, disable the AI review workflow or delete the secret instead of reverting.
+
+## 2026-12-16 · #22 · Refresh docs and README screenshots
+Merge commit: `565c35f`
+
+- Docs: README, diagrams, hosting, deploy, security, backups, data-migration, observability, testing, gameplay, design-system and both `.env.example` files updated to match the live app.
+- Dev tooling: `npm run screenshots` regenerates the README images with Playwright; new dark-theme and stats shots.
+
+**Revert notes:** Code only; a plain revert is safe. The app itself doesn't change.
+
+## 2026-12-16 · #21 · Narrow the CSP to the API origin, add a game link to shared results
+Merge commit: `efefb2d`
+
+- Security: CSP `connect-src` in `frontend/public/_headers` narrowed from `https://*.onrender.com` to `https://wheredid-api.onrender.com`, so injected script can't send data (such as the admin token) to another Render app.
+- Build: a Cloudflare Pages build (`CF_PAGES=1`) fails if the origin of `VITE_API_URL` isn't in `connect-src`.
+- Game: the Daily share text ends with the site's address, so whoever receives it can play.
+- Housekeeping: backlog reordered by priority; `.gitignore` covers `tsc -b` outputs.
+
+**Revert notes:** Code only; a plain revert is safe, but it widens the CSP back to any `*.onrender.com` app. If the API URL changes, `connect-src` and `VITE_API_URL` must change in the same PR, or the Pages build fails (that guard goes away if this is reverted, and a mismatch would then deploy a site whose API calls are all blocked).
+
+## 2026-12-16 · #20 · Dependency upgrades, scaling docs and post-launch records
+Merge commit: `92b2a86`
+
+- Frontend: React 19, Vite 8 (with vitest 4), ESLint 10 with flat config (`frontend/eslint.config.js` replaces `.eslintrc.cjs`), `@playwright/test` 1.66.0. (#7, #8, #10, #17)
+- Backend: base image `python:3.15-slim` (CI and e2e on Python 3.15), opentelemetry-sdk and OTLP exporter 1.46.1. (#4, #14)
+- CI: GitHub Actions checkout, setup-node, setup-python, cache and upload-artifact upgraded. (#11, #12, #13, #15, #16)
+- Docs: "When to scale up" in `docs/hosting.md`, new `docs/deployment-architecture.md`, scaling items in the backlog.
+- Docs: records of the post-launch setup (UptimeRobot monitors, `main` branch protection, Keychain backups of Render secrets, a backup restore test).
+
+**Revert notes:** Code only; a revert is safe in that no data or env vars changed, but it downgrades every dependency at once, including the Python base image. Prefer reverting a single upgrade. Vite 8 needs Node 20.19+ on Cloudflare Pages (`NODE_VERSION=20`). The UptimeRobot monitors and `main` branch protection were set up outside git and stay in place after a revert.
+
+## 2026-12-15 · #19 · HEAD health checks, gated Render deploys, build check, backups
+Merge commit: `205150b`
+
+- Backend/API: `/` and `/health` answer HEAD requests, so UptimeRobot HTTP monitors work (they got 405 before).
+- Deploy: `render.yaml` sets `autoDeployTrigger: checksPass`, so Render deploys a `main` commit only after its GitHub checks pass.
+- Build: a production frontend build fails if `VITE_API_URL` is missing or isn't an http(s) URL.
+- Ops: `backend/scripts/backup_db.sh` (mongodump to `~/Backups/WhereDid`, keeps 12) and `docs/backups.md`.
+- Docs: `docs/data-migration.md`, the deploy runbook matched to the real go-live.
+- Tests: e2e option clicks wait until the option is selected (flake fix).
+
+**Revert notes:** Cloudflare Pages got `VITE_API_URL` and `NODE_VERSION=20` for Production and Preview on 2026-12-15, set in the dashboard; leave them. Reverting removes `autoDeployTrigger: checksPass`, so Render would deploy `main` commits without waiting for checks, and the HEAD fix, so UptimeRobot monitors would start failing with 405.
+
+## 2026-12-15 · #18 · Go-live: hardening, observability, Render deploy, game UI rework
+Merge commit: `517d4e5`
+
+The first production release (66 commits). There were no releases into `main` before it.
+
+- Deploy: `render.yaml` (Render free tier), `backend/Dockerfile`, Cloudflare Pages security headers with a strict CSP.
+- Backend/API: config from env vars, structured logging, readiness check, rate limiting, signed round tokens for answer reveals, DoS and brute-force hardening, Mongo index retry, ESPN sync hardening and player retirement, popularity-tiered player picks.
+- Admin: in-process request metrics, logs and traces, shown in an owner-only admin view at `#admin`.
+- Game: design tokens and dark theme, game UI rework (feedback, loading and error states, accessibility), Daily fixes (server day and reset time, streaks, stale loads), hints hidden until requested.
+- CI: pytest, lint and build, Playwright e2e on PRs into `main`, actions pinned to SHAs, dependency audits, CodeQL, Dependabot.
+- Docs: deploy runbook, threat model, design system, gameplay, round tokens, backlog.
+
+**Revert notes:** Don't revert this; it is the whole production app. Fix forward or roll back a later release instead. Set up outside git at go-live: MongoDB Atlas, the Render service and its secrets (env vars in the Render dashboard, backed up in Keychain), the Cloudflare Pages project and its env vars.

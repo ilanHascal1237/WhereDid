@@ -1,0 +1,9 @@
+# Everything needed to run the test suite. requirements-dev.txt is generated
+# from this file (runtime + test deps, all pinned and hashed), so
+# `pip install -r requirements-dev.txt` is all a test run needs.
+-r requirements.in
+# Keep the runtime packages at exactly the versions the image uses.
+-c requirements.txt
+pytest==9.2.0
+# Required by fastapi.testclient.TestClient (starlette prefers httpx2 over httpx)
+httpx2==2.18.1

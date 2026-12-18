@@ -15,7 +15,7 @@ Nothing here makes the game impossible to attack. The aim is to make cheap attac
 | `ANALYTICS_SALT` | Lets the daily client hashes be linked back to client ids/IPs | Render env var (generated) |
 | Atlas data (512 MB M0) | Players, daily-challenge history (no backups on M0), analytics | Atlas, network-open to `0.0.0.0/0` |
 | Availability | One free Render instance: 0.1 CPU, 512 MB RAM. UptimeRobot pings `/health` every 5 minutes to keep it awake; it sleeps after 15 idle minutes if that stops | Render |
-| The code and build pipeline | A poisoned dependency or action runs with access to the repo and the deploy | GitHub, npm, PyPI, Docker Hub |
+| The code and build pipeline | A poisoned dependency or action runs with access to the repo and the deploy | GitHub, npm, PyPI, Docker Hub, AWS ECR Public (CI's MongoDB image) |
 
 ## Attackers
 
@@ -227,7 +227,7 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
 - **R6. Atlas is open to `0.0.0.0/0`.** The password is the only barrier, so it must be long, random and scoped to `readWrite` on `wheredid` (see the checklist). M0 has no Atlas backups; manual ones come from `backend/scripts/backup_db.sh` (see [backups.md](backups.md)).
 - **R7. The admin token lives in the browser** (`sessionStorage`) while the `#admin` tab is open. An XSS on the site would expose it. The CSP makes that hard, and since 2026-12-15 `connect-src` allows only the API's own origin, so injected script can't send the token to an attacker's Render service.
 - **R8. Dependencies.**
-  - `requirements.txt` pins direct dependencies only. Transitive ones (starlette, anyio, ...) float, and there are no hashes. Moving to `pip-compile --generate-hashes` would close that gap.
+  - Python dependencies are fully locked with hashes since 2026-12-17: `requirements.txt` (generated from `requirements.in` by `pip-compile --generate-hashes`) pins every package, transitive ones (starlette, anyio, ...) included, to an exact version and sha256. The image and CI install with `--require-hashes`, so a re-uploaded or tampered release, or an unpinned new dependency, fails the build. A malicious release that Dependabot proposes would still get hashed into the lock: review dependency PRs before merging.
   - PR #20 (2026-12-16) did the major upgrades (React 19, Vite 8, vitest 4, ESLint 10). `npm audit --omit=dev` reports nothing; the full `npm audit` reports one moderate advisory in `semver` (a dev-only transitive dependency, fixable with `npm audit fix`). Dev-only advisories affect only local dev and CI, and are reported, not blocking.
   - CodeQL is free only for public repositories.
 - **R9. Third parties in the path:** ESPN data (rendered as escaped text, images limited by CSP), Google Fonts (a CSS and font request from every visitor) and Cloudflare/Render logs (which may record request URLs, including `/game/reveal?round_token=…`. Those tokens only belong to finished rounds, so they're low value).

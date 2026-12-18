@@ -20,8 +20,11 @@ WORKDIR /app
 
 COPY requirements.txt .
 # Wheels only: no compiler is installed, so nothing gets built from source
-# and no build tools end up in the image.
-RUN pip install --only-binary=:all: -r requirements.txt
+# and no build tools end up in the image. requirements.txt is a full lock
+# (generated from requirements.in by pip-compile): every package, including
+# transitive ones, is pinned with its sha256, and --require-hashes refuses
+# anything unpinned or whose download doesn't match.
+RUN pip install --require-hashes --only-binary=:all: -r requirements.txt
 
 COPY . .
 

@@ -91,9 +91,36 @@ Set `AUTO_SYNC=false` in `backend/.env` to turn off the startup sync. `scripts/s
 cd backend
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime + test deps; the image installs requirements.txt
 cp .env.example .env            # then set MONGODB_URL if not using local MongoDB
 ```
+
+### Python dependencies
+
+The `.txt` files in `backend/` are generated locks: every package, including transitive ones, is pinned with its sha256 hashes, and pip refuses anything that doesn't match. Never edit them by hand. You edit the `.in` files:
+
+| You edit | Generated lock | Used by |
+|---|---|---|
+| `requirements.in` (runtime, direct deps only) | `requirements.txt` | Docker image, `pip-audit` |
+| `requirements-dev.in` (runtime + pytest, httpx2) | `requirements-dev.txt` | CI, e2e, local tests |
+| `requirements-otel.in` (runtime + OpenTelemetry) | `requirements-otel.txt` | optional trace export |
+
+To add or upgrade a dependency:
+
+1. Edit the version (or add the line) in the right `.in` file. Runtime packages go in `requirements.in`; the other two include it.
+2. Re-compile all three locks with Python 3.15 (the version the image and CI use), runtime first, because the other two are constrained to its versions:
+   ```bash
+   cd backend
+   python3.15 -m venv /tmp/pip-tools && /tmp/pip-tools/bin/pip install pip-tools
+   for f in requirements requirements-dev requirements-otel; do
+     /tmp/pip-tools/bin/pip-compile --generate-hashes --allow-unsafe --strip-extras \
+       --no-emit-index-url -o "$f.txt" "$f.in"
+   done
+   ```
+   Add `--upgrade-package <name>` to move a transitive package (one that isn't in a `.in` file) to its latest version.
+3. Install with `pip install -r requirements-dev.txt`, run `python -m pytest -q`, and commit the `.in` and `.txt` files together.
+
+Dependabot (weekly, into `maxbranch`) does the same thing: it bumps the pin in the `.in` file and regenerates the locks with hashes.
 
 ### Frontend Setup
 
@@ -182,14 +209,14 @@ WhereDid/
 │   │   ├── data/         # stars.json, hand-curated household names
 │   │   ├── models/
 │   │   └── db/
-│   ├── scripts/          # sync_players.py, seed_players.py, seed_e2e.py, backup_db.sh
+│   ├── scripts/          # sync_players.py, seed_players.py, seed_e2e.py, backup_db.sh, recolor_colleges.py
 │   ├── tests/            # pytest
 │   ├── Dockerfile
 │   └── main.py
 ├── docs/                 # architecture, deploy, hosting, security, testing, backlog...
 ├── images/               # README screenshots
 ├── render.yaml           # Render Blueprint for the API
-└── .github/workflows/    # CI, CodeQL, e2e
+└── .github/workflows/    # CI, CodeQL, e2e, AI review, production smoke test
 ```
 
 ## Documentation
@@ -221,7 +248,7 @@ In CI they run on pull requests into `main` and `maxbranch`, on every push to `m
 
 ## CI and Deployment
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.15 (no live MongoDB needed), frontend `npm run lint`, `npm test` (Vitest) and `npm run build` on Node 20, and `pip-audit` and `npm audit`. [.github/workflows/codeql.yml](.github/workflows/codeql.yml) runs CodeQL. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and `maxbranch`, on pushes to `maxbranch`, and on manual dispatch. On same-repo PRs into `main`, [.github/workflows/ai-review.yml](.github/workflows/ai-review.yml) runs a Claude agent that reviews the diff and the open review comments and fixes them by priority on an `ai-fix/...` branch for the owner to merge, then an AI test agent that writes tests for the change and runs the regression again with them (see [docs/ci-agents.md](docs/ci-agents.md)). [docs/ci.md](docs/ci.md) has diagrams of the whole CI pipeline.
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and PR to `main` and `maxbranch`: backend `pytest` on Python 3.15 (no live MongoDB needed), frontend `npm run lint`, `npm test` (Vitest) and `npm run build` on Node 20, and `pip-audit` and `npm audit`. [.github/workflows/codeql.yml](.github/workflows/codeql.yml) runs CodeQL. [.github/workflows/e2e.yml](.github/workflows/e2e.yml) runs the Playwright suite against a MongoDB service container on PRs into `main` and `maxbranch`, on pushes to `maxbranch`, and on manual dispatch. On same-repo PRs into `main`, [.github/workflows/ai-review.yml](.github/workflows/ai-review.yml) runs a Claude agent that reviews the diff and the open review comments and fixes them by priority on an `ai-fix/...` branch for the owner to merge, then an AI test agent that writes tests for the change and runs the regression again with them (see [docs/ci-agents.md](docs/ci-agents.md)). After each deploy of `main`, and daily, [.github/workflows/smoke.yml](.github/workflows/smoke.yml) checks the live site and API read-only (health, readiness, CORS, CSP, and today's Daily in headless Chromium) and opens an issue if they fail. [docs/ci.md](docs/ci.md) has diagrams of the whole CI pipeline.
 
 Production runs the backend on Render's free tier (configured by [render.yaml](render.yaml), building `backend/Dockerfile`) and the frontend on Cloudflare Pages at <https://wheredid.pages.dev>, with data in MongoDB Atlas M0. An UptimeRobot monitor on `/health` keeps the free Render service awake. Render deploys a `main` commit only after its GitHub checks pass; Pages deploys every push to `main`. See [docs/deploy.md](docs/deploy.md) and [docs/deployment-architecture.md](docs/deployment-architecture.md).
 
@@ -231,7 +258,7 @@ Work happens on short-lived feature branches:
 
 1. Branch from `maxbranch`, the integration branch (`git switch -c fix/thing origin/maxbranch`).
 2. Open a PR into `maxbranch`. It needs `Backend (pytest)`, `Frontend (lint + build)`, both CodeQL analyses and `Playwright (Chromium)` green before it can merge.
-3. When `maxbranch` is ready to ship, open a PR from `maxbranch` into `main`. The same checks run again; merging deploys.
+3. When `maxbranch` is ready to ship, open a PR from `maxbranch` into `main`, and add its entry to [CHANGELOG.md](CHANGELOG.md) (what changed, and anything a revert would need to know). The same checks run again; merging deploys. To undo a release, see [docs/deploy.md](docs/deploy.md#how-to-roll-back).
 
 Both branches are protected the same way, with admins exempt for emergencies and small direct doc edits (which still run CI and e2e on push to `maxbranch`). Dependabot PRs target `maxbranch` too. See [docs/deployment-architecture.md](docs/deployment-architecture.md#2-how-a-change-reaches-production).
 
