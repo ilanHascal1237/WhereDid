@@ -6,6 +6,16 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
+## 2026-12-17 · #44 · Python dependency hashes, post-deploy smoke test, changelog
+Merge commit: added after merge
+
+- Security/Build: Python dependencies are locked with hashes. `backend/requirements*.in` list the direct dependencies, and `requirements*.txt` are `pip-compile --generate-hashes` locks of every package, including transitive ones, resolved for Python 3.15. The Dockerfile and CI install with `--require-hashes`. The OTel SDK and exporter move from 1.46.1 to 1.46.2 (optional trace export only). (#42)
+- CI: a post-deploy smoke test (`.github/workflows/smoke.yml`) runs after each Render deploy, daily at 13:37 UTC and by hand. It checks `/health`, `/ready`, CORS, the security headers, the live `version.json` and a real Daily load in Chromium, and opens a GitHub issue on failure. (#43)
+- Site: the build publishes `version.json` with the commit it was built from. (#43)
+- Docs: `CHANGELOG.md`, the "How to roll back" guide in `docs/deploy.md`, and docs and diagrams synced with the 2026-12-16 changes. (#41)
+
+**Revert notes:** Code only. This is the first Render build with `--require-hashes`; if it fails, the previous deploy keeps serving, so fix forward. Reverting #42 goes back to unhashed installs, and reverting #43 removes the smoke test, but any open "Production smoke test is failing" issue stays open and has to be closed by hand.
+
 ## 2026-12-16 · #40 · Color overrides for Stephen F. Austin, Lehigh and UMass
 Merge commit: `b43eb07`
 
