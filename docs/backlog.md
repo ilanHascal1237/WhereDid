@@ -67,6 +67,7 @@ _Last updated: 2026-12-18._
 ## P3: later (nice to have)
 
 - [ ] **Endless/Mascot retry after "Play again" excludes the previous run's players.** If the first round fetch of a new run fails, the error screen's "Try again" calls `loadRound(seenIds)` (`frontend/src/components/StreakGame.tsx`, the `ErrorState` `onRetry`), and `seenIds` still holds the last run's ids, so they're sent as `exclude`. Harmless (a slightly smaller pool for one round), but the retry should use the same list the failed call used.
+- [ ] **Make the "players today" count harder to inflate.** `POST /events` accepts any well-formed `cid`, so a script can add a few hundred fake players a day per address to the public count (`docs/security.md`, R11). Options: count only clients that also made a real `/game/daily-challenge` or `/game/guess` call that day, or lower the per-client cap for `daily_*` events. Decorative only, so low priority.
 - [ ] **Preview environment for PRs.** Point the Pages preview (`maxbranch.wheredid.pages.dev`) at a separate backend and database instead of production, then run e2e against the preview URL.
 - [ ] **Draft year on revealed players**, to fill the "Class of" slot on the ticket stub. Needs the per-athlete ESPN endpoint for star-tier players only (see `docs/gameplay.md`).
 - [ ] **Remaining gameplay UX ideas** from `docs/gameplay.md`:

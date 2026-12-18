@@ -34,6 +34,7 @@ flowchart LR
     AdminAPI --> Buffers
     AdminAPI --> Events
     AdminAPI -- "analytics report reads" --> Mongo
+    Routes -- "GET /game/daily-stats<br/>(cached 60 s)" --> Events
     Tracer -. "optional OTLP" .-> Grafana["Grafana Cloud"]
 ```
 
@@ -44,7 +45,7 @@ flowchart LR
 | Log buffer | `backend/app/observability/logs.py` | A standard `logging.Handler` on the root logger. It sits beside whatever other handlers or formatters the app uses. It keeps the last 2,000 records, plus the last 300 WARNING+ records separately, so errors survive bursts of traffic. Tracebacks are kept, truncated to 4 KB. |
 | Metrics | `backend/app/observability/metrics.py` | Per route: totals, plus the last 1,024 samples, from which p50/p95/p99 over 5 min, 1 h or 24 h windows are computed. Also a per-minute series for the last 24 h. |
 | OpenTelemetry export | `backend/app/observability/otel.py` | Optional. See [Grafana Cloud](#grafana-cloud-traces-optional). |
-| Game analytics | `backend/app/analytics/` | Tiny event documents in the `events` collection, plus the aggregations behind the **Players & games** tab. |
+| Game analytics | `backend/app/analytics/` | Tiny event documents in the `events` collection, plus the aggregations behind the **Players & games** tab and the public "players today" count (`daily_stats.py`). |
 | Admin API | `backend/app/routes/admin.py` | `/admin/overview`, `/metrics`, `/logs`, `/traces`, `/traces/{id}`, `/analytics`. |
 | Event intake | `backend/app/routes/events.py` | `POST /events` for the few things only the browser knows. |
 | Admin UI | `frontend/src/pages/admin/` | Lazy-loaded, so it adds nothing to the game's bundle. |
@@ -86,6 +87,8 @@ Requests to `/admin/*` are never traced, counted or kept in the log buffers, so 
 | `guess` | server, in `/game/guess` and `/game/mascot/guess` | mode, correct, the wrong answer (if wrong), difficulty, league, player tier if present |
 
 `/game/guess` serves both Daily and Endless. A guess counts as Daily when the player is one of the last three daily picks.
+
+The Daily `daily_start` and `daily_finish` events also feed the one public use of this data: `GET /game/daily-stats` returns how many distinct players started or finished a date's Daily and how many won it, shown in the game as "1,204 players today · 62% solved". Only the two counts leave the server. They're cached for 60 s per date and the aggregation has a 3 s `maxTimeMS`. Browsers that block `/events` aren't counted, so the numbers run a little low.
 
 Documents use short keys and are about 100-170 bytes each (see `backend/app/analytics/events.py`). `POST /events` accepts only the four browser event types, validates every field, caps the body at 2 KB, and is rate limited to 30 events a minute (burst of 20) per client. It's sent with `fetch(..., { keepalive: true })` as `text/plain`, so there's no CORS preflight and gameplay never waits on it.
 
