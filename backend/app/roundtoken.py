@@ -252,8 +252,7 @@ def _check_round(round_: Round, modes: tuple, target: str) -> None:
 
 
 def check_revealable(round_: Round, modes: tuple, target: str) -> None:
-    """Raise unless `round_` is a finished round of one of `modes`."""
-    if round_.mode not in modes:
-        raise RoundTokenError("This round token is for a different round.")
+    """Raise unless `round_` is a finished round of one of `modes` for `target`."""
+    _check_round(round_, modes, target)
     if not round_.over:
         raise RoundTokenError("The answer is only revealed once the round is over.")
