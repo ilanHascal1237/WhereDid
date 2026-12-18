@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildShareText, currentStreak, latestDailyDate, recordDailyWin, Streak } from './stats'
+import {
+  buildShareText,
+  currentStreak,
+  dailyStatsAsOf,
+  latestDailyDate,
+  recordDailyWin,
+  STREAK_KEY,
+  Streak,
+} from './stats'
+import { DAILY_RESULTS_KEY } from './storage'
 
 // No DOM here: storage helpers swallow the missing localStorage, so these
 // exercise the pure streak rules only.
@@ -141,5 +150,69 @@ describe('latestDailyDate', () => {
       },
     })
     expect(latestDailyDate()).toBeNull()
+  })
+})
+
+describe('dailyStatsAsOf (the stats dialog, from any mode)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** A localStorage holding these entries (JSON-encoded). */
+  const stubStorage = (entries: Record<string, unknown>) => {
+    const keys = Object.keys(entries)
+    vi.stubGlobal('window', {
+      localStorage: {
+        length: keys.length,
+        key: (i: number) => keys[i] ?? null,
+        getItem: (k: string) => (k in entries ? JSON.stringify(entries[k]) : null),
+      },
+    })
+  }
+
+  const win = { won: true, guesses: 2, maxGuesses: 4, difficulty: 'medium' }
+  // Won Dec 13-15 (best ever 5), nothing since; Daily not opened after.
+  const wonThrough15 = {
+    [DAILY_RESULTS_KEY]: { '2026-12-13': win, '2026-12-14': win, '2026-12-15': win },
+    [STREAK_KEY]: { count: 3, lastWonDate: '2026-12-15', best: 5 },
+  }
+
+  it("is 0 after a missed day by the server's date, keeping the best", () => {
+    stubStorage(wonThrough15)
+    const stats = dailyStatsAsOf('2026-12-17')
+    expect(stats.current).toBe(0)
+    expect(stats.best).toBe(5)
+    expect(stats.played).toBe(3)
+  })
+
+  it("is still live the day after the last win by the server's date", () => {
+    stubStorage(wonThrough15)
+    expect(dailyStatsAsOf('2026-12-16').current).toBe(3)
+    expect(dailyStatsAsOf('2026-12-15').current).toBe(3)
+  })
+
+  it('without the server date, falls back to the newest saved day', () => {
+    stubStorage(wonThrough15)
+    // Only the last game is known: the streak still looks live.
+    expect(dailyStatsAsOf(null).current).toBe(3)
+    // A Daily board saved on a later day (opened, not played) ends it.
+    stubStorage({ ...wonThrough15, 'wheredid:daily:2026-12-17': { gameStatus: 'playing', guesses: [] } })
+    expect(dailyStatsAsOf(null).current).toBe(0)
+  })
+
+  it('never judges against a date older than storage knows (server behind or malformed)', () => {
+    stubStorage({ ...wonThrough15, 'wheredid:daily:2026-12-17': { gameStatus: 'playing', guesses: [] } })
+    expect(dailyStatsAsOf('2026-12-16').current).toBe(0)
+    stubStorage(wonThrough15)
+    expect(dailyStatsAsOf('garbage').current).toBe(3)
+  })
+
+  it('is 0 with no games or storage blocked', () => {
+    stubStorage({})
+    expect(dailyStatsAsOf('2026-12-17')).toMatchObject({ played: 0, current: 0, best: 0 })
+    vi.stubGlobal('window', {
+      get localStorage(): Storage {
+        throw new DOMException('blocked', 'SecurityError')
+      },
+    })
+    expect(dailyStatsAsOf('2026-12-17')).toMatchObject({ played: 0, current: 0, best: 0 })
   })
 })
