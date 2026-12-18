@@ -25,18 +25,19 @@ _Last updated: 2026-12-17._
   - [x] the API: `/health` (GET and HEAD) and `/ready` return 200, and CORS allows `https://wheredid.pages.dev` (and no other origin)
   - [x] the site: it loads today's daily in headless Chromium, every API call goes to Render with a 2xx, nothing goes to `localhost`, and there are no console errors. The served CSP matches `frontend/public/_headers`. The bundle's `127.0.0.1:8000` string is only the unused local-dev fallback.
 
+  - [x] a full Daily round works, and the copied result ends with `https://wheredid.pages.dev` (the owner's Dec 16 share text, 2026-12-16). The admin charts and the college-color hints were also confirmed live by the owner on 2026-12-17.
+
   Still to do:
-  - a full Daily round works, and the copied result ends with `https://wheredid.pages.dev` (after the share-link release)
   - Endless and Mascot work, and so does a phone
 
   Record the results here.
-- [ ] **Watch the first daily rollover** at midnight US Eastern, and the first weekly ESPN sync in the admin view.
+- [ ] **Watch the first weekly ESPN sync** in the admin view (around Monday 2026-12-22). (The first daily rollover worked: the API served the Dec 17 Daily after midnight Eastern, checked 2026-12-17.)
 
 ## P1: soon (security hardening and reliability)
 
 - [ ] **[YOU] Turn on Dependabot alerts** (GitHub > Settings > Code security). They're free and only notify; this was deferred on 2026-12-15. Dependabot *security updates* (auto-PRs) can stay off, because the weekly version-update PRs already target `maxbranch`.
-- [ ] **Check the next runs of the post-deploy smoke test** (`smoke.yml`). The first real run, after Render deployed release #44 (`8174d80`) on 2026-12-17, waited for `version.json` to show the new commit and passed all 6 checks. Still to check: one run started by hand (Actions > Smoke test > Run workflow), not within a few minutes of a merge into `main`, and the first daily run at 13:37 UTC.
-- [ ] **[YOU] Finish gating the Pages deploy on CI.** `.github/workflows/pages-deploy.yml` (PR into `maxbranch`) calls a Pages deploy hook once the required checks on a `main` commit pass; until the dashboard steps are done it only prints a notice and Pages still deploys every push. Do the 10 steps in [deploy.md](deploy.md#gated-production-deploys), in order: create the deploy hook, store it with `pbpaste | gh secret set PAGES_DEPLOY_HOOK_URL`, merge the PR, check the hook fires on the next release, then turn off automatic production deploys in Branch control.
+- [ ] **Check the next runs of the post-deploy smoke test** (`smoke.yml`). The first real run, after Render deployed release #44 (`8174d80`) on 2026-12-17, waited for `version.json` to show the new commit and passed all 6 checks. The first daily run (2026-12-18) passed too; GitHub started it about 5 hours after 13:37 UTC, which is normal for scheduled runs. Scheduled runs use the default branch's (`maxbranch`) copy of the test, against production. Still to check: one run started by hand (Actions > Smoke test > Run workflow), not within a few minutes of a merge into `main`.
+- [ ] **[YOU] Finish gating the Pages deploy on CI.** `.github/workflows/pages-deploy.yml` (merged into `maxbranch` in #46, tightened in #48 after the code review) calls a Pages deploy hook once every check on a `main` commit has passed, the same rule as Render's `checksPass`. Until the dashboard steps are done it only prints a notice and Pages still deploys every push. Do the steps in [deploy.md](deploy.md#gated-production-deploys), in order: create the deploy hook, store it with `pbpaste | gh secret set PAGES_DEPLOY_HOOK_URL`, check the hook fires on the next release, then turn off automatic production deploys in Branch control. (The "merge the PR" step is done.)
 - [ ] **Finish the college-color hint cleanup.** The production rewrite ran on 2026-12-16 with release #38: 97 colleges and 957 players, the same list as the dry run. The before → after list, which holds every old value in case it needs restoring, is in `~/Backups/WhereDid/college-colors-before-recolor-2026-12-16.txt`. Left to do:
   - (done 2026-12-16 with release #40: Stephen F. Austin, Lehigh and UMass rewritten, 3 colleges / 6 players; old values in `~/Backups/WhereDid/college-colors-before-overrides-2026-12-16.txt`)
   - review the remaining names by eye and add official names to `COLLEGE_COLOR_OVERRIDES` where the computed one reads wrong. Candidates: Kansas ("Blue and Red", officially crimson and blue), NJIT ("Orange" for its red), Loyola Maryland ("Light Blue and Silver" for green and gray)
