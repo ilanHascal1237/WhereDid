@@ -19,6 +19,7 @@ import {
   Streak,
 } from '../services/stats'
 import { rememberServerToday } from '../services/serverDate'
+import { CommunityStats, formatCommunityStats } from '../services/communityStats'
 import './GamePage.css'
 import { trackDailyStart, trackDailyFinish } from '../services/analytics' // analytics
 
@@ -90,6 +91,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const [revealAttempt, setRevealAttempt] = useState(0)
   // From the latest challenge response (newer API only); drive the countdown.
   const [reset, setReset] = useState<{ at?: string; timeZone?: string }>({})
+  // "1,204 players today · 62% solved", for the date on the board.
+  const [community, setCommunity] = useState<CommunityStats | null>(null)
   const rolloverTimer = useRef<number | undefined>(undefined)
   // Id of the latest challenge load. Only that one may update the board, so
   // a slower, older load (e.g. the first load still running when the player
@@ -326,6 +329,27 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
 
   const streakNow = currentStreak(streak, gameState.date, gameState.gameStatus === 'lost')
   const finished = gameState.gameStatus !== 'playing'
+
+  // Community stats for the board's date: fetched when the day loads and
+  // again when the game ends, so the player's own finish shows up once the
+  // server's minute-long cache turns over. Purely decorative, so a failure
+  // just leaves the line out.
+  const statsDate = gameState.date
+  useEffect(() => {
+    if (!statsDate) return
+    let cancelled = false
+    gameService
+      .getDailyStats(statsDate)
+      .then((stats) => {
+        if (!cancelled) setCommunity(stats)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [statsDate, finished])
+  const communityLine =
+    community && community.date === gameState.date ? formatCommunityStats(community) : null
   // Cheap (one localStorage scan) and only needed once the game is over.
   const dailyStats = finished ? computeDailyStats(gameState.date) : null
 
@@ -384,6 +408,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           date={gameState.date}
           hintsUsed={hintsRevealedOf(gameState)}
           hintsTotal={gameState.hints.length}
+          community={communityLine}
           stats={{
             streak: dailyStats.current,
             played: dailyStats.played,
@@ -416,6 +441,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
               🔥 <b>{streakNow}</b> day streak
             </span>
           )}
+          {communityLine && <span className="community-stats">{communityLine}</span>}
         </div>
         <p className="mode-intro">Where did today's mystery player go to college?</p>
         {body}

@@ -11,6 +11,7 @@ import {
 } from '../types'
 import { getClientId } from './clientId' // analytics
 import { resolveApiUrl } from './apiUrl'
+import { CommunityStats, parseCommunityStats } from './communityStats'
 
 // VITE_API_URL (see .env.example) is required in production builds; the
 // build fails without it (vite.config.ts). Dev falls back to the local API.
@@ -47,6 +48,15 @@ export const gameService = {
       },
     })
     return response.data
+  },
+
+  /**
+   * How many people played the Daily on `date` and how many solved it.
+   * Null if the response isn't the expected shape.
+   */
+  getDailyStats: async (date: string): Promise<CommunityStats | null> => {
+    const response = await api.get('/game/daily-stats', { params: { date } })
+    return parseCommunityStats(response.data)
   },
 
   /**
