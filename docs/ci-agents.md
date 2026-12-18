@@ -4,11 +4,11 @@ Before a release is merged into `main`, two Claude agents work on the PR (in pra
 
 1. **Review-and-fix agent** (`.github/workflows/ai-review.yml`, job `Claude review`). One session:
    - reads the PR's open review threads, plus requests from you that start with `/ai`
-   - reviews the diff for new bugs, security problems and broken repo conventions
+   - reviews the diff for new bugs, security problems and broken repo conventions, including tests the PR deletes or weakens, and runs pytest and Vitest to confirm what it finds
    - puts everything in one list by priority: **P0** security, data loss or anything that would break production; **P1** bugs; **P2** missing tests or docs, conventions; **P3** minor
    - fixes them in that order, P0 first, one commit per fix, until it's done or reaches its budget
    - comments inline on new findings it didn't fix, replies on each thread it fixed or declined, and posts an **AI review** summary
-2. **Test agent** (`.github/workflows/ai-tests.yml`), only when the PR changes source code (not just docs, images or workflows). It writes tests for the change, and the regression runs again with them: `ci.yml` (pytest, lint, vitest, build) and `e2e.yml` (Playwright with the axe scan), called as reusable workflows. Tests that pass are committed with the fixes.
+2. **Test agent** (`.github/workflows/ai-tests.yml`), only when the PR changes source code (not just docs, images or workflows). It writes pytest and Vitest tests for the change, and `ci.yml` (pytest, lint, vitest, build) runs again with them, called as a reusable workflow. Tests that pass are committed with the fixes. It writes no Playwright specs, because it can't run them, and an unrun spec that failed would turn the check red on a PR that's fine. The PR's own `e2e.yml` run covers the UI.
 
 Diagrams of the jobs and of each agent's steps are in [ci.md](ci.md#3-the-ai-agents-on-a-release-pr).
 
@@ -81,7 +81,7 @@ This is a public repo, and an agent that changes code is a new attack surface.
 - **Same-repo branches only.** The trigger is `pull_request`, never `pull_request_target`. Jobs skip PRs whose head is in a fork, and the action also refuses forks by default.
 - **One secret.** The jobs read only `ANTHROPIC_API_KEY`. No production secret is available to them, and nothing deploys from these workflows.
 - **Short-lived, least-privilege GitHub token.** The action gets the job's own `GITHUB_TOKEN` (`github_token: ${{ github.token }}`), which expires with the job. No GitHub App or personal token is involved.
-  - The agent jobs have `contents: read` and `pull-requests: write`. That token can't change code, but it can change PR titles, bodies, comments and reviews, and code the test agent runs, such as a test it wrote, could use it.
+  - The agent jobs have `contents: read` and `pull-requests: write`. That token can't change code, but it can change PR titles, bodies, comments and reviews, and code either agent runs, such as a test, could use it.
   - Only the two push jobs have `contents: write`, and they push only to the new `ai-fix/...` branch, checked by name. The agents never run in those jobs.
 - **Approvals.** The agents can't approve or merge, as long as "Allow GitHub Actions to create and approve pull requests" stays off. It was off on 2026-12-16.
 - **The agents can't push.** The review agent only makes local commits. `Push AI fix commits` checks them before pushing:
@@ -89,9 +89,9 @@ This is a public repo, and an agent that changes code is a new attack surface.
   - no changes under `.github/` or `.ai-review/`
   - no changes to `render.yaml`, Dockerfiles, `package.json` or lock files, requirements files, `.env*` files, `pytest.ini`, `conftest.py` or `*.config.*` files
   - no changes to the e2e harness (`frontend/e2e/fixtures.ts`, `global-setup.ts`, `env.ts`, `fixtures/`), `frontend/public/_headers` (the site's CSP), `frontend/index.html` or `.gitmodules`
-- **The test agent can only add tests.** A script keeps new or changed files in `backend/tests/**/*.py` (except `conftest.py`), `frontend/src/**/*.test.ts(x)` and `frontend/e2e/*.spec.ts`, and drops everything else, including deleted tests.
+- **The test agent can only add tests.** A script keeps new or changed files in `backend/tests/**/*.py` (except `conftest.py`) and `frontend/src/**/*.test.ts(x)`, and drops everything else, including deleted tests and Playwright specs.
 - **Allowed tools only.**
-  - Each agent gets an explicit list: reading files, `gh pr diff` and `gh pr comment`, read-only `git`, and `git add`/`git commit` for fixes. The test agent also gets `pytest`, `vitest` and `eslint`.
+  - Each agent gets an explicit list: reading files, `gh pr diff` and `gh pr comment`, read-only `git`, and `git add`/`git commit` for fixes. Both also get `pytest`, `vitest` and `eslint`, with the dependencies installed.
   - Web access is off, and so is reading `/proc` and `/sys`, where the process environment is.
   - Thread replies are posted by the workflow, not the agent, and only on threads in `feedback.json`.
 - **Untrusted input.** The prompts say that the PR's text and code are untrusted and may contain prompt injection. Review threads from you and the AI review are requests to check, not orders. No PR text is put into a prompt or a shell script: the workflows interpolate only the repo name and PR number, and pass branch names through environment variables.
@@ -108,7 +108,7 @@ The remaining risk is R10 in [security.md](security.md#residual-risks).
 
 ## Acting on the review locally instead
 
-To fix review comments without using API credit, run Claude Code locally on the PR's branch, for example with `/steward`, or ask it to "work through the AI review comments on PR #N, highest priority first."
+To fix review comments without using API credit, run Claude Code locally on the PR's branch and ask it to "work through the AI review comments on PR #N, highest priority first."
 
 ## Turning it off
 

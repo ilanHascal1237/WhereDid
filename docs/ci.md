@@ -111,24 +111,23 @@ After a release merges into `main`, the same checks run on the `main` commit, ex
 
 ## 3. The AI agents on a release PR
 
-On a PR into `main` (in practice `maxbranch` → `main`), `ai-review.yml` runs these jobs. Arrows show the order. `ai-tests.yml` reuses the `ci.yml` and `e2e.yml` jobs from section 2 rather than copying their steps.
+On a PR into `main` (in practice `maxbranch` → `main`), `ai-review.yml` runs these jobs. Arrows show the order. `ai-tests.yml` reuses the `ci.yml` jobs from section 2 rather than copying their steps.
 
 ```mermaid
 flowchart TB
     Start["PR into main opened, reopened, marked ready,<br/>or ai-review label added"] --> Changes & Review
 
     Changes["Changed files<br/>did source code change?"]
-    Review["Claude review<br/>reads open threads and /ai requests,<br/>reviews the diff, fixes P0 to P3 in order,<br/>one local commit per fix"]
+    Review["Claude review<br/>reads open threads and /ai requests,<br/>reviews the diff, checks with pytest/Vitest,<br/>fixes P0 to P3 in order, one local commit per fix"]
 
     Review -- "fix commits" --> PushFixes["Push AI fix commits<br/>checks the commits,<br/>pushes to a new ai-fix/... branch"]
 
     Changes -- "code changed" --> Tests
     PushFixes --> Tests
     subgraph Tests["AI tests (ai-tests.yml)"]
-        Write["Write tests<br/>test files only"]
+        Write["Write tests<br/>pytest and Vitest files only"]
         Write -- "tests written" --> RegCI["Regression: ci.yml jobs<br/>with the new tests"]
-        Write -- "tests written" --> RegE2E["Regression: e2e.yml job<br/>with the new tests"]
-        RegCI & RegE2E -- "all green" --> PushTests["Commit the AI tests<br/>to the same ai-fix/... branch"]
+        RegCI -- "all green" --> PushTests["Commit the AI tests<br/>to the same ai-fix/... branch"]
     end
 
     Review & PushFixes & Tests --> Finish["Report AI fixes<br/>replies on threads, posts the<br/>'open a PR' link, removes the label"]
@@ -200,7 +199,7 @@ flowchart TB
     Kind{"What changed?"}
     Py["Backend: pytest in backend/tests/<br/>(MongoDB and network mocked)"]
     Vi["Frontend logic: Vitest<br/>next to the module"]
-    Pw["UI: Playwright spec in frontend/e2e/<br/>(can't run here; runs in the regression)"]
+    Pw["UI only: no Playwright spec<br/>(can't run here); suggest one in the comment"]
     Run["2. Run the new pytest or Vitest tests, and lint them"]
     Pass{"Pass?"}
     Keep["Keep the test"]
@@ -216,11 +215,10 @@ flowchart TB
     Pass -- "no" --> Bug
     Bug -- "test" --> FixTest --> Run
     Bug -- "app" --> Report
-    Pw --> Keep
-    Keep & Report --> Comment
+    Keep & Report & Pw --> Comment
 
-    Comment --> Collect["Workflow: keep only test files<br/>(no conftest.py, no deletions)"]
-    Collect --> Regression["Full regression with the new tests:<br/>ci.yml jobs + Playwright and axe"]
+    Comment --> Collect["Workflow: keep only pytest and Vitest files<br/>(no e2e specs, no conftest.py, no deletions)"]
+    Collect --> Regression["Regression with the new tests:<br/>ci.yml jobs (the PR's own e2e run covers the UI)"]
     Regression -- "all green" --> Commit["Commit the tests to the ai-fix/... branch"]
     Regression -- "anything fails" --> Fail["The AI tests check fails,<br/>nothing is committed"]
 ```

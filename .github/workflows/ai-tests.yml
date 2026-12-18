@@ -1,14 +1,17 @@
 name: AI tests
 
 # Called by ai-review.yml after the review job, never on its own. The test
-# agent writes or extends tests for the PR's changes. If it wrote any, the
-# full regression runs again with them: ci.yml (pytest, lint, vitest, build)
-# and e2e.yml (Playwright, including the axe scan), reused rather than
-# copied. Any failure fails this workflow. See docs/ci-agents.md.
+# agent writes or extends pytest and vitest tests for the PR's changes. If it
+# wrote any, ci.yml (pytest, lint, vitest, build) runs again with them, reused
+# rather than copied. Any failure fails this workflow. See docs/ci-agents.md.
+#
+# The agent writes only tests it can run here, so no Playwright specs: an
+# unrun spec would fail the regression on a PR that is fine. The PR's own
+# e2e.yml run covers the UI, and new unit tests can't change its result.
 #
 # The agent may only add or change test files. The collect step drops any
 # other change, and the tests reach the regression as a patch artifact. If
-# the whole regression passed and fixes are on (AI_REVIEW_FIX isn't "false"),
+# the regression passed and fixes are on (AI_REVIEW_FIX isn't "false"),
 # they're committed to the run's ai-fix branch, never to the PR's branch.
 
 on:
@@ -114,8 +117,8 @@ jobs:
             2. For each changed behaviour that has no test, add one, following the style of the existing tests:
                - Backend: pytest in backend/tests/ (see tests/conftest.py). No live MongoDB or network: mock them as the existing tests do. Run with `cd backend && python -m pytest -q tests/<file>`.
                - Frontend logic: vitest next to the module, as frontend/src/**/<name>.test.ts or .test.tsx. Run with `cd frontend && npx vitest run <path>`, and lint with `cd frontend && npx eslint <path>`.
-               - UI changes: Playwright specs in frontend/e2e/<name>.spec.ts, following docs/testing.md ("Writing tests"): import test and expect from e2e/fixtures.ts, select by role and name, no sleeps or retries, and take data from e2e/fixtures/seed.json. You can't run these here; the workflow runs the full Playwright suite, with the axe scan, after you.
-            3. Only create or edit files in backend/tests/, frontend/src/**/*.test.ts(x) and frontend/e2e/*.spec.ts. Never change application code, config, fixtures, workflows or docs. Never delete, skip or loosen an existing test. Anything else you change is thrown away.
+               - Don't write Playwright specs (frontend/e2e/): you can't run them here, and the PR's own e2e run covers the UI. If a UI change needs an e2e test, say so in your summary instead.
+            3. Only create or edit files in backend/tests/ and frontend/src/**/*.test.ts(x). Never change application code, config, fixtures, workflows or docs. Never delete, skip or loosen an existing test. Anything else you change is thrown away.
             4. Every test you keep must pass. If a test fails because the app looks wrong, not the test, leave that test out and report the bug instead.
             5. If the change is already well tested, or changes no code, add nothing.
             6. Do not commit or push. Finish with one comment, `gh pr comment ${{ github.event.pull_request.number }} --body "..."`, that starts with "**AI tests**" and lists the tests you added and any bugs you found.
@@ -132,9 +135,10 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: |
           set -euo pipefail
-          # Added or modified test files only: no deletions, and no
-          # conftest.py, which pytest loads as configuration for every test.
-          allowed='^(backend/tests/.+\.py|frontend/src/.+\.test\.tsx?|frontend/e2e/[^/]+\.spec\.ts)$'
+          # Added or modified test files only: no deletions, no Playwright
+          # specs (the agent can't run them), and no conftest.py, which pytest
+          # loads as configuration for every test.
+          allowed='^(backend/tests/.+\.py|frontend/src/.+\.test\.tsx?)$'
           keep="$RUNNER_TEMP/ai-tests-keep.txt"
           git add -A
           git diff --cached --name-only --diff-filter=AM \
@@ -172,7 +176,7 @@ jobs:
           retention-days: 7
 
   # The regression again, with the agent's tests applied. Only when it wrote
-  # some: otherwise the PR's own ci.yml and e2e.yml runs already cover it.
+  # some: otherwise the PR's own ci.yml run already covers it.
   unit:
     name: Regression
     needs: write-tests
@@ -183,25 +187,14 @@ jobs:
     with:
       tests-patch: ${{ needs.write-tests.outputs.patch }}
 
-  e2e:
-    name: Regression
-    needs: write-tests
-    if: ${{ !cancelled() && needs.write-tests.outputs.patch != '' }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/e2e.yml
-    with:
-      tests-patch: ${{ needs.write-tests.outputs.patch }}
-
   push-tests:
     name: Commit the AI tests
-    needs: [write-tests, unit, e2e]
+    needs: [write-tests, unit]
     if: >-
       vars.AI_REVIEW_FIX != 'false'
       && inputs.fix-branch != ''
       && needs.write-tests.outputs.patch != ''
       && needs.unit.result == 'success'
-      && needs.e2e.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
