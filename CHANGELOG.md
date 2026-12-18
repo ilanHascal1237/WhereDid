@@ -6,6 +6,18 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
+## 2026-12-18 · #RELEASE · Docker image check, gated Pages deploy, Stats streak fix, Vitest 5
+Merge commit: added after merge
+
+- CI: `.github/workflows/docker.yml` builds `backend/Dockerfile` on every push and PR to `main` and `maxbranch`, starts it the way Render does and checks `/health`. `Docker image (build)` is a required check; `Docker image (scan)` runs Trivy and only reports (first run: 3 HIGH, 0 CRITICAL, all in the `python:3.15-slim` base image). (#45)
+- CI/Deploy: `.github/workflows/pages-deploy.yml` calls a Cloudflare Pages deploy hook once every required check on a `main` commit has passed, the same rule as Render's `checksPass`. Until the `PAGES_DEPLOY_HOOK_URL` secret exists it only prints a notice, and Pages keeps deploying every push. The dashboard steps are in `docs/deploy.md` ("Gated production deploys"). (#46, #48)
+- Game: the stats dialog shows the right streak when opened from Endless or Mascot after a missed day. It asks `/ready` for the server's game date (remembered for the day) and shows a placeholder until it answers. (#47, #48)
+- Tests: unit tests for the server-date cache and `dailyStatsAsOf`, and a Playwright test for the streak after a missed day. (#47)
+- Build: Vitest 4.1.12 → 5.1.2 (dev dependency only). (#37)
+- Docs: README, CI, deploy, security and backlog docs updated for the above. (#48)
+
+**Revert notes:** Code only; no data or settings changes. `pages-deploy.yml` runs from the default branch (`maxbranch`), so reverting this release on `main` does not stop it; if the deploy hook and Branch control steps are done by then, turn automatic production deploys back on in Cloudflare first, or the site stops deploying. `Docker image (build)` is a required check on `main` and `maxbranch`: a revert that removes `docker.yml` can't merge until it's taken out of the branch protection rules.
+
 ## 2026-12-17 · #44 · Python dependency hashes, post-deploy smoke test, changelog
 Merge commit: `8174d80`
 
