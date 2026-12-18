@@ -330,16 +330,16 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const streakNow = currentStreak(streak, gameState.date, gameState.gameStatus === 'lost')
   const finished = gameState.gameStatus !== 'playing'
 
-  // Community stats for the board's date: fetched when the day loads and
-  // again when the game ends, so the player's own finish shows up once the
-  // server's minute-long cache turns over. Purely decorative, so a failure
-  // just leaves the line out.
+  // Community stats for today: fetched when the day loads and again when the
+  // game ends, so the player's own finish shows up once the server's
+  // minute-long cache turns over. Shown only when the server's day matches
+  // the board's. Purely decorative, so a failure just leaves the line out.
   const statsDate = gameState.date
   useEffect(() => {
     if (!statsDate) return
     let cancelled = false
     gameService
-      .getDailyStats(statsDate)
+      .getDailyStats()
       .then((stats) => {
         if (!cancelled) setCommunity(stats)
       })

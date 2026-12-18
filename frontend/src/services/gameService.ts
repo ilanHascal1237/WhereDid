@@ -51,11 +51,15 @@ export const gameService = {
   },
 
   /**
-   * How many people played the Daily on `date` and how many solved it.
-   * Null if the response isn't the expected shape.
+   * How many people played today's Daily (the server's today) and how many
+   * solved it. Asks for no date on purpose: the server decides which day it
+   * is, so a board on a day the server doesn't serve yet (clock skew around
+   * the rollover) gets the server's day back instead of a 400; callers
+   * compare `date` with the board's. Null if the response isn't the
+   * expected shape.
    */
-  getDailyStats: async (date: string): Promise<CommunityStats | null> => {
-    const response = await api.get('/game/daily-stats', { params: { date } })
+  getDailyStats: async (): Promise<CommunityStats | null> => {
+    const response = await api.get('/game/daily-stats')
     return parseCommunityStats(response.data)
   },
 
