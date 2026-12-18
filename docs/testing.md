@@ -12,7 +12,7 @@ On same-repo PRs into `main`, an AI agent also reviews and fixes the PR, and whe
 
 Playwright drives Chromium against the real app: the built frontend (`vite preview`), the real FastAPI backend and a real MongoDB database, `wheredid_e2e`, loaded with a small fixed dataset. Each test runs twice, in a desktop browser and in a 360×740 phone-sized one with touch emulation.
 
-The suite covers Daily (winning with keyboard autocomplete, losing, repeated guesses, hints, reload and resume, stats, share text), streaks kept in `localStorage` (seeded earlier days, reload and a second tab, a missed day (also with Stats opened from Endless or Mascot before Daily loads), a loss, the midnight rollover (with `page.clock` for the browser and a test-only game date for the API, then guessing on the new day), old save formats, blocked storage), round-token protection of the answer, Endless and Mascot, the offline and "data syncing" error states, the theme toggle, horizontal scroll at 360px, the admin view, and axe accessibility checks.
+The suite covers Daily (winning with keyboard autocomplete, losing, repeated guesses, hints, reload and resume, stats, share text), streaks kept in `localStorage` (seeded earlier days, reload and a second tab, a missed day (also with Stats opened from Endless or Mascot before Daily loads), a loss, the midnight rollover (with `page.clock` for the browser and a test-only game date for the API, then guessing on the new day), old save formats, blocked storage), round-token protection of the answer, Endless and Mascot, the offline and "data syncing" error states, the theme toggle, horizontal scroll at 360px, the admin view, the build's `version.json`, and axe accessibility checks.
 
 Every test also fails on:
 

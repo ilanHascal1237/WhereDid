@@ -46,7 +46,10 @@ sequenceDiagram
         FE-)API: POST /events {type: daily_start} (fire and forget)
     end
 
-    FE-->>U: render PlayerCard + "Show hint" button
+    FE->>API: GET /game/daily-stats (no date: the server's today)
+    API->>DB: distinct players and winners in events<br/>(cached 60 s per date)
+    API-->>FE: 200 {date, players, solved}
+    FE-->>U: render PlayerCard + "Show hint" button,<br/>"N players today · P% solved" if date matches the board
     U->>FE: click "Show hint" (optional, one hint per click)
     FE->>FE: hintsRevealed++ (saved with the game)
 
@@ -62,7 +65,9 @@ sequenceDiagram
     API-->>FE: 200 {correct: true, roundToken, outcome: "won",<br/>guessesUsed, maxGuesses, player (college + logo)}
     FE->>FE: save GameState, dailyResults + streak to localStorage
     FE-)API: POST /events {type: daily_finish} (fire and forget)
-    FE-->>U: result ticket + college logo + countdown to next puzzle
+    FE->>API: GET /game/daily-stats (again, now the game is over)
+    API-->>FE: 200 {date, players, solved}
+    FE-->>U: result ticket + college logo + player count + countdown to next puzzle
 ```
 
 Notes:
@@ -70,6 +75,7 @@ Notes:
 - The response only includes `player` (with the college) once the round is over, won or lost. A wrong guess that leaves guesses remaining returns `outcome: "playing"` and the updated token.
 - If a finished game has no answer (a reload before the final response arrived), `GET /game/reveal/{id}?round_token=...` fetches it; it only works for a finished round's token.
 - `daily_start` and `daily_finish` are sent at most once per date (tracked in `localStorage`).
+- `GET /game/daily-stats` is fetched when the day loads and again when the game ends. The server caches each date's count for 60 s, so a player's own finish shows up once that cache turns over. The line is decorative: it's hidden when the request fails, when nobody has played yet, or when the server's date differs from the board's.
 
 ## Endless / Mascot: one round of the streak loop
 

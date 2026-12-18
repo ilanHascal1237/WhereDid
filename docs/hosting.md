@@ -101,8 +101,9 @@ The backend changes are done (backend items below); the rest is configuration.
 | `CLIENT_IP_HEADER` | none (`CF-Connecting-IP` in `render.yaml`) | Header your edge sets with the client IP; takes precedence over `X-Forwarded-For` |
 | `ADMIN_TOKEN` | unset (admin off) | At least 32 characters in production, or the API won't start. See [security.md](security.md) |
 | `RATE_LIMIT_PER_MINUTE` | `300` | Requests per minute per client (IPv4 address or IPv6 /64) on every route except `/health`. `0` disables |
-| `HEAVY_RATE_LIMIT_PER_MINUTE` | `60` | Tighter per-client limit on the routes that do the most database work (daily, endless, mascot, search, colleges, `/ready`). `0` disables |
+| `HEAVY_RATE_LIMIT_PER_MINUTE` | `60` | Tighter per-client limit on the routes that do the most database work (daily challenge, daily stats, endless, mascot, search, colleges, `/ready`). `0` disables |
 | `MAX_REQUEST_BODY_BYTES` | `16384` | Larger request bodies get 413 |
+| `ALLOW_TEST_GAME_DATE` | `false` | End-to-end tests only: lets a request set the game date with `X-Test-Game-Date`. The API refuses to start with it in production or on Render or Railway. See [testing.md](testing.md#moving-the-apis-game-date-test-only) |
 
 `render.yaml` sets `GUESS_RATE_LIMIT_PER_MINUTE=60` in production. Analytics (`ANALYTICS_*`), the extra access log (`ACCESS_LOG_JSON`), OpenTelemetry export (`OTEL_*`) and the commit shown in the admin view (`GIT_SHA`; Render sets `RENDER_GIT_COMMIT` itself) are listed in [observability.md](observability.md#environment-variables).
 
