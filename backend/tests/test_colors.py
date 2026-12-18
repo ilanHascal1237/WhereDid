@@ -90,3 +90,9 @@ def test_duplicate_names_are_merged_and_empty_is_none():
 
 def test_override_keys_are_string_ids():
     assert all(isinstance(k, str) and k.isdigit() for k in COLLEGE_COLOR_OVERRIDES)
+
+
+def test_kansas_njit_and_loyola_maryland_use_official_names():
+    assert college_colors("2305", ["0051ba", "e8000d"]) == "Crimson and Blue"
+    assert college_colors("2885", ["d22630"]) == "Red and White"
+    assert college_colors("2352", ["003d34", "d2d2d2"]) == "Green and Gray"

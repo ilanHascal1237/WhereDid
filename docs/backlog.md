@@ -40,7 +40,9 @@ _Last updated: 2026-12-17._
 - [ ] **[YOU] Finish gating the Pages deploy on CI.** `.github/workflows/pages-deploy.yml` (merged into `maxbranch` in #46, tightened in #48 after the code review) calls a Pages deploy hook once every check on a `main` commit has passed, the same rule as Render's `checksPass`. Until the dashboard steps are done it only prints a notice and Pages still deploys every push. Do the steps in [deploy.md](deploy.md#gated-production-deploys), in order: create the deploy hook, store it with `pbpaste | gh secret set PAGES_DEPLOY_HOOK_URL`, check the hook fires on the next release, then turn off automatic production deploys in Branch control. (The "merge the PR" step is done.)
 - [ ] **Finish the college-color hint cleanup.** The production rewrite ran on 2026-12-16 with release #38: 97 colleges and 957 players, the same list as the dry run. The before → after list, which holds every old value in case it needs restoring, is in `~/Backups/WhereDid/college-colors-before-recolor-2026-12-16.txt`. Left to do:
   - (done 2026-12-16 with release #40: Stephen F. Austin, Lehigh and UMass rewritten, 3 colleges / 6 players; old values in `~/Backups/WhereDid/college-colors-before-overrides-2026-12-16.txt`)
-  - review the remaining names by eye and add official names to `COLLEGE_COLOR_OVERRIDES` where the computed one reads wrong. Candidates: Kansas ("Blue and Red", officially crimson and blue), NJIT ("Orange" for its red), Loyola Maryland ("Light Blue and Silver" for green and gray)
+  - (done 2026-12-18 in code: Kansas "Crimson and Blue", NJIT "Red and White" and Loyola Maryland "Green and Gray" added to `COLLEGE_COLOR_OVERRIDES`)
+  - **[YOU]** after that release, run `backend/scripts/recolor_colleges.py` (dry run, saved to `~/Backups/WhereDid/`) and then `--write`, so the 3 colleges' stored hints change
+  - review the remaining names by eye and add official names to `COLLEGE_COLOR_OVERRIDES` where the computed one reads wrong
 - [ ] **The e2e rollover test can't move the API's clock** (`frontend/e2e/streak-persistence.spec.ts`). It rewrites the daily-challenge date instead, so guessing on the next day after a real midnight (a round token for the new day, then the streak extending) isn't covered end to end. Covering it needs a test-only way to set the API's game date (an env override read by `game_today()`), which must never be enabled in production. (The stats dialog half of this item, a missed day still showing the old streak when Stats opened from Endless or Mascot, was fixed on 2026-12-18: the dialog asks `/ready` for the server's game date.)
 - [ ] **[YOU] Schedule weekly backups with launchd** (`docs/backups.md`, "Schedule it"). Postponed on 2026-12-15. Until then, run `backend/scripts/backup_db.sh` by hand every week or two, because `daily_challenges` and `events` can't be rebuilt.
 
@@ -58,7 +60,6 @@ _Last updated: 2026-12-17._
   - Hint rung numbers in the light theme (4.48:1).
 - [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
 - [ ] **Add the admin pages to the axe scan.**
-- [ ] **Admin sparkline end dot is clipped.** The dot marking the newest value sits at `x = width` in `Sparkline` (`frontend/src/pages/admin/charts.tsx`), so half of it is cut off at the right edge. Inset the line by the dot's radius.
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
   - a real 503 from an empty database (currently mocked)
