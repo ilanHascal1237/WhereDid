@@ -18,6 +18,7 @@ import {
   recordDailyWin,
   Streak,
 } from '../services/stats'
+import { rememberServerToday } from '../services/serverDate'
 import './GamePage.css'
 import { trackDailyStart, trackDailyFinish } from '../services/analytics' // analytics
 
@@ -115,6 +116,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       }
       const challenge = await gameService.getTodaysChallenge(difficulty)
       if (stale()) return null
+      // The stats dialog judges the streak against it, from any mode.
+      rememberServerToday(challenge.date)
       setReset({ at: challenge.nextResetAt, timeZone: challenge.timeZone })
       // Already played this server-date (e.g. the local-date cache missed
       // because of a timezone mismatch, or the countdown fired before the
