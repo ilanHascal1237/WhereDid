@@ -1,0 +1,133 @@
+name: Pages deploy
+
+# Deploys the production site (Cloudflare Pages) only after the checks on
+# the main commit have passed, the way render.yaml's
+# "autoDeployTrigger: checksPass" holds back the API. See docs/ci.md
+# ("Gated Pages deploy") and docs/deploy.md (section 4).
+#
+# How:
+# - Cloudflare Pages has automatic production deploys turned off (Settings >
+#   Build > Branch control). Preview deploys of other branches stay
+#   automatic.
+# - A Pages Deploy Hook for main is stored as the repo secret
+#   PAGES_DEPLOY_HOOK_URL. A POST to it makes Cloudflare build and deploy
+#   the head of main with the project's own build settings and env vars.
+# - This workflow runs each time CI, CodeQL or Docker image finishes on a
+#   push to main. It POSTs to the hook only when every required check that
+#   runs on a main push has passed, and only from the run started by the
+#   last of them to finish, so the hook is called once per commit.
+#
+# Safe without the secret: it then only prints a notice, and Pages keeps
+# deploying on its own until automatic production deploys are turned off.
+#
+# workflow_run workflows run from the default branch (maxbranch), so this
+# file takes effect once it's on maxbranch. Its runs are attached to the
+# maxbranch head, not to the main commit, so Render doesn't wait for them.
+
+on:
+  workflow_run:
+    workflows: [CI, CodeQL, Docker image]
+    types: [completed]
+    branches: [main]
+  # By hand (Actions > Pages deploy > Run workflow): deploys main's head if
+  # its checks have passed. For a hook call that failed, say.
+  workflow_dispatch:
+
+permissions: {}
+
+# No concurrency group: GitHub keeps only one pending run per group and
+# cancels the rest, which could drop the run that should deploy. The
+# last-to-finish check below keeps it to one hook call instead.
+
+jobs:
+  deploy:
+    name: Deploy site (Cloudflare Pages)
+    # Pushes to this repo's main only. Not the weekly CodeQL schedule, and
+    # not a fork's PR from a branch that happens to be called main.
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.event == 'push'
+          && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read   # the check runs on the main commit
+      contents: read # main's head commit
+    steps:
+      - name: Check the main commit, then call the Pages deploy hook
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_SUITE: ${{ github.event.workflow_run.check_suite_id }}
+          RUN_NAME: ${{ github.event.workflow_run.name }}
+          HOOK_URL: ${{ secrets.PAGES_DEPLOY_HOOK_URL }}
+          # The required checks that run on a push to main. Playwright is
+          # required on PRs but doesn't run on main (docs/ci.md).
+          REQUIRED: >-
+            ["Backend (pytest)", "Frontend (lint + build)",
+             "Analyze (python)", "Analyze (javascript-typescript)",
+             "Docker image (build)"]
+        run: |
+          set -euo pipefail
+
+          if [ -z "$HOOK_URL" ]; then
+            echo "::notice::PAGES_DEPLOY_HOOK_URL isn't set, so nothing to do. Cloudflare Pages deploys main on its own until automatic production deploys are turned off (docs/deploy.md, section 4)."
+            exit 0
+          fi
+
+          head=$(gh api "repos/$REPO/branches/main" --jq .commit.sha)
+          sha=${RUN_SHA:-$head}
+          if [ "$sha" != "$head" ]; then
+            echo "::notice::$sha is no longer main's head ($head is), so this run doesn't deploy. The newer commit deploys once its own checks pass."
+            exit 0
+          fi
+
+          # Latest check run per name on the commit.
+          gh api "repos/$REPO/commits/$sha/check-runs?filter=latest&per_page=100" \
+            --jq '.check_runs' > runs.json
+          jq --argjson req "$REQUIRED" '
+            [ $req[] as $n
+              | ([ .[] | select(.name == $n) ] | first) as $r
+              | { name: $n,
+                  status: ($r.status // "missing"),
+                  conclusion: ($r.conclusion // ""),
+                  completed_at: ($r.completed_at // ""),
+                  suite: ($r.check_suite.id // 0) } ]' runs.json > required.json
+          jq -r '.[] | "\(.name): \(.status) \(.conclusion)"' required.json
+
+          failed=$(jq -r '[ .[] | select(.status == "completed" and .conclusion != "success") | .name ] | join(", ")' required.json)
+          if [ -n "$failed" ]; then
+            echo "::notice::Not deploying $sha: these checks didn't pass: $failed. The site keeps the previous version. Re-running a failed check starts this workflow again."
+            exit 0
+          fi
+          pending=$(jq -r '[ .[] | select(.status != "completed") | .name ] | join(", ")' required.json)
+          if [ -n "$pending" ]; then
+            echo "Still waiting for: $pending. The run started by the last check to finish deploys."
+            exit 0
+          fi
+
+          # Several of these runs can see every check passed (two workflows
+          # finishing close together). Only the one started by the workflow
+          # that owns the last check to finish calls the hook.
+          if [ "$EVENT" = "workflow_run" ]; then
+            last_suite=$(jq -r 'sort_by(.completed_at, .name) | last | .suite' required.json)
+            if [ "$last_suite" != "$RUN_SUITE" ]; then
+              echo "All checks passed, but a later-finishing workflow than $RUN_NAME deploys $sha."
+              exit 0
+            fi
+          fi
+
+          echo "All required checks passed on $sha. Calling the Pages deploy hook."
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 30 -X POST "$HOOK_URL" -o hook.json; then
+              id=$(jq -r '.result.id // "unknown"' hook.json 2>/dev/null || echo unknown)
+              echo "::notice::Cloudflare Pages is building main ($sha), deployment $id. The smoke test waits for it."
+              exit 0
+            fi
+            echo "Attempt $attempt failed."
+            sleep $((attempt * 10))
+          done
+          echo "::error::The Pages deploy hook didn't answer, so the site still serves the previous version. Re-run this job, or run Actions > Pages deploy > Run workflow."
+          exit 1
