@@ -310,61 +310,80 @@ test.describe('Daily streak persistence', () => {
     expect(await storedStreak(page)).toEqual({ count: 4, lastWonDate: shiftDate(today, -1), best: 4 })
   })
 
-  test('the streak stays live across the midnight Eastern rollover and reads 0 a day later', async ({
+  test('after the midnight Eastern rollover the next day plays with its own round token and extends the streak', async ({
     page,
     request,
   }) => {
-    // Limits: the API decides which day it is from its own clock, and
-    // page.clock only moves the browser's. So the browser clock is set to a
-    // few minutes before the server's real next reset, and once it passes that,
-    // the daily-challenge response is rewritten to say it's the next day (the
-    // API refuses future dates, and the seed's "tomorrow" isn't served until
-    // the real midnight). That checks what the page does with a new server
-    // date: the countdown fires, the new day's board loads, and the streak is
-    // judged against it. Guessing on a rewritten day isn't possible (its round
-    // token is for the real day), so the new days are only looked at.
+    // page.clock moves the browser's clock, and the X-Test-Game-Date header
+    // (ALLOW_TEST_GAME_DATE, test-only, see backend/app/testclock.py) moves
+    // the API's game date for this page's requests only, so other tests
+    // running against the same API still see the real day. The browser is set
+    // a few minutes before the server's real next reset; when it passes it,
+    // the API is told it's the next day too, as it would be at a real midnight.
     const { today, nextResetAt } = await serverDay(request)
     const reset = Date.parse(nextResetAt)
     const DAY_MS = 24 * 60 * 60 * 1000
+    const tomorrow = shiftDate(today, 1)
     await seedStorage(page, wonDays(shiftDate(today, -1), 1))
 
-    let daysAhead = 0
-    await page.route(`${API_URL}/game/daily-challenge?*`, async (route) => {
-      const response = await route.fetch()
-      if (!daysAhead) return route.fulfill({ response })
-      const body = await response.json()
-      body.date = shiftDate(today, daysAhead)
-      body.nextResetAt = new Date(reset + daysAhead * DAY_MS).toISOString()
-      return route.fulfill({ response, json: body })
-    })
+    let gameDate: string | null = null
+    await page.route(`${API_URL}/**`, (route) =>
+      gameDate
+        ? route.fallback({ headers: { ...route.request().headers(), 'x-test-game-date': gameDate } })
+        : route.fallback()
+    )
+    const dailyResponse = () =>
+      page.waitForResponse((r) => r.url().startsWith(`${API_URL}/game/daily-challenge`) && r.ok())
+
     // The clock keeps running from here, so leave room for the win first.
     await page.clock.install({ time: reset - 10 * 60_000 })
-
+    const first = dailyResponse()
     await openDaily(page)
+    const day1 = await (await first).json()
+    expect(day1.date).toBe(today)
     await submitGuess(page, dailyPlayer.college)
-    const ticket = resultTicket(page)
+    let ticket = resultTicket(page)
     await expect(statValue(ticket, 'Streak')).toHaveText('2')
     await expect(ticket.getByRole('timer')).toHaveAccessibleName(/^Next player in (9|10) minutes$/)
 
-    // Midnight Eastern: the countdown runs out and the next day loads.
-    daysAhead = 1
-    const nextDay = page.waitForResponse((r) => r.url().startsWith(`${API_URL}/game/daily-challenge`))
+    // Midnight Eastern: the countdown runs out and the next day loads from
+    // the API, with a round token for that day and the next reset a day on.
+    gameDate = tomorrow
+    const second = dailyResponse()
     await page.clock.fastForward('10:05')
-    await nextDay
+    const day2 = await (await second).json()
+    expect(day2.date).toBe(tomorrow)
+    expect(Date.parse(day2.nextResetAt)).toBe(reset + DAY_MS)
+    expect(day2.roundToken).not.toBe(day1.roundToken)
     await expect(guessInput(page)).toBeEnabled()
     await expect(page.getByText(`${MAX_GUESSES} guesses left`)).toBeVisible()
-    await expect(page.getByText(formatShortDate(shiftDate(today, 1)), { exact: false }).first()).toBeVisible()
+    await expect(page.getByText(formatShortDate(tomorrow), { exact: false }).first()).toBeVisible()
     // Won yesterday (from the new day's point of view): still live.
     await expect(streakBadge(page)).toHaveAccessibleName('2 day streak')
-    await expectStatsDialog(page, { played: '2', streak: '2', best: '2' })
 
-    // A day later without playing, the streak is gone but the best stays.
-    daysAhead = 2
-    await page.clock.setSystemTime(reset + DAY_MS + 12 * 60 * 60 * 1000)
+    // Play the new day: the API accepts its round token and the streak extends.
+    const guessed = page.waitForResponse((r) => r.url() === `${API_URL}/game/guess`)
+    await submitGuess(page, dailyPlayer.college)
+    const guess = await guessed
+    expect(guess.status()).toBe(200)
+    expect((await guess.json()).outcome).toBe('won')
+    ticket = resultTicket(page)
+    await expect(ticket.getByText('Solved in 1', { exact: true })).toBeVisible()
+    await expect(statValue(ticket, 'Streak')).toHaveText('3')
+    await expect(streakBadge(page)).toHaveAccessibleName('3 day streak')
+    expect((await copiedResult(page, ticket)).split('\n')).toContain('🔥 3 day streak')
+    await expectStatsDialog(page, { played: '3', streak: '3', best: '3' })
+    expect(await storedStreak(page)).toEqual({ count: 3, lastWonDate: tomorrow, best: 3 })
+
+    // Skip a day: two days after that win the streak is gone, the best stays.
+    gameDate = shiftDate(today, 3)
+    await page.clock.setSystemTime(reset + 2 * DAY_MS + 12 * 60 * 60 * 1000)
+    const third = dailyResponse()
     await openDaily(page)
-    await expect(page.getByText(formatShortDate(shiftDate(today, 2)), { exact: false }).first()).toBeVisible()
+    expect((await (await third).json()).date).toBe(gameDate)
+    await expect(page.getByText(formatShortDate(gameDate), { exact: false }).first()).toBeVisible()
     await expect(streakBadge(page)).toHaveCount(0)
-    await expectStatsDialog(page, { played: '2', streak: '0', best: '2' })
+    await expectStatsDialog(page, { played: '3', streak: '0', best: '3' })
   })
 
   test('saved games in the old format still load and count', async ({ page, request }) => {

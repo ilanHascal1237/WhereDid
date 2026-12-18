@@ -23,6 +23,7 @@ from app.ratelimit import client_ip  # noqa: E402
 from app.security import BodyLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
 from app.routes import game, players  # noqa: E402
 from app.services import espn, DataNotReadyError, InvalidInputError, game_today  # noqa: E402
+from app.testclock import TestGameDateMiddleware  # noqa: E402
 
 try:
     settings = get_settings()
@@ -89,6 +90,12 @@ app = FastAPI(
 # limit first, then the body-size cap. See app/security.py.
 app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(RateLimitMiddleware)
+
+if settings.allow_test_game_date:
+    # End-to-end tests only (app/testclock.py); load_settings() refuses it in
+    # production. Inside CORS, so its 400 for a bad date carries CORS headers.
+    logger.warning("ALLOW_TEST_GAME_DATE is on: requests may set the game date with X-Test-Game-Date")
+    app.add_middleware(TestGameDateMiddleware)
 
 # CORS origins come from CORS_ORIGINS / FRONTEND_URL (see app/config.py).
 # No cookies are used, so credentials are not allowed. Authorization is
