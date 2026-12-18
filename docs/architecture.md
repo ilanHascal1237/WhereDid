@@ -18,7 +18,7 @@ flowchart TB
         Services["Services<br/>GameService, MascotService,<br/>popularity (tiers + weighted picks)"]
         Tokens["roundtoken.py<br/>HMAC-signed round state"]
         Analytics["analytics<br/>queued event writer (thread),<br/>Daily player counts (cached 60 s)"]
-        Obs["observability<br/>in-memory ring buffers,<br/>optional OTLP export"]
+        Obs["observability<br/>in-memory ring buffers,<br/>saved traces (thread),<br/>optional OTLP export"]
         Sync["espn.py sync_loop (thread)<br/>indexes, then sync if stale<br/>(checked every 6 h)"]
         MW --> Routes
         Routes --> Services
@@ -31,6 +31,7 @@ flowchart TB
         Challenges[("daily_challenges")]
         Events[("events (TTL)")]
         Meta[("analytics_meta")]
+        Traces[("traces (TTL)")]
     end
 
     ESPN["ESPN Site API<br/>site.api.espn.com"]
@@ -42,6 +43,7 @@ flowchart TB
     Services --> Challenges
     Analytics -- "batched inserts,<br/>Daily player counts" --> Events
     Analytics --> Meta
+    Obs -- "error, slow, job traces" --> Traces
     Obs -.-> OTLP
     Sync -- "fetch rosters, depth charts,<br/>college info" --> ESPN
     Sync -- "bulk upsert by espn_id,<br/>mark missing players inactive" --> Players
@@ -56,7 +58,7 @@ Notes:
 - Each round (Daily, Endless, Mascot) hands the client an HMAC-signed round token holding the round's state; guesses send it back and the answer is only revealed once the round is over. Nothing is stored server-side. See [round-tokens.md](round-tokens.md).
 - The frontend never talks to ESPN or Mongo directly; all of that is hidden behind the FastAPI routes.
 - `localStorage` is a client-side convenience: it resumes today's game (including its round token and revealed hints), keeps finished results (`wheredid:dailyResults`), streak, best scores and settings, and an anonymous client id (`wheredid:cid`) sent with analytics. It is not a source of truth for game data, which always comes from the backend.
-- Analytics: the guess routes record per-guess events server-side, and the browser sends a few outcome events (`daily_start`, `daily_finish`, `endless_end`, `mascot_end`) to `POST /events`. Events are queued in memory and batch-inserted by a thread into `events`, which expires them with a TTL index; `analytics_meta` holds the hashing salt. The same events feed the public "players today" count: `GET /game/daily-stats` counts the distinct anonymous players who started or finished a Daily, and how many won it, cached for 60 s per date ([backend/app/analytics/daily_stats.py](../backend/app/analytics/daily_stats.py)). Observability (metrics, logs, traces) lives in in-memory ring buffers shown on the admin page. See [observability.md](observability.md).
+- Analytics: the guess routes record per-guess events server-side, and the browser sends a few outcome events (`daily_start`, `daily_finish`, `endless_end`, `mascot_end`) to `POST /events`. Events are queued in memory and batch-inserted by a thread into `events`, which expires them with a TTL index; `analytics_meta` holds the hashing salt. The same events feed the public "players today" count: `GET /game/daily-stats` counts the distinct anonymous players who started or finished a Daily, and how many won it, cached for 60 s per date ([backend/app/analytics/daily_stats.py](../backend/app/analytics/daily_stats.py)). Observability (metrics, logs, traces) lives in in-memory ring buffers shown on the admin page; error, slow and background-job traces are also batch-inserted into `traces` (TTL 14 days) so they survive restarts. See [observability.md](observability.md).
 
 ## Backend module layering
 

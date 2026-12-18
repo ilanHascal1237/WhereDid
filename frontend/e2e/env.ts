@@ -62,6 +62,11 @@ export function backendEnv(): Record<string, string> {
     CLIENT_IP_HEADER: '',
     ANALYTICS_ENABLED: 'true',
     ANALYTICS_SALT: 'e2e-salt',
+    // Save every trace to Mongo (not just errors and slow ones) so the
+    // admin's Saved traces view has rows to show.
+    TRACE_PERSIST_ENABLED: 'true',
+    TRACE_PERSIST_SLOW_MS: '0',
+    TRACE_PERSIST_MAX_PER_HOUR: '100000',
     LOG_LEVEL: 'INFO',
     LOG_FORMAT: 'text',
     // Never export traces anywhere during tests.

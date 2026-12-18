@@ -173,7 +173,12 @@ export interface SpanData {
 }
 
 export interface TraceSummary {
-  seq: number
+  /** In-memory traces only. */
+  seq?: number
+  /** True for a trace read back from MongoDB (errors, slow requests and jobs). */
+  saved?: boolean
+  /** Why a saved trace was kept. */
+  reason?: 'error' | 'slow' | 'job'
   trace_id: string
   name: string
   kind: string
@@ -191,10 +196,24 @@ export interface TraceDetail extends TraceSummary {
   spans: SpanData[]
 }
 
+export interface SavedTracesStatus {
+  enabled: boolean
+  written: number
+  dropped: number
+  failed: number
+  pending: number
+  last_error: string | null
+  ttl_days: number
+  slow_ms: number
+}
+
 export interface TracesResponse {
   items: TraceSummary[]
-  capacity: number
-  size: number
+  saved: boolean
+  /** In-memory view only. */
+  capacity?: number
+  size?: number
+  persist: SavedTracesStatus
   next_before: number | null
   jobs: Record<string, JobSummary | null>
 }

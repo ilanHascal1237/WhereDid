@@ -10,7 +10,8 @@ What to carry over, and what to check, when the backend plan, the backend host, 
 | `MONGODB_URL`, `ADMIN_TOKEN` | Render env vars, copied in the Keychain (`wheredid-mongodb-url`, `wheredid-admin-token`) | Only if you set them on the new host. |
 | `ROUND_TOKEN_SECRET`, `ANALYTICS_SALT` | Render env vars (`generateValue: true`), copied in the Keychain (`wheredid-round-token-secret`, `wheredid-analytics-salt`) | Only if you set them on the new host. See below. |
 | Streaks, past Daily results, best scores, theme | **Each player's browser** (`localStorage`, keys `wheredid:*`) | Yes for backend moves. **No if the frontend's domain changes:** `localStorage` belongs to one origin. |
-| Rate-limit counters, admin logs and traces | API process memory | No, and that's fine. They reset on every restart anyway. |
+| Rate-limit counters, admin logs and recent traces | API process memory | No, and that's fine. They reset on every restart anyway. |
+| Saved traces (errors, slow requests, jobs) | MongoDB Atlas, `traces` collection, deleted after 14 days | Yes, with the database. Safe to drop; nothing depends on them. |
 
 ### Secrets to carry over
 

@@ -18,6 +18,7 @@ the date range at 90 days.
 """
 import hashlib
 import hmac
+import logging
 import os
 import platform
 import sys
@@ -33,10 +34,12 @@ from app.analytics.ratelimit import RateLimiter
 from app.analytics.store import get_events_collection, writer
 from app.db import MongoDB, get_daily_challenges_collection, get_players_collection
 from app.observability import (
-    STARTED_AT, current_client, log_store, metrics_registry, otel, trace_store,
+    STARTED_AT, current_client, log_store, metrics_registry, otel, persist, trace_store,
 )
 from app.analytics.events import today
 from app.ratelimit import rate_limit_key
+
+logger = logging.getLogger(__name__)
 
 COMMIT_ENV_VARS = ("GIT_SHA", "RAILWAY_GIT_COMMIT_SHA", "RENDER_GIT_COMMIT")
 
@@ -171,6 +174,7 @@ def overview(request: Request):
         "recent_errors": len(log_store.query(level="ERROR", limit=500)["items"]),
         "analytics": writer.status(),
         "otel": otel.status(),
+        "saved_traces": persist.writer.status(),
     }
 
 
@@ -205,24 +209,45 @@ def logs(
 @router.get("/traces")
 def traces(
     limit: int = Query(50, ge=1, le=200),
-    before: Optional[int] = Query(None, ge=0),
+    before: Optional[float] = Query(None, ge=0),
     route: Optional[str] = Query(None, max_length=200),
     min_ms: Optional[float] = Query(None, ge=0),
     errors: bool = False,
     request_id: Optional[str] = Query(None, max_length=64),
+    saved: bool = False,
 ):
-    items = trace_store.list(limit=limit, before=before, route=route, min_ms=min_ms,
-                             errors_only=errors, request_id=request_id)
-    return {"items": items, "capacity": trace_store.buffer.capacity, "size": len(trace_store.buffer),
-            "next_before": items[-1]["seq"] if len(items) == limit else None,
-            "jobs": {k: _job_summary(k) for k in trace_store.jobs}}
+    """In-memory traces by default. With ``saved=true``, the error, slow and
+    job traces kept in Mongo (see app/observability/persist.py); there
+    ``before`` is a start timestamp rather than a sequence number."""
+    jobs = {k: _job_summary(k) for k in trace_store.jobs}
+    if saved:
+        try:
+            items = _with_timeout(lambda: persist.list_saved(
+                limit=limit, before=before, route=route, min_ms=min_ms,
+                errors_only=errors, request_id=request_id))
+        except Exception:
+            logger.warning("admin: could not read saved traces", exc_info=True)
+            raise HTTPException(status_code=503, detail="Saved traces are unavailable (database error)")
+        return {"items": items, "saved": True, "persist": persist.writer.status(),
+                "next_before": items[-1]["start"] if len(items) == limit else None, "jobs": jobs}
+    items = trace_store.list(limit=limit, before=int(before) if before is not None else None, route=route,
+                             min_ms=min_ms, errors_only=errors, request_id=request_id)
+    return {"items": items, "saved": False, "capacity": trace_store.buffer.capacity,
+            "size": len(trace_store.buffer), "persist": persist.writer.status(),
+            "next_before": items[-1]["seq"] if len(items) == limit else None, "jobs": jobs}
 
 
 @router.get("/traces/{trace_id}")
 def trace_detail(trace_id: str):
     t = trace_store.get(trace_id[:64])
     if not t:
-        raise HTTPException(status_code=404, detail="Trace not found (it may have aged out of memory)")
+        try:
+            t = _with_timeout(lambda: persist.get_saved(trace_id[:64]))
+        except Exception:
+            logger.warning("admin: could not read a saved trace", exc_info=True)
+            t = None
+    if not t:
+        raise HTTPException(status_code=404, detail="Trace not found (it may have aged out of memory and wasn't saved)")
     related = log_store.query(trace_id=t["trace_id"], limit=100)["items"]
     if not related and t.get("request_id"):
         related = log_store.query(request_id=t["request_id"], limit=100)["items"]

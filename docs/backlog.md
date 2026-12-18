@@ -94,7 +94,7 @@ Start each item only when its trigger appears. The architecture review (2026-12-
   - move the ESPN sync to a Render Cron Job (`scripts/sync_players.py`) and set `AUTO_SYNC=false` on web instances
   - move rate limiting to Cloudflare WAF rules on a custom API domain (Redis only if per-player limits are still needed)
   - replace sync-triggered cache invalidation (`invalidate_college_cache`) with a TTL or version check
-  - decide whether admin logs and traces stay per instance or go out through `app/observability/otel.py`
+  - decide whether admin logs and recent traces stay per instance or go out through `app/observability/otel.py`
   - then drop the one-worker rule (Dockerfile `CMD`, README) and run 2–3 instances
 - [ ] **[YOU] Atlas Flex, then M10.** Flex (~$8–30/month) when M0's ops/s or 512 MB becomes the limit; M10 (~$57/month) when backups and an SLA matter.
 
@@ -108,7 +108,7 @@ Start each item only when its trigger appears. The architecture review (2026-12-
 - **A player can reach the answer** by starting a round and using up the guesses. Round tokens stop direct lookup, not this.
 - **Anyone can lock the admin view (not the game) for a few minutes** by sending bad tokens. That's the price of the global cap that stops password guessing from many IPs.
 - **Rate limits live in memory** and reset when the server restarts. A large botnet can still overwhelm a free instance; that needs a paid edge or WAF.
-- **Admin logs and traces live in memory** and reset when the free Render instance restarts. Game analytics are kept in Atlas for 90 days.
+- **Admin logs and recent traces live in memory** and reset when the free Render instance restarts. Error, slow and job traces are saved in Atlas for 14 days, and game analytics for 90 days.
 
 ## Later, maybe
 

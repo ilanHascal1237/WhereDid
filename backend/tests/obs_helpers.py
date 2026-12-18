@@ -8,6 +8,7 @@
 """
 import asyncio
 import json
+import re
 from typing import Any, List, Optional
 
 
@@ -84,6 +85,15 @@ def _matches(doc: dict, query: dict) -> bool:
                 elif op == "$gte":
                     if val is _MISSING or val < arg:
                         return False
+                elif op == "$lt":
+                    if val is _MISSING or val >= arg:
+                        return False
+                elif op == "$regex":
+                    flags = re.I if "i" in cond.get("$options", "") else 0
+                    if val is _MISSING or not re.search(arg, str(val), flags):
+                        return False
+                elif op == "$options":
+                    pass
                 elif op == "$lte":
                     if val is _MISSING or val > arg:
                         return False

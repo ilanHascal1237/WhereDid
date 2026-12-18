@@ -37,6 +37,7 @@ flowchart LR
         Daily[("daily_challenges")]
         Events[("events<br/>TTL 30-90 days")]
         Meta[("analytics_meta<br/>only if ANALYTICS_SALT unset")]
+        SavedTraces[("traces<br/>errors, slow, jobs; TTL 14 days")]
     end
 
     Browser -- "site files" --> Pages
@@ -48,6 +49,7 @@ flowchart LR
     Routes -- "POST /events" --> Queue
     Queue --> Events
     Routes -- "admin reports,<br/>Daily player counts" --> Events
+    Routes -- "saved traces" --> SavedTraces
     Sync -- "fetch" --> ESPN
     Sync -- "upsert" --> Players
 ```

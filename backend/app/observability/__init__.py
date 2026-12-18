@@ -13,7 +13,7 @@ import os
 import sys
 import time
 
-from . import otel
+from . import otel, persist
 from .context import ClientInfo, current_client, current_request_id
 from .logs import JsonFormatter, RingBufferHandler, store as log_store
 from .middleware import ObservabilityMiddleware, access_logger, registry as metrics_registry
@@ -23,7 +23,7 @@ STARTED_AT = time.time()
 
 __all__ = [
     "ClientInfo", "current_client", "current_request_id", "current_trace_id",
-    "install_observability", "log_store", "metrics_registry", "setup_observability",
+    "install_observability", "log_store", "metrics_registry", "persist", "setup_observability",
     "span", "trace_store", "traced", "STARTED_AT",
 ]
 
@@ -58,6 +58,8 @@ def setup_observability() -> None:
         access_logger.addHandler(RingBufferHandler(log_store))
 
     otel.init(trace_store)
+    if persist.writer.on_finish not in trace_store.on_finish:
+        trace_store.on_finish.append(persist.writer.on_finish)
 
 
 def install_observability(app) -> None:
