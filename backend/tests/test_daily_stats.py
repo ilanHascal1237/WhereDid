@@ -1,5 +1,6 @@
 """GET /game/daily-stats: aggregation, caching, date validation and the
 response shape. Mongo is replaced by tests.obs_helpers.FakeCollection."""
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -7,12 +8,14 @@ from fastapi.testclient import TestClient
 from pymongo.errors import ServerSelectionTimeoutError
 
 import main
-from app import security
+from app import config, security
+from app.config import ConfigError, load_settings
 from app.analytics import aggregations as agg
 from app.analytics import daily_stats
 from tests.obs_helpers import FakeCollection
 
 client = TestClient(main.app)
+REPO = Path(__file__).resolve().parents[2]
 
 DAY = "2026-03-10"
 
@@ -172,3 +175,57 @@ class TestEndpoint:
 
     def test_is_rate_limited_as_a_heavy_route(self):
         assert "/game/daily-stats".startswith(security.HEAVY_PATHS)
+
+
+PROD = {"APP_ENV": "production", "MONGODB_URL": "mongodb+srv://x", "ROUND_TOKEN_SECRET": "s" * 64,
+        "FRONTEND_URL": "https://wheredid.example"}
+
+
+class TestTestCacheOverride:
+    """TEST_DAILY_STATS_CACHE_SECONDS: end-to-end tests only, never in production."""
+
+    def test_unset_by_default(self):
+        assert load_settings({}).test_daily_stats_cache_seconds is None
+        assert load_settings(PROD).test_daily_stats_cache_seconds is None
+        assert daily_stats.cache.ttl == daily_stats.CACHE_SECONDS
+
+    @pytest.mark.parametrize("app_env", ["development", "test"])
+    def test_allowed_outside_production(self, app_env):
+        env = {"APP_ENV": app_env, "TEST_DAILY_STATS_CACHE_SECONDS": "0"}
+        assert load_settings(env).test_daily_stats_cache_seconds == 0
+
+    def test_refused_in_production(self):
+        with pytest.raises(ConfigError, match="TEST_DAILY_STATS_CACHE_SECONDS"):
+            load_settings({**PROD, "TEST_DAILY_STATS_CACHE_SECONDS": "0"})
+
+    @pytest.mark.parametrize("platform", [{"RENDER": "true"}, {"RAILWAY_ENVIRONMENT": "production"}])
+    def test_refused_on_a_hosting_platform_even_outside_production(self, platform):
+        with pytest.raises(ConfigError, match="TEST_DAILY_STATS_CACHE_SECONDS"):
+            load_settings({**platform, "APP_ENV": "development", "TEST_DAILY_STATS_CACHE_SECONDS": "1"})
+
+    def test_rejects_negative(self):
+        with pytest.raises(ConfigError, match="TEST_DAILY_STATS_CACHE_SECONDS"):
+            load_settings({"TEST_DAILY_STATS_CACHE_SECONDS": "-1"})
+
+    def test_set_test_ttl_refuses_to_run_in_production(self, monkeypatch):
+        for key, value in PROD.items():
+            monkeypatch.setenv(key, value)
+        config.reset_settings()
+        try:
+            with pytest.raises(RuntimeError, match="production"):
+                daily_stats.DailyStatsCache().set_test_ttl(0)
+        finally:
+            for key in PROD:
+                monkeypatch.delenv(key)
+            config.reset_settings()
+
+    def test_zero_ttl_recomputes_every_time(self):
+        calls = []
+        cache = daily_stats.DailyStatsCache(compute=lambda d: calls.append(d) or {"players": len(calls), "solved": 0})
+        cache.set_test_ttl(0)
+        assert cache.get(DAY)["players"] == 1
+        assert cache.get(DAY)["players"] == 2
+
+    @pytest.mark.parametrize("path", ["render.yaml", "backend/Dockerfile"])
+    def test_deploy_config_never_sets_it(self, path):
+        assert "TEST_DAILY_STATS_CACHE_SECONDS" not in (REPO / path).read_text()
