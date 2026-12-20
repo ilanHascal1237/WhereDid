@@ -6,7 +6,7 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-20 · #RELEASE · Players-today rules, Ole Miss and junk guesses, contrast fixes, review fixes, CLAUDE.md
+## 2026-12-20 · #74 · Players-today rules, Ole Miss and junk guesses, contrast fixes, review fixes, CLAUDE.md
 Merge commit: `TBD`
 
 - Game/API: "players today" follows the spec. The solve rate shows only after you finish, `GET /game/daily-stats` returns `null` counts below `DAILY_STATS_MIN_PLAYERS` (default 10), and the response is now `{date, players, finished, solved, solvedRate}` with the rate taken over finishers. (#70)
