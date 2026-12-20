@@ -111,6 +111,23 @@ test.describe('Daily', () => {
     await expect(page.getByRole('region', { name: 'Previous guesses' }).getByRole('listitem')).toHaveCount(1)
     expect(guessRequests).toBe(0)
   })
+
+  test('a guess that names no college is turned away without using a guess', async ({ page, guard }) => {
+    guard.allowConsoleError(/422|Error submitting guess/)
+    await openDaily(page)
+    const input = guessInput(page)
+    await input.fill('zzqx')
+    await input.press('Escape')
+    const answered = page.waitForResponse((r) => r.url().includes('/game/guess'))
+    await input.press('Enter')
+    expect((await answered).status()).toBe(422)
+    await expect(page.getByText(/We don't know a college called 'zzqx'.*wasn't counted/)).toBeVisible()
+    await expect(page.getByText(`${MAX_GUESSES} guesses left`)).toBeVisible()
+    await expect(input).toHaveValue('zzqx')
+    // The round carries on as if nothing happened.
+    await submitGuess(page, WRONG[0])
+    await expect(page.getByText(`${MAX_GUESSES - 1} guesses left`)).toBeVisible()
+  })
 })
 
 test.describe('Daily hints', () => {

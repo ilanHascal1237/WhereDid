@@ -31,7 +31,12 @@ api.defaults.headers.post['X-Client-ID'] = getClientId()
 // The full college list is small (~260 schools) and only changes on the
 // weekly ESPN sync, so it's fetched once per session and filtered
 // client-side instead of hitting the backend on every keystroke.
-let allCollegesPromise: Promise<string[]> | null = null
+export interface CollegeList {
+  colleges: string[]
+  aliases: Record<string, string>
+}
+
+let allCollegesPromise: Promise<CollegeList> | null = null
 
 export const gameService = {
   /**
@@ -197,13 +202,18 @@ export const gameService = {
   /**
    * Full list of colleges, fetched once and cached in memory for the
    * session so type-ahead can filter client-side with no per-keystroke
-   * requests. Retries on next call if the first attempt failed.
+   * requests. `aliases` maps other accepted names to a listed college
+   * ({ Mississippi: 'Ole Miss' }). Retries on next call if the first
+   * attempt failed.
    */
-  getAllColleges: (): Promise<string[]> => {
+  getAllColleges: (): Promise<CollegeList> => {
     if (!allCollegesPromise) {
       allCollegesPromise = api
         .get('/players/colleges')
-        .then((response) => response.data.colleges || [])
+        .then((response) => ({
+          colleges: response.data.colleges || [],
+          aliases: response.data.aliases || {},
+        }))
         .catch((err) => {
           allCollegesPromise = null
           throw err
