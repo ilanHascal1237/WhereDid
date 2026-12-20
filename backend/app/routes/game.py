@@ -156,7 +156,7 @@ def submit_guess(guess: GameGuess):
     _require(roundtoken.check_playable, round_, (DAILY, ENDLESS), guess.player_id)
 
     is_correct, player = GameService.check_guess(guess.player_id, guess.guessed_college)
-    analytics.record_guess(guess, is_correct, player)  # analytics
+    analytics.record_guess(guess, round_, is_correct, player)  # analytics
 
     if player is None:
         raise HTTPException(status_code=404, detail="Player not found")
@@ -197,7 +197,7 @@ def submit_mascot_guess(guess: MascotGuess):
     is_correct, college = MascotService.check_guess(
         guess.college_id, guess.guessed_college, round_.difficulty
     )
-    analytics.record_mascot_guess(guess, is_correct, college)  # analytics
+    analytics.record_mascot_guess(guess, round_, is_correct, college)  # analytics
     if college is None:
         raise HTTPException(status_code=404, detail="College not found")
 

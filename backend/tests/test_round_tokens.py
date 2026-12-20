@@ -108,6 +108,11 @@ class TestToken:
         now = datetime(2026, 12, 15, 20, 0, tzinfo=tz)
         assert roundtoken.daily_expiry("2026-01-01", now) == int((now + roundtoken.ROUND_TTL).timestamp())
 
+    def test_yesterday_just_before_grace_ends_still_gets_full_ttl(self):
+        tz = ZoneInfo("America/New_York")
+        now = datetime(2026, 12, 16, 1, 59, 50, tzinfo=tz)  # grace for 12-15 ends at 02:00
+        assert roundtoken.daily_expiry("2026-12-15", now) == int((now + roundtoken.ROUND_TTL).timestamp())
+
     def test_record_guess_outcomes(self):
         r = _round(max_guesses=2)
         r = roundtoken.record_guess(r, False)
