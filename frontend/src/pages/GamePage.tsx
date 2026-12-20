@@ -22,11 +22,16 @@ import { rememberServerToday } from '../services/serverDate'
 import { CommunityStats, formatCommunityStats } from '../services/communityStats'
 import './GamePage.css'
 import { trackDailyStart, trackDailyFinish } from '../services/analytics' // analytics
+import { syncReminders } from '../services/push'
+import ReminderNudge from '../components/ReminderNudge'
 
 type OtherMode = 'endless' | 'mascot'
 
 interface GamePageProps {
   onSwitchMode: (mode: OtherMode) => void
+  // Push is set up on the server: offer the reminder under the result.
+  remindersAvailable?: boolean
+  onOpenReminders?: () => void
 }
 
 // Browser-local "today", used only to pick a cached game to show instantly
@@ -53,7 +58,7 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   hard: 'Hard',
 }
 
-const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
+const GamePage: React.FC<GamePageProps> = ({ onSwitchMode, remindersAvailable = false, onOpenReminders }) => {
   // Read once on mount: the game saved under the local-today key, shown
   // straight away. The challenge is fetched regardless, and if the server's
   // date differs (e.g. Pacific evening after the 00:00 ET rollover) the
@@ -272,6 +277,9 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       setStreak(loadStreak())
     }
     trackDailyFinish(state, won, state.guesses.length) // analytics
+    // Tell the reminder service today is played (and the new streak), so
+    // today's reminder is skipped and tomorrow's mentions the streak.
+    syncReminders()
   }
 
   // One more hint, in order, never past what the round has. Saved with the
@@ -420,6 +428,9 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           resetAt={reset.at}
           timeZone={reset.timeZone}
           onNewPuzzle={handleNewPuzzle}
+          afterCountdown={
+            remindersAvailable && onOpenReminders ? <ReminderNudge onOpen={onOpenReminders} /> : undefined
+          }
           actions={
             <>
               <button type="button" className="button-secondary" onClick={() => onSwitchMode('endless')}>

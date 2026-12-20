@@ -19,6 +19,13 @@ export const WEB_URL = `http://127.0.0.1:${WEB_PORT}`
 export const ADMIN_TOKEN = 'e2e-admin-token-not-a-secret-0123456789'
 export const GAME_TZ = 'America/New_York'
 
+// Daily reminder push (backend/app/push). A throwaway key pair made for the
+// tests with backend/scripts/generate_vapid_keys.py: not a secret, never
+// used anywhere real.
+export const VAPID_PUBLIC_KEY =
+  'BAiqAgdTaqmKiKgGn5HeD1IQfni8GCpdedZcUnoHWRGB_claUbr9Qp3Sjlhin2QIsQqcLujxLPoMHkcuqDMeZvg'
+const VAPID_PRIVATE_KEY = 'KJqk_dXz7Zn__lFs8fs9fJSYIu722yeI0cWIV8mC_ac'
+
 const databaseName = process.env.E2E_DATABASE_NAME || 'wheredid_e2e'
 if (!databaseName.endsWith('_e2e')) {
   // The seed script refuses too; failing here gives a clearer message.
@@ -84,5 +91,12 @@ export function backendEnv(): Record<string, string> {
     // The "players today" line normally waits for 10 players; the test only
     // makes two.
     DAILY_STATS_MIN_PLAYERS: '1',
+    // Push on, so the reminder switch shows. Tests stub the browser's push
+    // service, so nothing is ever sent to a real one.
+    VAPID_PUBLIC_KEY,
+    VAPID_PRIVATE_KEY,
+    VAPID_SUBJECT: 'mailto:e2e@example.com',
+    PUSH_CRON_TOKEN: '',
+    PUSH_WRITE_RATE_LIMIT_PER_MINUTE: '0',
   }
 }

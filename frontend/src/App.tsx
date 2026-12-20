@@ -5,9 +5,10 @@ import EndlessPage from './pages/EndlessPage.tsx'
 import MascotPage from './pages/MascotPage.tsx'
 import OptionPicker, { Option } from './components/OptionPicker'
 import InfoDialog, { InfoTab } from './components/InfoDialog'
-import { HelpIcon, MoonIcon, StatsIcon, SunIcon } from './components/icons'
+import { BellIcon, HelpIcon, MoonIcon, StatsIcon, SunIcon } from './components/icons'
 import { loadJSON, saveJSON } from './services/storage'
 import { applyTheme, loadTheme, systemPrefersDark, ThemePreference } from './services/theme'
+import { getPushConfig, syncReminders } from './services/push'
 import { useAdminHash } from './pages/admin/useAdminHash' // admin
 const AdminPage = lazy(() => import('./pages/admin/AdminPage')) // admin
 
@@ -21,8 +22,42 @@ const MODE_OPTIONS: Option<Mode>[] = [
 
 const SEEN_HELP_KEY = 'wheredid:seenHelp'
 
+/**
+ * A mode asked for in the URL (?mode=daily, which the reminder notification
+ * opens), or null. The query string is then dropped from the address bar so
+ * a later reload or share doesn't carry it.
+ */
+function modeFromUrl(): Mode | null {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    if (![...params.keys()].length) return null
+    const requested = params.get('mode')
+    window.history.replaceState(null, '', window.location.pathname + window.location.hash)
+    return MODE_OPTIONS.some((o) => o.value === requested) ? (requested as Mode) : null
+  } catch {
+    return null
+  }
+}
+
 function App() {
-  const [mode, setMode] = useState<Mode>(() => loadJSON<Mode>('wheredid:mode', 'daily'))
+  const [mode, setMode] = useState<Mode>(() => {
+    const fromUrl = modeFromUrl()
+    if (fromUrl) saveJSON('wheredid:mode', fromUrl)
+    return fromUrl ?? loadJSON<Mode>('wheredid:mode', 'daily')
+  })
+  // The server has push set up: show the bell and the Reminders tab.
+  const [remindersAvailable, setRemindersAvailable] = useState(false)
+  useEffect(() => {
+    let live = true
+    getPushConfig().then((c) => {
+      if (live) setRemindersAvailable(c.enabled)
+    })
+    // Refresh the server's copy (time zone, rotated subscription) if on.
+    syncReminders()
+    return () => {
+      live = false
+    }
+  }, [])
   const [theme, setTheme] = useState<ThemePreference>(loadTheme)
   // First visit: open How to play once.
   const [dialog, setDialog] = useState<InfoTab | null>(() =>
@@ -68,6 +103,17 @@ function App() {
             >
               <HelpIcon />
             </button>
+            {remindersAvailable && (
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setDialog('reminders')}
+                aria-label="Daily reminder"
+                title="Daily reminder"
+              >
+                <BellIcon />
+              </button>
+            )}
           </div>
           <h1>WhereDid</h1>
           <div className="header-actions end">
@@ -94,7 +140,13 @@ function App() {
         <OptionPicker label="Game mode" options={MODE_OPTIONS} value={mode} onChange={switchMode} />
       </header>
       <main id="game" className="app-main" tabIndex={-1}>
-        {mode === 'daily' && <GamePage onSwitchMode={switchMode} />}
+        {mode === 'daily' && (
+          <GamePage
+            onSwitchMode={switchMode}
+            remindersAvailable={remindersAvailable}
+            onOpenReminders={() => setDialog('reminders')}
+          />
+        )}
         {mode === 'endless' && <EndlessPage />}
         {mode === 'mascot' && <MascotPage />}
       </main>
@@ -108,6 +160,7 @@ function App() {
         onClose={() => setDialog(null)}
         theme={theme}
         onThemeChange={changeTheme}
+        remindersAvailable={remindersAvailable}
       />
     </div>
   )

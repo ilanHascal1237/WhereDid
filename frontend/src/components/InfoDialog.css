@@ -232,3 +232,107 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Reminders tab */
+.reminder-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-target);
+}
+.reminder-label {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+.reminders select {
+  min-height: var(--tap-target);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--input-border);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--palette-ink);
+  font: inherit;
+  font-size: var(--text-base);
+}
+.reminders select:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+.reminder-note {
+  color: var(--text-soft);
+}
+.reminder-status:empty {
+  display: none;
+}
+.install-steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.inline-glyph {
+  display: inline-flex;
+  vertical-align: -0.2em;
+}
+.inline-glyph svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+/* On/off switch (role="switch"). 44px tall tap area, 28px track. */
+.switch {
+  position: relative;
+  flex: none;
+  width: 52px;
+  min-height: 0;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  border: 2px solid var(--text-soft);
+  box-shadow: none;
+}
+.switch::before {
+  /* Bigger invisible hit area around the track. */
+  content: '';
+  position: absolute;
+  inset: -10px -4px;
+}
+.switch:hover:not(:disabled) {
+  background: var(--hover-tint);
+  box-shadow: none;
+  transform: none;
+}
+.switch[aria-checked='true'],
+.switch[aria-checked='true']:hover:not(:disabled) {
+  background: var(--success);
+  border-color: var(--success);
+}
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text-soft);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.switch[aria-checked='true'] .switch-thumb {
+  transform: translateX(24px);
+  background: var(--surface);
+}
+.switch:disabled {
+  opacity: 0.6;
+}
+.switch:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-thumb {
+    transition: none;
+  }
+}

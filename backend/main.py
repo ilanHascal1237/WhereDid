@@ -21,7 +21,7 @@ from app.db import MongoDB, ensure_indexes, get_players_collection  # noqa: E402
 from app.logging_config import configure_logging  # noqa: E402
 from app.ratelimit import client_ip  # noqa: E402
 from app.security import BodyLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
-from app.routes import game, players  # noqa: E402
+from app.routes import game, players, push  # noqa: E402
 from app.services import espn, DataNotReadyError, InvalidInputError, game_today  # noqa: E402
 from app.testclock import TestGameDateMiddleware  # noqa: E402
 from app.analytics import daily_stats  # noqa: E402
@@ -252,6 +252,7 @@ def readiness_check(response: Response):
 # Include routes
 app.include_router(game.router)
 app.include_router(players.router)
+app.include_router(push.router)
 
 
 if __name__ == "__main__":

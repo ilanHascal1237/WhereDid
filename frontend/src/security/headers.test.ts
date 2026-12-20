@@ -51,6 +51,15 @@ describe('Cloudflare Pages _headers', () => {
     expect(directive('connect-src').join(' ')).not.toContain('*')
   })
 
+  it('lets the page install its own service worker and manifest, nothing else', () => {
+    expect(directive('worker-src')).toEqual(["'self'"])
+    expect(directive('manifest-src')).toEqual(["'self'"])
+  })
+
+  it('never lets the service worker be cached long', () => {
+    expect(headersFile).toMatch(/^\/sw\.js\n\s+Cache-Control: no-cache$/m)
+  })
+
   it('allows ESPN images', () => {
     expect(directive('img-src')).toContain('https://a.espncdn.com')
   })

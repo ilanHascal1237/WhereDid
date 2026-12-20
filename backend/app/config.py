@@ -32,6 +32,8 @@ MIN_ROUND_TOKEN_SECRET_LENGTH = 32
 # gives 43). Long enough that guessing it online is hopeless even past the
 # lockout in app/routes/admin.py.
 MIN_ADMIN_TOKEN_LENGTH = 32
+# Same rule for the push scheduler's token.
+MIN_PUSH_CRON_TOKEN_LENGTH = 32
 
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
@@ -79,6 +81,23 @@ class Settings:
     # a near-empty day doesn't read as broken ("2 players today · 50%
     # solved") or as one person's result. End-to-end tests lower it.
     daily_stats_min_players: int = 10
+    # Web Push for the daily reminder (app/push). Off unless both VAPID keys
+    # are set. Generate a pair with scripts/generate_vapid_keys.py. The
+    # private key and the cron token are kept out of repr so they never get
+    # logged.
+    vapid_public_key: Optional[str] = None
+    vapid_private_key: Optional[str] = field(default=None, repr=False)
+    # Contact for push services (RFC 8292 "sub"): mailto: or https: URL.
+    vapid_subject: Optional[str] = None
+    # Bearer token the scheduler sends to POST /push/send-due.
+    push_cron_token: Optional[str] = field(default=None, repr=False)
+    # POST /push/subscribe + /push/unsubscribe per client per minute, burst
+    # of half that (0 = off; the e2e suite plays from one IP).
+    push_write_rate_limit_per_minute: int = 20
+
+    @property
+    def push_enabled(self) -> bool:
+        return bool(self.vapid_public_key and self.vapid_private_key and self.vapid_subject)
 
     @property
     def tz(self) -> ZoneInfo:
@@ -166,6 +185,37 @@ def _header_name(env: Mapping, name: str) -> Optional[str]:
     return value.lower() if value else None
 
 
+def _vapid(env: Mapping, cors_origins: tuple) -> tuple:
+    """VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT, checked.
+
+    Both keys or neither. A mismatched pair would make every browser's
+    subscription useless, so it fails at startup. The subject defaults to
+    the first https frontend origin (push services want a way to reach the
+    sender; Apple rejects localhost).
+    """
+    public = _str(env, "VAPID_PUBLIC_KEY", None)
+    private = _str(env, "VAPID_PRIVATE_KEY", None)
+    if not public and not private:
+        return None, None, None
+    if not public or not private:
+        raise ConfigError("Set both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (or neither to turn push off)")
+    # Imported here: config is loaded before anything else and must stay cheap.
+    from app.push.webpush import VapidKeys, WebPushError
+
+    subject = _str(env, "VAPID_SUBJECT", None)
+    if subject is None:
+        subject = next((o for o in cors_origins if o.startswith("https://")), None)
+    if subject is None:
+        raise ConfigError("Set VAPID_SUBJECT to a mailto: address or https: URL for push services")
+    if not subject.startswith(("mailto:", "https://")):
+        raise ConfigError(f"VAPID_SUBJECT must start with mailto: or https://, got {subject!r}")
+    try:
+        VapidKeys(public, private, subject).validate()
+    except WebPushError as exc:
+        raise ConfigError(f"VAPID keys are invalid: {exc} (generate a pair with scripts/generate_vapid_keys.py)") from None
+    return public, private, subject
+
+
 def load_settings(env: Optional[Mapping] = None) -> Settings:
     """Build Settings from a mapping (os.environ by default).
 
@@ -237,12 +287,22 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
             "production or on a hosting platform"
         )
 
+    cors_origins = _origins(env, production)
+    vapid_public_key, vapid_private_key, vapid_subject = _vapid(env, cors_origins)
+    push_cron_token = _str(env, "PUSH_CRON_TOKEN", None)
+    if push_cron_token is not None and production and len(push_cron_token) < MIN_PUSH_CRON_TOKEN_LENGTH:
+        raise ConfigError(
+            f"PUSH_CRON_TOKEN must be at least {MIN_PUSH_CRON_TOKEN_LENGTH} characters in production "
+            "(generate one with `python -c \"import secrets; print(secrets.token_urlsafe(32))\"`), "
+            "or leave it unset to disable scheduled reminders"
+        )
+
     return Settings(
         app_env=app_env,
         mongodb_url=_str(env, "MONGODB_URL", "mongodb://localhost:27017"),
         database_name=_str(env, "DATABASE_NAME", Settings.database_name),
         mongo_timeout_ms=_number(env, "MONGO_TIMEOUT_MS", Settings.mongo_timeout_ms, minimum=100),
-        cors_origins=_origins(env, production),
+        cors_origins=cors_origins,
         auto_sync=_bool(env, "AUTO_SYNC", True),
         sync_check_interval_hours=_number(
             env, "SYNC_CHECK_INTERVAL_HOURS", Settings.sync_check_interval_hours, cast=float
@@ -270,6 +330,13 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
         test_daily_stats_cache_seconds=test_daily_stats_cache_seconds,
         daily_stats_min_players=_number(
             env, "DAILY_STATS_MIN_PLAYERS", Settings.daily_stats_min_players, minimum=1
+        ),
+        vapid_public_key=vapid_public_key,
+        vapid_private_key=vapid_private_key,
+        vapid_subject=vapid_subject,
+        push_cron_token=push_cron_token,
+        push_write_rate_limit_per_minute=_number(
+            env, "PUSH_WRITE_RATE_LIMIT_PER_MINUTE", Settings.push_write_rate_limit_per_minute
         ),
     )
 

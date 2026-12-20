@@ -17,7 +17,7 @@ import { CommunityStats, parseCommunityStats } from './communityStats'
 // build fails without it (vite.config.ts). Dev falls back to the local API.
 export const API_BASE_URL = resolveApiUrl(import.meta.env.VITE_API_URL, import.meta.env.PROD)
 
-const api = axios.create({
+export const api = axios.create({
   baseURL: API_BASE_URL,
   // Fail fast instead of leaving players on a spinner if the API hangs.
   timeout: 15000,

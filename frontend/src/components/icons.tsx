@@ -55,3 +55,28 @@ export const ShareIcon = () => (
     <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
   </svg>
 )
+
+export const BellIcon = () => (
+  <svg {...base}>
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+  </svg>
+)
+
+/** Safari's Share glyph: a box with an arrow out of the top. */
+export const IosShareIcon = () => (
+  <svg {...base}>
+    <path d="M12 3v12" />
+    <path d="M8 7l4-4 4 4" />
+    <path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2" />
+  </svg>
+)
+
+/** Safari's Add to Home Screen glyph: a plus in a rounded square. */
+export const AddBoxIcon = () => (
+  <svg {...base}>
+    <rect x="4" y="4" width="16" height="16" rx="3" />
+    <path d="M12 8v8" />
+    <path d="M8 12h8" />
+  </svg>
+)

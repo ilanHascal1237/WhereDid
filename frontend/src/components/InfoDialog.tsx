@@ -10,10 +10,11 @@ import {
 } from '../services/stats'
 import { cachedServerToday, fetchServerToday } from '../services/serverDate'
 import { ThemePreference } from '../services/theme'
+import RemindersPanel from './RemindersPanel'
 import { Difficulty, League } from '../types'
 import './InfoDialog.css'
 
-export type InfoTab = 'help' | 'stats'
+export type InfoTab = 'help' | 'stats' | 'reminders'
 
 interface InfoDialogProps {
   open: boolean
@@ -22,12 +23,21 @@ interface InfoDialogProps {
   onClose: () => void
   theme: ThemePreference
   onThemeChange: (theme: ThemePreference) => void
+  // The server has push set up (GET /push/config); otherwise no Reminders tab.
+  remindersAvailable?: boolean
 }
 
 const TAB_OPTIONS: Option<InfoTab>[] = [
   { value: 'help', label: 'How to play' },
   { value: 'stats', label: 'Stats' },
+  { value: 'reminders', label: 'Reminders' },
 ]
+
+const TITLES: Record<InfoTab, string> = {
+  help: 'How to play',
+  stats: 'Your stats',
+  reminders: 'Daily reminder',
+}
 
 const THEME_OPTIONS: Option<ThemePreference>[] = [
   { value: 'system', label: 'System' },
@@ -235,6 +245,7 @@ const InfoDialog: React.FC<InfoDialogProps> = ({
   onClose,
   theme,
   onThemeChange,
+  remindersAvailable = false,
 }) => {
   const ref = useRef<HTMLDialogElement>(null)
   // Re-read stats every time the dialog opens.
@@ -265,13 +276,20 @@ const InfoDialog: React.FC<InfoDialogProps> = ({
     >
       <div className="info-inner">
         <header className="info-header">
-          <h2 id="info-dialog-title">{tab === 'help' ? 'How to play' : 'Your stats'}</h2>
+          <h2 id="info-dialog-title">{TITLES[tab]}</h2>
           <button type="button" className="info-close" onClick={onClose} aria-label="Close">
             <CloseIcon />
           </button>
         </header>
-        <OptionPicker label="Section" options={TAB_OPTIONS} value={tab} onChange={onTabChange} />
-        {tab === 'help' ? <HowToPlay /> : <Stats key={openCount} />}
+        <OptionPicker
+          label="Section"
+          options={remindersAvailable ? TAB_OPTIONS : TAB_OPTIONS.filter((o) => o.value !== 'reminders')}
+          value={tab}
+          onChange={onTabChange}
+        />
+        {tab === 'help' && <HowToPlay />}
+        {tab === 'stats' && <Stats key={openCount} />}
+        {tab === 'reminders' && <RemindersPanel key={openCount} />}
         <footer className="info-footer">
           <span>Theme</span>
           <OptionPicker label="Theme" options={THEME_OPTIONS} value={theme} onChange={onThemeChange} />

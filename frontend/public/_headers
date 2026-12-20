@@ -12,13 +12,23 @@
 #   Pages build fails if VITE_API_URL's origin isn't listed (vite.config.ts).
 # - style-src / font-src: Google Fonts (stylesheet from fonts.googleapis.com,
 #   font files from fonts.gstatic.com).
+# - worker-src: the push-notification service worker, /sw.js (same origin).
 # - img-src: ESPN's CDN for headshots and college logos (a.espncdn.com, the
 #   only host in the synced data) and data: for the inline SVG favicon.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-Y3a9DWCkhKhjVC/1OeV6gFQtCCF0BPSS4GYlLr/mcmg='; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://a.espncdn.com; connect-src 'self' https://wheredid-api.onrender.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-Y3a9DWCkhKhjVC/1OeV6gFQtCCF0BPSS4GYlLr/mcmg='; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://a.espncdn.com; connect-src 'self' https://wheredid-api.onrender.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()
   Cross-Origin-Opener-Policy: same-origin
+
+# The service worker must never be cached for long, or a fix to it would
+# take days to reach players. (Browsers also re-check it at least daily.)
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: public, max-age=3600

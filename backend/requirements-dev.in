@@ -7,3 +7,6 @@
 pytest==9.2.0
 # Required by fastapi.testclient.TestClient (starlette prefers httpx2 over httpx)
 httpx2==2.18.1
+# Independent RFC 8188/8291 implementation (web-push-libs), used only to
+# decrypt what app/push/webpush.py encrypts in tests/test_push.py.
+http-ece==1.2.3

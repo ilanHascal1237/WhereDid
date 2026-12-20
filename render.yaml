@@ -58,3 +58,19 @@ services:
       # in-progress rounds are rejected (see docs/round-tokens.md).
       - key: ROUND_TOKEN_SECRET
         generateValue: true
+      # Daily reminder push notifications (docs/push-notifications.md). Off
+      # until both VAPID keys are set. Generate the pair once with
+      # backend/scripts/generate_vapid_keys.py and never change it (a new
+      # pair cuts off every subscriber). Secrets: Render prompts for them.
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      # Contact for push services (Apple requires one).
+      - key: VAPID_SUBJECT
+        value: https://wheredid.pages.dev
+      # Bearer token for POST /push/send-due, which the hourly GitHub Actions
+      # job (.github/workflows/push-reminders.yml) calls. Same value as the
+      # PUSH_CRON_TOKEN repository secret. At least 32 characters.
+      - key: PUSH_CRON_TOKEN
+        sync: false

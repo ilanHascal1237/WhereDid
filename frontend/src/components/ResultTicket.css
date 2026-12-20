@@ -230,3 +230,33 @@
     padding: var(--space-3);
   }
 }
+
+/* "Remind me" offer under the countdown. */
+.reminder-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  text-align: center;
+  font-size: var(--text-sm);
+}
+.reminder-nudge-icon {
+  display: inline-flex;
+  color: var(--text-soft);
+}
+.reminder-nudge-icon svg {
+  width: var(--space-5);
+  height: var(--space-5);
+}
+.reminder-nudge-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.reminder-nudge .button-secondary {
+  padding: var(--space-2) var(--space-4);
+}
