@@ -7,7 +7,10 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 // the API's writer batches them into Mongo every couple of seconds, and the
 // stats endpoint counts distinct anonymous ids. The e2e API runs with
 // TEST_DAILY_STATS_CACHE_SECONDS=0 (e2e/env.ts) instead of the 60 s cache, so
-// a new finish shows up as soon as it's written.
+// a new finish shows up as soon as it's written, and DAILY_STATS_MIN_PLAYERS=1
+// instead of the usual 10, so two players are enough to show the line. The
+// solve rate is only shown once the player has finished; while playing the
+// line is just the count.
 //
 // The desktop and mobile projects run this at the same time against one
 // database, so the other run's players can be in the count too: the
@@ -19,6 +22,7 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 // (E2E_REUSE_SERVERS), get 429s and fail here.
 
 const LINE = /^([\d,]+) players? today · (\d{1,3})% solved$/
+const COUNT_ONLY = /^([\d,]+) players? today$/
 const MAX_GUESSES = 4 // Daily defaults to Medium
 
 const headerLine = (page: Page) => page.locator('.community-stats')
@@ -92,6 +96,8 @@ test.describe('Players today', () => {
     const firstId = await becomeNewPlayer(page)
     await openDaily(page)
     expect(await page.evaluate(() => window.localStorage.getItem('wheredid:cid'))).not.toBe(firstId)
+    // Not played yet: the count shows, the solve rate doesn't.
+    await expect(headerLine(page)).toHaveText(COUNT_ONLY)
     for (const college of wrongColleges(dailyPlayer.college).slice(0, MAX_GUESSES)) {
       await submitGuess(page, college)
     }

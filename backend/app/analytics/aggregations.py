@@ -330,6 +330,17 @@ def pipeline_daily_players(day: str) -> list:
     ]
 
 
+def pipeline_daily_finishers(day: str) -> list:
+    """Distinct players who finished the Daily on `day` (won or lost). The
+    solve rate is solvers over finishers, so players still mid-round don't
+    pull it down in the morning."""
+    return [
+        {"$match": {"d": day, "t": "daily_finish", "c": {"$exists": True}}},
+        {"$group": {"_id": "$c"}},
+        {"$group": {"_id": None, "n": {"$sum": 1}}},
+    ]
+
+
 def pipeline_daily_solvers(day: str) -> list:
     """Distinct players who won the Daily on `day` at least once."""
     return [
@@ -339,16 +350,40 @@ def pipeline_daily_solvers(day: str) -> list:
     ]
 
 
-def daily_stats(player_rows: Iterable[dict], solver_rows: Iterable[dict]) -> dict:
-    """``{"players", "solved"}`` from the two pipelines above. `solved` never
-    exceeds `players` (a finish without a start still counts as a player)."""
-    players = sum(r.get("n", 0) for r in player_rows)
-    solved = sum(r.get("n", 0) for r in solver_rows)
-    return {"players": players, "solved": min(solved, players)}
+def _count(rows: Iterable[dict]) -> int:
+    return sum(r.get("n", 0) for r in rows)
+
+
+def daily_stats(player_rows: Iterable[dict], finisher_rows: Iterable[dict], solver_rows: Iterable[dict]) -> dict:
+    """``{"players", "finished", "solved"}`` from the three pipelines above,
+    kept consistent: solved <= finished <= players (a finish without a start
+    still counts as a player)."""
+    players = _count(player_rows)
+    finished = min(_count(finisher_rows), players)
+    solved = min(_count(solver_rows), finished)
+    return {"players": players, "finished": finished, "solved": solved}
+
+
+def solved_rate(finished: int, solved: int) -> Optional[int]:
+    """Share of finishers who solved it, as a whole percent, or None when
+    nobody has finished. Never shows 0% when someone solved it, or 100% when
+    someone didn't."""
+    if finished <= 0:
+        return None
+    pct = (solved * 200 + finished) // (2 * finished)  # half up, like Math.round; round() is half-even
+    if solved > 0 and pct == 0:
+        return 1
+    if solved < finished and pct == 100:
+        return 99
+    return pct
 
 
 def run_daily_stats(day: str, events, timeout_ms: int = 3000) -> dict:
     def agg(pipeline):
         return list(events.aggregate(pipeline, maxTimeMS=timeout_ms))
 
-    return daily_stats(agg(pipeline_daily_players(day)), agg(pipeline_daily_solvers(day)))
+    return daily_stats(
+        agg(pipeline_daily_players(day)),
+        agg(pipeline_daily_finishers(day)),
+        agg(pipeline_daily_solvers(day)),
+    )

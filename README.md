@@ -161,7 +161,7 @@ Interactive docs are at `/docs` in development (turned off in production).
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /game/daily-challenge?difficulty=&date=` | Today's player (the same for everyone all day), plus a signed `roundToken`, `timeZone` and `nextResetAt` |
-| `GET /game/daily-stats?date=` | `{date, players, solved}` for one Daily (today by default): distinct anonymous players who started or finished it, and how many solved it. Cached for a minute; only today and past dates |
+| `GET /game/daily-stats?date=` | `{date, players, finished, solved, solvedRate}` for one Daily (today by default): distinct anonymous players who started it, finished it and solved it, and `solvedRate` = solved ÷ finished as a whole percent (null until someone finishes). Every count is null below `DAILY_STATS_MIN_PLAYERS` (default 10). Cached for a minute; only today and past dates |
 | `GET /game/hints/{player_id}?difficulty=` | College hints for a player |
 | `POST /game/guess` | Check a college guess. Send the `round_token`; the reply carries the updated token, the outcome, and the answer once the round is over |
 | `GET /game/reveal/{player_id}?round_token=` | The answer, only for a finished round (403 otherwise) |

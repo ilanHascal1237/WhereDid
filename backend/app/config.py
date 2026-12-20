@@ -75,6 +75,10 @@ class Settings:
     # end-to-end test can see the count go up. None keeps the default.
     # Refused in production.
     test_daily_stats_cache_seconds: Optional[float] = None
+    # GET /game/daily-stats returns null counts below this many players, so
+    # a near-empty day doesn't read as broken ("2 players today · 50%
+    # solved") or as one person's result. End-to-end tests lower it.
+    daily_stats_min_players: int = 10
 
     @property
     def tz(self) -> ZoneInfo:
@@ -264,6 +268,9 @@ def load_settings(env: Optional[Mapping] = None) -> Settings:
         ),
         allow_test_game_date=allow_test_game_date,
         test_daily_stats_cache_seconds=test_daily_stats_cache_seconds,
+        daily_stats_min_players=_number(
+            env, "DAILY_STATS_MIN_PLAYERS", Settings.daily_stats_min_players, minimum=1
+        ),
     )
 
 

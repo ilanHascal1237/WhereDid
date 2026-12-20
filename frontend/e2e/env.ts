@@ -81,5 +81,8 @@ export function backendEnv(): Record<string, string> {
     // the "players today" test sees a new finish (backend/main.py). Refused
     // in production too.
     TEST_DAILY_STATS_CACHE_SECONDS: '0',
+    // The "players today" line normally waits for 10 players; the test only
+    // makes two.
+    DAILY_STATS_MIN_PLAYERS: '1',
   }
 }

@@ -1,9 +1,9 @@
 """Cached public Daily stats for ``GET /game/daily-stats``.
 
 The numbers come from the anonymous ``events`` collection (see store.py), so
-no new tracking is involved and the response carries only two counts. Each
-date's result is cached in this process for CACHE_SECONDS, so the endpoint
-costs at most one pair of small aggregations per date per minute however
+no new tracking is involved and the response carries only a few counts.
+Each date's result is cached in this process for CACHE_SECONDS, so the
+endpoint costs at most three small aggregations per date per minute however
 many page loads ask for it.
 """
 import threading

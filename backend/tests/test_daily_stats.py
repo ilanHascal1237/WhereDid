@@ -40,14 +40,14 @@ def _fresh_cache():
 
 class TestAggregation:
     def test_empty_day(self):
-        assert stats_for([]) == {"players": 0, "solved": 0}
+        assert stats_for([]) == {"players": 0, "finished": 0, "solved": 0}
 
     def test_duplicates_from_one_player_count_once(self):
         docs = [
             ev("daily_start", "a"), ev("daily_start", "a"),
             ev("daily_finish", "a", w=True, g=2), ev("daily_finish", "a", w=True, g=2),
         ]
-        assert stats_for(docs) == {"players": 1, "solved": 1}
+        assert stats_for(docs) == {"players": 1, "finished": 1, "solved": 1}
 
     def test_several_difficulties_are_one_player(self):
         docs = [
@@ -55,14 +55,18 @@ class TestAggregation:
             ev("daily_start", "a", df="hard"), ev("daily_finish", "a", df="hard", w=True, g=3),
             ev("daily_start", "b", df="medium"), ev("daily_finish", "b", df="medium", w=False, g=4),
         ]
-        assert stats_for(docs) == {"players": 2, "solved": 1}
+        assert stats_for(docs) == {"players": 2, "finished": 2, "solved": 1}
+
+    def test_loss_then_win_counts_as_one_solver(self):
+        docs = [ev("daily_finish", "a", w=False, g=4), ev("daily_finish", "a", w=True, g=2)]
+        assert stats_for(docs) == {"players": 1, "finished": 1, "solved": 1}
 
     def test_started_but_unfinished_counts_as_player_not_solver(self):
         docs = [ev("daily_start", "a"), ev("daily_start", "b"), ev("daily_finish", "b", w=True, g=1)]
-        assert stats_for(docs) == {"players": 2, "solved": 1}
+        assert stats_for(docs) == {"players": 2, "finished": 1, "solved": 1}
 
     def test_finish_without_start_still_counts(self):
-        assert stats_for([ev("daily_finish", "a", w=True, g=1)]) == {"players": 1, "solved": 1}
+        assert stats_for([ev("daily_finish", "a", w=True, g=1)]) == {"players": 1, "finished": 1, "solved": 1}
 
     def test_ignores_other_days_modes_and_unhashed_events(self):
         docs = [
@@ -72,14 +76,36 @@ class TestAggregation:
             ev("daily_finish", None, w=True, g=1),
             ev("daily_start", "d"),
         ]
-        assert stats_for(docs) == {"players": 1, "solved": 0}
+        assert stats_for(docs) == {"players": 1, "finished": 0, "solved": 0}
 
     def test_pipelines_match_on_the_indexed_date(self):
-        for pipeline in (agg.pipeline_daily_players(DAY), agg.pipeline_daily_solvers(DAY)):
+        for pipeline in (agg.pipeline_daily_players(DAY), agg.pipeline_daily_finishers(DAY),
+                         agg.pipeline_daily_solvers(DAY)):
             assert pipeline[0]["$match"]["d"] == DAY
 
-    def test_solved_never_exceeds_players(self):
-        assert agg.daily_stats([{"_id": None, "n": 2}], [{"_id": None, "n": 5}]) == {"players": 2, "solved": 2}
+    def test_counts_stay_consistent(self):
+        n = lambda v: [{"_id": None, "n": v}]  # noqa: E731
+        assert agg.daily_stats(n(2), n(5), n(7)) == {"players": 2, "finished": 2, "solved": 2}
+        assert agg.daily_stats(n(9), n(3), n(4)) == {"players": 9, "finished": 3, "solved": 3}
+
+
+class TestSolvedRate:
+    def test_is_solved_over_finished(self):
+        assert agg.solved_rate(finished=1010, solved=626) == 62
+        assert agg.solved_rate(finished=3, solved=2) == 67
+
+    def test_rounds_half_up(self):
+        assert agg.solved_rate(finished=8, solved=5) == 63  # 62.5
+        assert agg.solved_rate(finished=40, solved=1) == 3  # 2.5
+
+    def test_none_until_someone_finishes(self):
+        assert agg.solved_rate(finished=0, solved=0) is None
+
+    def test_never_rounds_a_solver_to_0_or_a_miss_to_100(self):
+        assert agg.solved_rate(finished=1000, solved=1) == 1
+        assert agg.solved_rate(finished=1000, solved=999) == 99
+        assert agg.solved_rate(finished=4, solved=4) == 100
+        assert agg.solved_rate(finished=4, solved=0) == 0
 
 
 class TestCache:
@@ -122,35 +148,74 @@ class TestEndpoint:
         monkeypatch.setattr(daily_stats, "get_events_collection", lambda: coll)
         return coll
 
+    @staticmethod
+    def _day(d, started=0, lost=0, won=0):
+        """Docs for `started` players mid-round, `lost` who lost and `won` who won."""
+        docs, n = [], 0
+        for kind, count in (("start", started), ("lost", lost), ("won", won)):
+            for _ in range(count):
+                c = f"p{n}"
+                n += 1
+                docs.append(ev("daily_start", c, d=d))
+                if kind != "start":
+                    docs.append(ev("daily_finish", c, d=d, w=kind == "won", g=3))
+        return docs
+
     def test_shape_for_today(self, monkeypatch):
         today = main.game_today()
-        self._events(monkeypatch, [
-            ev("daily_start", "a", d=today), ev("daily_finish", "a", d=today, w=True, g=2),
-            ev("daily_start", "b", d=today),
-        ])
+        self._events(monkeypatch, self._day(today, started=4, lost=3, won=5))
         resp = client.get("/game/daily-stats")
         assert resp.status_code == 200
-        assert resp.json() == {"date": today, "players": 2, "solved": 1}
+        # The rate is over the 8 who finished, not all 12 players.
+        assert resp.json() == {"date": today, "players": 12, "finished": 8, "solved": 5, "solvedRate": 63}
 
     def test_past_date(self, monkeypatch):
-        self._events(monkeypatch, [ev("daily_start", "a", d="2026-01-05")])
+        self._events(monkeypatch, self._day("2026-01-05", lost=10))
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
         assert resp.status_code == 200
-        assert resp.json() == {"date": "2026-01-05", "players": 1, "solved": 0}
+        assert resp.json() == {"date": "2026-01-05", "players": 10, "finished": 10, "solved": 0, "solvedRate": 0}
+
+    def test_rate_is_null_until_someone_finishes(self, monkeypatch):
+        self._events(monkeypatch, self._day("2026-01-05", started=10))
+        body = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
+        assert body["players"] == 10
+        assert body["finished"] == 0
+        assert body["solvedRate"] is None
+
+    def test_below_the_minimum_every_count_is_null(self, monkeypatch):
+        self._events(monkeypatch, self._day("2026-01-05", started=2, won=7))
+        resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
+        assert resp.status_code == 200
+        assert resp.json() == {"date": "2026-01-05", "players": None, "finished": None, "solved": None,
+                               "solvedRate": None}
+
+    def test_minimum_is_configurable(self, monkeypatch):
+        self._events(monkeypatch, self._day("2026-01-05", won=2))
+        monkeypatch.setenv("DAILY_STATS_MIN_PLAYERS", "2")
+        config.reset_settings()
+        try:
+            body = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
+        finally:
+            monkeypatch.delenv("DAILY_STATS_MIN_PLAYERS")
+            config.reset_settings()
+        assert body["players"] == 2
+        assert body["solvedRate"] == 100
 
     def test_no_per_player_data_in_response(self, monkeypatch):
-        self._events(monkeypatch, [ev("daily_start", "secret-hash", d="2026-01-05")])
+        docs = self._day("2026-01-05", lost=10) + [ev("daily_start", "secret-hash", d="2026-01-05")]
+        self._events(monkeypatch, docs)
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
-        assert set(resp.json()) == {"date", "players", "solved"}
+        assert set(resp.json()) == {"date", "players", "finished", "solved", "solvedRate"}
         assert "secret-hash" not in resp.text
 
     def test_cached_between_requests(self, monkeypatch):
-        coll = self._events(monkeypatch, [ev("daily_start", "a", d="2026-01-05")])
+        coll = self._events(monkeypatch, self._day("2026-01-05", started=10))
         first = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
-        coll.docs.append(ev("daily_start", "b", d="2026-01-05"))
+        coll.docs.append(ev("daily_start", "late", d="2026-01-05"))
         second = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
-        assert first == second == {"date": "2026-01-05", "players": 1, "solved": 0}
-        assert len(coll.pipelines) == 2  # one players + one solvers query, once
+        assert first == second
+        assert first["players"] == 10
+        assert len(coll.pipelines) == 3  # players, finishers and solvers, once
 
     @pytest.mark.parametrize("value, message", [
         ("2026-02-30", "calendar"),
@@ -229,3 +294,17 @@ class TestTestCacheOverride:
     @pytest.mark.parametrize("path", ["render.yaml", "backend/Dockerfile"])
     def test_deploy_config_never_sets_it(self, path):
         assert "TEST_DAILY_STATS_CACHE_SECONDS" not in (REPO / path).read_text()
+
+
+class TestMinPlayersSetting:
+    def test_defaults_to_10(self):
+        assert load_settings({}).daily_stats_min_players == 10
+        assert load_settings(PROD).daily_stats_min_players == 10
+
+    def test_can_be_lowered(self):
+        assert load_settings({"DAILY_STATS_MIN_PLAYERS": "1"}).daily_stats_min_players == 1
+
+    @pytest.mark.parametrize("value", ["0", "-3", "ten"])
+    def test_rejects_bad_values(self, value):
+        with pytest.raises(ConfigError, match="DAILY_STATS_MIN_PLAYERS"):
+            load_settings({"DAILY_STATS_MIN_PLAYERS": value})
