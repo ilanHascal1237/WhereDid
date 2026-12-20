@@ -219,7 +219,13 @@ jobs:
                {"replies": [{"comment_id": <a comment_id from feedback.json threads>, "status": "fixed" or "declined", "commit": "<short SHA or empty>", "body": "<one or two sentences: what you changed, or why it isn't a problem>"}]}
                List only threads from feedback.json that you fixed or declined. The workflow posts these as replies.
             6. Finally, post one summary comment with `gh pr comment ${{ github.event.pull_request.number }} --body "..."`. Start it with "**AI review**", then give a one-line verdict and the list by priority, marking each item fixed (with its short commit SHA), declined (with the reason) or open. Answer each request there too.
+          # --setting-sources user: never load the repo's .claude/ (settings,
+          # hooks, agents) or CLAUDE.md, not even the base branch's copy that the
+          # action restores over the PR's. Their allow rules would widen
+          # --allowedTools, and the PR branch must never steer CI. See
+          # docs/ci-agents.md, "Guardrails".
           claude_args: >-
+            --setting-sources user
             --model ${{ vars.AI_REVIEW_MODEL || 'claude-sonnet-5-5' }}
             --max-turns 60
             --max-budget-usd ${{ vars.AI_REVIEW_MAX_USD || '2' }}
