@@ -17,7 +17,7 @@ from app.observability.middleware import printable  # noqa: E402
 load_dotenv()
 
 from app.config import ConfigError, get_settings  # noqa: E402
-from app.db import MongoDB, ensure_indexes, get_players_collection  # noqa: E402
+from app.db import MongoDB, get_players_collection  # noqa: E402
 from app.logging_config import configure_logging  # noqa: E402
 from app.ratelimit import client_ip  # noqa: E402
 from app.security import BodyLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402

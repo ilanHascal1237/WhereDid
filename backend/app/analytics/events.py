@@ -18,15 +18,12 @@ wrong-guess string) to respect Atlas M0's 512 MB:
     tr   tier            guess only, if the player document has a tier
     exp  expiry          TTL field (not set here; added by the writer)
 """
-import os
 import re
 from datetime import date, datetime, timedelta
 from typing import Any, Optional, Tuple
 
-try:
-    from zoneinfo import ZoneInfo
-except ImportError:  # pragma: no cover
-    ZoneInfo = None
+from app import testclock
+from app.config import get_settings
 
 CLIENT_EVENT_TYPES = {"daily_start", "daily_finish", "endless_end", "mascot_end"}
 SERVER_EVENT_TYPES = {"guess"}
@@ -56,15 +53,12 @@ class EventValidationError(ValueError):
 
 
 def today() -> date:
-    """Server's canonical 'today', honouring GAME_TZ when set (the same
-    variable the hosting plan recommends for the daily rollover)."""
-    tz_name = os.getenv("GAME_TZ")
-    if tz_name and ZoneInfo is not None:
-        try:
-            return datetime.now(ZoneInfo(tz_name)).date()
-        except Exception:
-            pass
-    return datetime.now().date()
+    """Server's canonical 'today': the same game day as game_today(), in
+    GAME_TZ (default America/New_York) and honouring the e2e test clock."""
+    override = testclock.current_override()
+    if override is not None:
+        return date.fromisoformat(override)
+    return datetime.now(get_settings().tz).date()
 
 
 def parse_date(value: str) -> date:

@@ -1,6 +1,8 @@
 from pydantic import BaseModel, Field
 from typing import Optional
 
+from app.roundtoken import MAX_TOKEN_LENGTH
+
 # Upper bounds on client-supplied strings. Generous for real input (the
 # longest college name is well under 100 characters; ids are 24-char
 # ObjectIds or short ESPN ids) but stop oversized bodies from being
@@ -8,8 +10,7 @@ from typing import Optional
 MAX_ID_LENGTH = 64
 MAX_GUESS_LENGTH = 100
 MAX_DIFFICULTY_LENGTH = 16
-# Real round tokens are ~150 characters (see app/roundtoken.py)
-MAX_TOKEN_LENGTH = 512
+# Round tokens (MAX_TOKEN_LENGTH) are capped in app/roundtoken.py.
 
 
 class GameGuess(BaseModel):

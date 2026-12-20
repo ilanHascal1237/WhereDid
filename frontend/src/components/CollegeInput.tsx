@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { gameService } from '../services/gameService'
+import { CollegeList, gameService } from '../services/gameService'
+import { matchColleges } from '../services/collegeMatch'
 
 interface CollegeInputProps {
   // Return false (or throw) to keep the typed text, e.g. when the request
@@ -23,15 +24,7 @@ const isTouch = () =>
 
 const normalize = (s: string) => s.trim().toLowerCase()
 
-/** Colleges containing `q` (already normalized), prefix matches first. */
-function matchColleges(colleges: string[], q: string): string[] {
-  if (!q) return []
-  const matches = colleges.filter((c) => c.toLowerCase().includes(q))
-  matches.sort(
-    (a, b) => Number(!a.toLowerCase().startsWith(q)) - Number(!b.toLowerCase().startsWith(q))
-  )
-  return matches.slice(0, isTouch() ? 5 : 8)
-}
+const suggestionLimit = () => (isTouch() ? 5 : 8)
 
 /** Wrap the matched part of a suggestion in <mark>. */
 function highlight(text: string, query: string) {
@@ -67,7 +60,7 @@ const CollegeInput: React.FC<CollegeInputProps> = ({
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [shaking, setShaking] = useState(false)
-  const allColleges = useRef<string[]>([])
+  const allColleges = useRef<CollegeList>({ colleges: [], aliases: {} })
   const inputRef = useRef<HTMLInputElement>(null)
   const listId = useId()
   const noticeId = useId()
@@ -89,7 +82,7 @@ const CollegeInput: React.FC<CollegeInputProps> = ({
         // rather than only after the next keystroke.
         const input = inputRef.current
         if (input && input.value && document.activeElement === input) {
-          setSuggestions(matchColleges(colleges, normalize(input.value)))
+          setSuggestions(matchColleges(colleges, normalize(input.value), suggestionLimit()))
         }
       })
       .catch((err) => console.error('Error loading college list', err))
@@ -138,7 +131,7 @@ const CollegeInput: React.FC<CollegeInputProps> = ({
     setInputValue(value)
     setNotice(null)
     setActive(-1)
-    setSuggestions(matchColleges(allColleges.current, normalize(value)))
+    setSuggestions(matchColleges(allColleges.current, normalize(value), suggestionLimit()))
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

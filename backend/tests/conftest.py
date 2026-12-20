@@ -33,6 +33,13 @@ from app import config, ratelimit, services  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def _no_known_colleges(monkeypatch):
+    """With no colleges loaded every guess counts, so tests that don't set
+    up a players collection never reach for MongoDB to check a guess."""
+    monkeypatch.setattr(services, "_load_known_forms", lambda: set())
+
+
+@pytest.fixture(autouse=True)
 def _reset_singletons():
     config.reset_settings()
     ratelimit.reset_guess_limiter()

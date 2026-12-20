@@ -4,8 +4,8 @@ from app import roundtoken
 from app.config import get_settings
 from app.roundtoken import DAILY, ENDLESS, MASCOT, RoundTokenError
 from app.services import (
-    GameService, MascotService, difficulty_rules, next_reset_at, public_college, public_player,
-    validate_challenge_date,
+    GameService, MascotService, difficulty_rules, is_known_college, next_reset_at, public_college,
+    public_player, validate_challenge_date,
 )
 from app.models import MAX_TOKEN_LENGTH, GuessResponse, GameGuess, MascotGuess
 from app.ratelimit import limit_guesses
@@ -28,6 +28,21 @@ def _parse_exclude(exclude: Optional[str]) -> list:
         return []
     ids = [i.strip() for i in exclude.split(",") if i.strip()]
     return ids[-MAX_EXCLUDE_IDS:]
+
+
+def _reject_unknown_college(guessed: str) -> None:
+    """422 for a guess that names no college we know, before it is counted.
+
+    A typo or junk text ("zzqx") shouldn't cost a guess or a life; the round
+    token is not advanced, so the player can just try again. An empty guess
+    is a skip and always goes through.
+    """
+    if guessed.strip() and not is_known_college(guessed):
+        raise HTTPException(
+            status_code=422,
+            detail=f"We don't know a college called '{guessed.strip()}'. "
+                   "Pick one from the suggestions.",
+        )
 
 
 def _verified(token: Optional[str]) -> roundtoken.Round:
@@ -151,12 +166,14 @@ def submit_guess(guess: GameGuess):
     response carries the updated `roundToken`, the `outcome` and, once the
     round is won or lost, the revealed `player`. Rejected with 403 for a
     missing/invalid/expired/other-round token and 409 once the round is over.
+    A guess that names no known college is rejected with 422 and not counted.
     """
     round_ = _verified(guess.round_token)
     _require(roundtoken.check_playable, round_, (DAILY, ENDLESS), guess.player_id)
+    _reject_unknown_college(guess.guessed_college)
 
     is_correct, player = GameService.check_guess(guess.player_id, guess.guessed_college)
-    analytics.record_guess(guess, is_correct, player)  # analytics
+    analytics.record_guess(guess, round_, is_correct, player)  # analytics
 
     if player is None:
         raise HTTPException(status_code=404, detail="Player not found")
@@ -189,15 +206,17 @@ def get_mascot_round(difficulty: str = "medium", exclude: Optional[str] = None):
 def submit_mascot_guess(guess: MascotGuess):
     """Guess which school a mascot belongs to. Each mascot round is a single
     guess, so the answer is always revealed (a skip is an empty guess).
-    `round_token` is required: 403 without a valid one, 409 once used."""
+    `round_token` is required: 403 without a valid one, 409 once used. A
+    guess that names no known college is rejected with 422 and not counted."""
     round_ = _verified(guess.round_token)
     _require(roundtoken.check_playable, round_, (MASCOT,), guess.college_id)
+    _reject_unknown_college(guess.guessed_college)
 
     # Judge by the clues actually shown (the token's difficulty, not the body's)
     is_correct, college = MascotService.check_guess(
         guess.college_id, guess.guessed_college, round_.difficulty
     )
-    analytics.record_mascot_guess(guess, is_correct, college)  # analytics
+    analytics.record_mascot_guess(guess, round_, is_correct, college)  # analytics
     if college is None:
         raise HTTPException(status_code=404, detail="College not found")
 

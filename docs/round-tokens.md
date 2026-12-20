@@ -15,7 +15,7 @@ and the server returns an updated token with each answer.
 | `GET /game/daily-challenge` | issues one (mode daily, max guesses from the difficulty) |
 | `GET /game/endless/next` | issues one (mode endless, 1 guess) |
 | `GET /game/mascot/next` | issues one (mode mascot, 1 guess) |
-| `POST /game/guess`, `POST /game/mascot/guess` | body field `round_token`; response `roundToken`, `outcome`, `guessesUsed`, `maxGuesses`, and the answer once `outcome` is `won` or `lost` |
+| `POST /game/guess`, `POST /game/mascot/guess` | body field `round_token`; response `roundToken`, `outcome`, `guessesUsed`, `maxGuesses`, and the answer once `outcome` is `won` or `lost`. A guess that names no known college gets a 422 and no new token, so it costs nothing |
 | `GET /game/reveal/{player_id}?round_token=…` | 403 unless the token is for that player and its outcome is `won` or `lost` |
 
 A token is `base64url(compact JSON) + "." + base64url(HMAC-SHA256)`. The HMAC
