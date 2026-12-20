@@ -22,6 +22,7 @@ from app.config import get_settings
 from app.db import ensure_indexes, ensure_indexes_once, get_players_collection
 from app.services import invalidate_college_cache
 from app.services.colors import college_colors
+from app.services.overrides import extra_aliases, fallback_conference
 from app.services.popularity import fetch_depth_ranks, popularity_fields
 
 logger = logging.getLogger(__name__)
@@ -192,13 +193,15 @@ def _build_player(athlete: dict, league: str, college_info: dict) -> dict:
 
     conferences = college_info.get("conferences", {})
     other_league = next(l for l in COLLEGE_SPORTS if l != league)
-    conference = conferences.get(league) or conferences.get(other_league)
+    conference = (conferences.get(league) or conferences.get(other_league)
+                  or fallback_conference(college.get("name")))
 
     aliases = {
         college.get("name"),
         college.get("shortName"),
         college.get("abbrev"),
         college_info.get("display_name"),
+        *extra_aliases(college.get("name")),
     }
 
     player = {

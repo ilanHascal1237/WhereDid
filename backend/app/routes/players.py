@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from app.db import get_players_collection
-from app.services import ACTIVE_ONLY, public_player
+from app.services import ACTIVE_ONLY, college_aliases_for_suggestions, public_player
 from bson.objectid import ObjectId
 
 router = APIRouter(prefix="/players", tags=["players"])
@@ -55,7 +55,9 @@ def get_colleges(q: Optional[str] = None):
     colleges = [c for c in colleges if isinstance(c, str) and c.strip()]
     # Optionally sort for consistent ordering
     colleges.sort()
-    return {"colleges": colleges}
+    # `aliases` maps other accepted names to a listed college ({"Mississippi":
+    # "Ole Miss"}) so type-ahead can suggest the school for either name.
+    return {"colleges": colleges, "aliases": college_aliases_for_suggestions(colleges)}
 
 
 @router.get("/{player_id}")
