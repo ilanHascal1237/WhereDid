@@ -6,6 +6,19 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
+## 2026-12-20 · #RELEASE · Players-today rules, Ole Miss and junk guesses, contrast fixes, review fixes, CLAUDE.md
+Merge commit: `TBD`
+
+- Game/API: "players today" follows the spec. The solve rate shows only after you finish, `GET /game/daily-stats` returns `null` counts below `DAILY_STATS_MIN_PLAYERS` (default 10), and the response is now `{date, players, finished, solved, solvedRate}` with the rate taken over finishers. (#70)
+- Game/API: "Mississippi" is accepted for Ole Miss (hand-kept `backend/app/services/overrides.py`, applied when a guess is checked and on new syncs), `/players/colleges` also returns `aliases`, and type-ahead matches through them. `/game/guess` and `/game/mascot/guess` answer 422 for a guess that names no known college, so it costs no guess or life. Temple falls back to "American Conference". (#72)
+- Game: the four WCAG AA contrast issues are fixed with new `--palette-*-strong` and `--state-*-fill` tokens, and `KNOWN_ISSUES` in the axe scan is now empty. (#69)
+- Game/Backend: fixes from the code review. Guess analytics take mode, date and difficulty from the verified round token, a past Daily always gets at least `ROUND_TTL`, one guess is in flight at a time in Endless and Mascot (no double Skip), admin polling ignores stale responses, and unused frontend helpers are removed. (#71, with a small shared round-check refactor in #65)
+- Tests: e2e test for the players-today line, using a test-only `TEST_DAILY_STATS_CACHE_SECONDS` that the API refuses in production (#66). New e2e tests for junk guesses and double Skip (#71, #72), and the AI test agent's saved-trace tests (#62).
+- CI: the AI reviewer can run pytest, Vitest and eslint, and the test agent no longer writes Playwright specs (#67). Both CI agents run with `--setting-sources user` so repo Claude config never reaches CI (#68).
+- Docs: root `CLAUDE.md` (#67), six project subagents in `.claude/agents/` (#64), checked-in `.claude/settings.json` that blocks merges, pushes to `main` and production access for local sessions (#68), release #60 backlog sync (#63), and updated README, design system, security, testing and observability docs.
+
+**Revert notes:** No new required env vars and no data migrations. Optional: `DAILY_STATS_MIN_PLAYERS` (default 10). `TEST_DAILY_STATS_CACHE_SECONDS` is test-only and must never be set on Render. No one-off scripts to run. The Ole Miss alias and the Temple fallback are applied at read and guess time, so nothing stored changes, and a code revert fully undoes them (new syncs after the release may store Temple's fallback conference, which is harmless). Players-today counting reads the existing `events` data, so reverting #70 restores the old counts. A revert of #71 does not fix events already logged with the old guessed mode or difficulty, which stay in `events` until they age out. Revert the frontend and API together: the old site against the new `daily-stats` shape hides the line, and the new site against the old API has no aliases.
+
 ## 2026-12-18 · #60 · Saved traces, AI test agent on Haiku, docs refresh
 Merge commit: `8019a06`
 
