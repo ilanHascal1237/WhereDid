@@ -17,13 +17,14 @@ from app.observability.middleware import printable  # noqa: E402
 load_dotenv()
 
 from app.config import ConfigError, get_settings  # noqa: E402
-from app.db import MongoDB, ensure_indexes, get_players_collection  # noqa: E402
+from app.db import MongoDB, get_players_collection  # noqa: E402
 from app.logging_config import configure_logging  # noqa: E402
 from app.ratelimit import client_ip  # noqa: E402
 from app.security import BodyLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
 from app.routes import game, players  # noqa: E402
 from app.services import espn, DataNotReadyError, InvalidInputError, game_today  # noqa: E402
 from app.testclock import TestGameDateMiddleware  # noqa: E402
+from app.analytics import daily_stats  # noqa: E402
 
 try:
     settings = get_settings()
@@ -96,6 +97,14 @@ if settings.allow_test_game_date:
     # production. Inside CORS, so its 400 for a bad date carries CORS headers.
     logger.warning("ALLOW_TEST_GAME_DATE is on: requests may set the game date with X-Test-Game-Date")
     app.add_middleware(TestGameDateMiddleware)
+
+if settings.test_daily_stats_cache_seconds is not None:
+    # End-to-end tests only; load_settings() refuses it in production.
+    logger.warning(
+        "TEST_DAILY_STATS_CACHE_SECONDS is on: /game/daily-stats caches each date for %s s",
+        settings.test_daily_stats_cache_seconds,
+    )
+    daily_stats.cache.set_test_ttl(settings.test_daily_stats_cache_seconds)
 
 # CORS origins come from CORS_ORIGINS / FRONTEND_URL (see app/config.py).
 # No cookies are used, so credentials are not allowed. Authorization is

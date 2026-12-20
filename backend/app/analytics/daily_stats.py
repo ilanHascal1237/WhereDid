@@ -1,9 +1,9 @@
 """Cached public Daily stats for ``GET /game/daily-stats``.
 
 The numbers come from the anonymous ``events`` collection (see store.py), so
-no new tracking is involved and the response carries only two counts. Each
-date's result is cached in this process for CACHE_SECONDS, so the endpoint
-costs at most one pair of small aggregations per date per minute however
+no new tracking is involved and the response carries only a few counts.
+Each date's result is cached in this process for CACHE_SECONDS, so the
+endpoint costs at most three small aggregations per date per minute however
 many page loads ask for it.
 """
 import threading
@@ -51,6 +51,16 @@ class DailyStatsCache:
                 while len(self._entries) > self.max_dates:
                     self._entries.popitem(last=False)
         return dict(stats)
+
+    def set_test_ttl(self, seconds: float) -> None:
+        """End-to-end tests only (TEST_DAILY_STATS_CACHE_SECONDS): shorten the
+        cache so a test sees a new finish. load_settings() refuses the setting
+        in production; this refuses too, as a second guard."""
+        from app.config import get_settings  # local import: keeps this module light for unit tests
+
+        if get_settings().is_production:
+            raise RuntimeError("The test daily-stats cache override must never run in production")
+        self.ttl = seconds
 
     def clear(self) -> None:
         with self._lock:

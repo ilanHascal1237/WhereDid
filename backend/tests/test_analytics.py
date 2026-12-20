@@ -214,35 +214,44 @@ class TestEventsEndpoint:
 # ---------------------------------------------------------------------------
 
 class TestHooks:
-    def setup_method(self):
-        hooks._daily_cache = {}
-        hooks._daily_cache_at = 0.0
+    @staticmethod
+    def _round(mode, difficulty="medium", day=None):
+        return SimpleNamespace(mode=mode, difficulty=difficulty, date=day)
 
-    def test_guess_on_daily_player_is_attributed_to_daily(self, monkeypatch):
+    def test_daily_guess_uses_the_round_date_and_difficulty(self, monkeypatch):
         pid = ObjectId()
-        challenges = FakeCollection([{"kind": "daily", "date": "2026-03-10", "player_id": str(pid)}])
         queued = []
-        monkeypatch.setattr(hooks, "get_daily_challenges_collection", lambda: challenges)
         monkeypatch.setattr(hooks.writer, "enqueue", lambda doc, **kw: queued.append(doc))
-        guess = SimpleNamespace(difficulty="medium", guessed_college="Kentucky")
-        hooks.record_guess(guess, False, {"_id": pid, "league": "NBA", "tier": "superstar"})
+        # The body's difficulty is client-controlled; the token's is what was judged.
+        guess = SimpleNamespace(difficulty="easy", guessed_college="Kentucky")
+        hooks.record_guess(guess, self._round("daily", "medium", "2026-03-10"), False,
+                           {"_id": pid, "league": "NBA", "tier": "superstar"})
         assert queued == [{"t": "guess", "m": "daily", "d": "2026-03-10", "ok": False, "df": "medium",
                            "lg": "NBA", "x": "kentucky", "p": str(pid), "tr": "superstar"}]
 
-    def test_other_players_are_endless(self, monkeypatch):
+    def test_endless_guess_on_a_daily_player_stays_endless(self, monkeypatch):
         queued = []
-        monkeypatch.setattr(hooks, "get_daily_challenges_collection", lambda: FakeCollection())
         monkeypatch.setattr(hooks.writer, "enqueue", lambda doc, **kw: queued.append(doc))
-        hooks.record_guess(SimpleNamespace(difficulty="easy", guessed_college="Duke"), True,
-                           {"_id": ObjectId(), "league": "NFL"})
-        assert queued[0]["m"] == "endless" and queued[0]["ok"] is True
+        hooks.record_guess(SimpleNamespace(difficulty="easy", guessed_college="Duke"),
+                           self._round("endless", "hard"), True, {"_id": ObjectId(), "league": "NFL"})
+        doc = queued[0]
+        assert doc["m"] == "endless" and doc["ok"] is True and doc["df"] == "hard"
+        assert "p" not in doc
+
+    def test_mascot_guess_uses_the_round_difficulty(self, monkeypatch):
+        queued = []
+        monkeypatch.setattr(hooks.writer, "enqueue", lambda doc, **kw: queued.append(doc))
+        hooks.record_mascot_guess(SimpleNamespace(difficulty="easy", guessed_college="x"),
+                                  self._round("mascot", "hard"), True, {"_id": "1"})
+        assert queued[0]["m"] == "mascot" and queued[0]["df"] == "hard"
 
     def test_hooks_never_raise(self, monkeypatch):
         def boom(*a, **k):
             raise RuntimeError("x")
         monkeypatch.setattr(hooks.writer, "enqueue", boom)
-        hooks.record_mascot_guess(SimpleNamespace(difficulty="hard", guessed_college="x"), False, {"_id": "1"})
-        hooks.record_guess(None, False, None)
+        hooks.record_mascot_guess(SimpleNamespace(difficulty="hard", guessed_college="x"),
+                                  self._round("mascot"), False, {"_id": "1"})
+        hooks.record_guess(None, None, False, None)
 
 
 # ---------------------------------------------------------------------------

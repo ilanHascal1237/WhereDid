@@ -116,8 +116,14 @@ const StreakGame: React.FC<StreakGameProps> = ({
     loadRound([])
   }
 
+  // One guess in flight at a time. Round tokens are stateless, so a second
+  // tap on Skip (or Skip during a typed guess) would otherwise be judged too
+  // and cost a second life.
+  const guessPending = useRef(false)
+
   const handleGuess = async (guess: string | null): Promise<boolean> => {
-    if (!round || phase !== 'playing') return false
+    if (!round || phase !== 'playing' || guessPending.current) return false
+    guessPending.current = true
     setGuessError(null)
     try {
       const res = await checkGuess(round, guess)
@@ -141,6 +147,8 @@ const StreakGame: React.FC<StreakGameProps> = ({
       console.error('Error submitting guess:', err)
       setGuessError(`${describeError(err, "Couldn't check that guess.").message} Try again.`)
       return false
+    } finally {
+      guessPending.current = false
     }
   }
 

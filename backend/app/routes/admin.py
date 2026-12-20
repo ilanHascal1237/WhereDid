@@ -279,4 +279,7 @@ def analytics(
         return aggregations.run(start, end, get_events_collection(), get_players_collection(),
                                 get_daily_challenges_collection(), min_plays=min_plays)
     except Exception as exc:
+        # Still a 503 for the dashboard, but logged, so a coding error in the
+        # aggregations doesn't pass for a database outage.
+        logger.exception("admin: analytics aggregation failed")
         raise HTTPException(status_code=503, detail=f"Analytics unavailable: {type(exc).__name__}")

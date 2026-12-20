@@ -18,25 +18,7 @@ import {
  * rule on specific elements, never a whole rule, so anything new still fails.
  * Remove an entry once it's fixed; the test then guards against regressions.
  */
-const KNOWN_ISSUES: { rule: string; html: RegExp; why: string }[] = [
-  {
-    rule: 'color-contrast',
-    html: /class="locked-note"/,
-    why: '--text-faint on the card: 2.6:1 light, 3.9:1 dark (needs 4.5:1 at 12px)',
-  },
-  {
-    rule: 'color-contrast',
-    html: /class="guess-text"|^<small>(Wrong|Correct)<\/small>$/,
-    why:
-      'guess rows: cream on brick #c1453a 4.3:1 (text) and 3.7:1 ("Wrong" at 90% opacity); ' +
-      '"Correct" on grass #3f9d5d 3.0:1',
-  },
-  {
-    rule: 'color-contrast',
-    html: /class="rung-number"/,
-    why: 'hint ladder numbers in the light theme: #5a6256 on #dfd9c6, 4.48:1',
-  },
-]
+const KNOWN_ISSUES: { rule: string; html: RegExp; why: string }[] = []
 
 /**
  * Put the page in a resting state before a contrast check. Buttons animate

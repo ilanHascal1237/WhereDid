@@ -122,7 +122,13 @@ jobs:
             4. Every test you keep must pass. If a test fails because the app looks wrong, not the test, leave that test out and report the bug instead.
             5. If the change is already well tested, or changes no code, add nothing.
             6. Do not commit or push. Finish with one comment, `gh pr comment ${{ github.event.pull_request.number }} --body "..."`, that starts with "**AI tests**" and lists the tests you added and any bugs you found.
+          # --setting-sources user: never load the repo's .claude/ (settings,
+          # hooks, agents) or CLAUDE.md, not even the base branch's copy that the
+          # action restores over the PR's. Their allow rules would widen
+          # --allowedTools, and the PR branch must never steer CI. See
+          # docs/ci-agents.md, "Guardrails".
           claude_args: >-
+            --setting-sources user
             --model ${{ vars.AI_TESTS_MODEL || 'claude-haiku-5-5' }}
             --max-turns 60
             --max-budget-usd ${{ vars.AI_TESTS_MAX_USD || '5' }}

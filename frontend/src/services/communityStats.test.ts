@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { formatCommunityStats, parseCommunityStats, solvedPercent } from './communityStats'
+import { formatCommunityStats, parseCommunityStats } from './communityStats'
+
+const API = { date: '2026-12-18', players: 1204, finished: 1010, solved: 626, solvedRate: 62 }
 
 describe('parseCommunityStats', () => {
   it('accepts the API shape', () => {
-    expect(parseCommunityStats({ date: '2026-12-18', players: 1204, solved: 746 })).toEqual({
+    expect(parseCommunityStats(API)).toEqual({ date: '2026-12-18', players: 1204, solvedRate: 62 })
+  })
+
+  it('keeps a null rate (nobody has finished yet)', () => {
+    expect(parseCommunityStats({ ...API, finished: 0, solved: 0, solvedRate: null })).toEqual({
       date: '2026-12-18',
       players: 1204,
-      solved: 746,
+      solvedRate: null,
     })
   })
 
-  it('caps solved at players', () => {
-    expect(parseCommunityStats({ date: '2026-12-18', players: 2, solved: 5 })?.solved).toBe(2)
+  it('is null below the server minimum, where every count is null', () => {
+    expect(
+      parseCommunityStats({ date: '2026-12-18', players: null, finished: null, solved: null, solvedRate: null })
+    ).toBeNull()
   })
 
   it.each([
@@ -19,49 +27,49 @@ describe('parseCommunityStats', () => {
     undefined,
     'nope',
     {},
-    { date: '2026-12-18', players: '3', solved: 1 },
-    { date: '2026-12-18', players: 3, solved: -1 },
-    { date: '2026-12-18', players: 1.5, solved: 1 },
-    { date: '12/18/2026', players: 3, solved: 1 },
-    { players: 3, solved: 1 },
+    { ...API, players: '3' },
+    { ...API, players: 0 },
+    { ...API, players: 1.5 },
+    { ...API, solvedRate: -1 },
+    { ...API, solvedRate: 101 },
+    { ...API, solvedRate: 62.5 },
+    { ...API, solvedRate: undefined },
+    { ...API, date: '12/18/2026' },
+    { players: 3, solvedRate: 10 },
+    // The old response (solved ÷ players, no minimum) isn't shown.
+    { date: '2026-12-18', players: 3, solved: 1 },
   ])('rejects %j', (data) => {
     expect(parseCommunityStats(data)).toBeNull()
   })
 })
 
-describe('solvedPercent', () => {
-  it('rounds to a whole percent', () => {
-    expect(solvedPercent({ players: 1204, solved: 746 })).toBe(62)
-    expect(solvedPercent({ players: 3, solved: 2 })).toBe(67)
-  })
-
-  it('is 0 with no players', () => {
-    expect(solvedPercent({ players: 0, solved: 0 })).toBe(0)
-  })
-
-  it("never rounds a solver down to 0% or a miss up to 100%", () => {
-    expect(solvedPercent({ players: 1000, solved: 1 })).toBe(1)
-    expect(solvedPercent({ players: 1000, solved: 999 })).toBe(99)
-    expect(solvedPercent({ players: 4, solved: 4 })).toBe(100)
-    expect(solvedPercent({ players: 4, solved: 0 })).toBe(0)
-  })
-})
-
 describe('formatCommunityStats', () => {
-  it('formats the backlog example', () => {
-    expect(formatCommunityStats({ date: '2026-12-18', players: 1204, solved: 746 })).toBe(
-      '1,204 players today · 62% solved'
+  const stats = { date: '2026-12-18', players: 1204, solvedRate: 62 }
+
+  it('shows the count and the rate once the player has played', () => {
+    expect(formatCommunityStats(stats, true)).toBe('1,204 players today · 62% solved')
+  })
+
+  it('hides the rate while the player is still playing', () => {
+    expect(formatCommunityStats(stats, false)).toBe('1,204 players today')
+  })
+
+  it('shows only the count when nobody has finished yet', () => {
+    expect(formatCommunityStats({ ...stats, solvedRate: null }, true)).toBe('1,204 players today')
+  })
+
+  it('shows a 0% day as is', () => {
+    expect(formatCommunityStats({ ...stats, solvedRate: 0 }, true)).toBe('1,204 players today · 0% solved')
+  })
+
+  it('uses the singular for one player (if the server minimum is lowered)', () => {
+    expect(formatCommunityStats({ date: '2026-12-18', players: 1, solvedRate: 100 }, true)).toBe(
+      '1 player today · 100% solved'
     )
   })
 
-  it('uses the singular for one player', () => {
-    expect(formatCommunityStats({ date: '2026-12-18', players: 1, solved: 0 })).toBe(
-      '1 player today · 0% solved'
-    )
-  })
-
-  it('shows nothing before anyone has played or without data', () => {
-    expect(formatCommunityStats({ date: '2026-12-18', players: 0, solved: 0 })).toBeNull()
-    expect(formatCommunityStats(null)).toBeNull()
+  it('shows nothing without data', () => {
+    expect(formatCommunityStats(null, true)).toBeNull()
+    expect(formatCommunityStats(null, false)).toBeNull()
   })
 })

@@ -46,12 +46,6 @@ _Last updated: 2026-12-18._
 
 ## P2: next (accessibility, testing, player-facing features)
 
-- [ ] **E2E test for the "players today" line.** `GET /game/daily-stats` and the line on the Daily screen and result ticket are in (pytest and Vitest cover the aggregation, cache, date rules and formatting). Still missing: a Playwright test that the count appears and goes up after a new player finishes. The server caches each date for 60 s (`CACHE_SECONDS` in `backend/app/analytics/daily_stats.py`), so the test needs a way to shorten that for the e2e API, such as an env override.
-- [ ] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Each needs a palette decision, so show the proposed colors before changing anything. They're tracked in `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts`, and any *new* violation still fails the test. Remove entries there as they're fixed.
-  - Wrong-guess rows: cream on brick `#c1453a` (4.3:1; the "Wrong" label at 90% opacity is 3.7:1).
-  - "Correct" label on grass `#3f9d5d` (3.0:1).
-  - `.locked-note` ("Difficulty is locked…") in `--text-faint` (2.6:1 light, 3.9:1 dark).
-  - Hint rung numbers in the light theme (4.48:1).
 - [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
@@ -60,6 +54,8 @@ _Last updated: 2026-12-18._
 - [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
 - [ ] **Consider making `Claude review` a required check** (not the `AI tests / ...` checks, which only run when code changed). It has run on release PRs #38, #40, #49, #55 and #60 without false alarms. The cost review is done (2026-12-18): about $0.15–0.25 per release, far under the caps; the test agent runs on Haiku 5.5 since release #60, and the review stays on Sonnet (see `docs/ci-agents.md`, "Cost").
+- [ ] **Add a `CLAUDE.md` and trim the subagent prompts.** The project subagents in `.claude/agents/` (backend-engineer, frontend-engineer, test-engineer, security-reviewer, release-manager, docs-keeper) each repeat some project basics: the stack, branch rules (`maxbranch`, "anything merged into `main` deploys"), commands and the "read first" docs. The CI agent prompts in `ai-review.yml` and `ai-tests.yml` repeat them too. Put the shared part in a root `CLAUDE.md`, which every session and subagent loads, then cut each agent prompt down to its own role. CI checks out the PR head, so a PR could plant its own `CLAUDE.md`, `.claude/settings.json` or agent files: CI must load them from the base ref or run with `--setting-sources` that leaves out `project`, never from the head.
+- [ ] **Tune the subagents after their first trial run** (2026-12-20, all six loaded and did sensible read-only work). To fix: (1) backend-engineer and test-engineer were handed a task that #66 had already finished; their prompts say to read the backlog item, but should also say to check the code and `git log` first. (2) security-reviewer is "read-only" only by instruction, since it has Bash; `.claude/settings.json` (#68) now blocks merges and pushes to `main`, but consider narrowing this agent further. (3) Nobody could run pytest in a fresh cloud session (backend deps not installed); add a setup note or a SessionStart hook. Then run test-engineer, security-reviewer and release-manager on the next real feature and release PR.
 - [ ] **Turn on the React Compiler lint rules** from `eslint-plugin-react-hooks` 7 (`refs`, `set-state-in-effect`, `purity`). The ESLint 10 upgrade (2026-12-15) kept only the two hooks rules used before. The full preset flags 12 spots (latest-callback refs set during render, setState at the start of effects) in `App.tsx`, `CollegeInput.tsx`, `ErrorState.tsx`, `StreakGame.tsx`, `GamePage.tsx`, `admin/LogsTab.tsx` and `admin/hooks.ts`. They're style, not bugs, but fixing them changes hook behaviour, so do it in its own PR.
 
 ## P3: later (nice to have)
@@ -72,6 +68,9 @@ _Last updated: 2026-12-18._
   - a player card with headshot and "QB · #15 · Chiefs" before the guess
   - a tier badge in Endless
   - "Did you know" facts on reveal
+- [ ] **Fix the drift in `docs/architecture.md`** found by the docs-keeper trial (2026-12-20): `main.py` is `backend/main.py`; the admin node lacks `GET /admin/traces/{trace_id}`; `analytics/ratelimit.py` and `observability/persist.py` are missing from the layering diagram; the `helpers` node mislabels `validate_challenge_date` as answer normalization; and `serverDate.ts` asks for the game date once per game day per session, not per tab.
+- [ ] **List the subagents in the docs.** Add the roster and when to use each to `docs/README.md` (or a short `docs/agents.md`) and point to it from `docs/ci-agents.md`, which covers only the CI agents today.
+- [ ] **Decide whether the CI agents should share the subagent definitions.** `ai-review.yml` and `ai-tests.yml` carry their own prompts. Once the `security-reviewer` and `test-engineer` prompts have settled, consider loading them in CI instead, so local and CI reviews follow the same rules. Keep the CI prompts' untrusted-input guardrails either way. Load them from the base ref, not the PR head (see the `CLAUDE.md` item).
 - [ ] **Coverage reports.** Publish pytest and vitest coverage on PRs and track the trend; don't block on a threshold at first.
 - [ ] **Skip e2e on docs-only PRs (optional).** Measured on 2026-12-16: CI isn't slow. Jobs start within seconds, caches hit, jobs already run in parallel, and push to all checks green takes about 2 minutes (63 s without e2e). Skipping e2e when only `docs/` or `*.md` changed would save about 55 s per docs PR. It can't be a `paths:` filter, because `Playwright (Chromium)` is a required check and would stay pending; it needs a first step in the job that checks the changed files and exits early with success. Small gain, so only if docs PRs start to feel slow.
 - [ ] **Performance and accessibility budgets.** Lighthouse CI on the built site (bundle size, load time, accessibility score), as a warning first.
@@ -79,6 +78,14 @@ _Last updated: 2026-12-18._
 - [ ] **Release tags.** `CHANGELOG.md` (one entry per merge into `main`, with revert notes) and the "How to roll back" section of `docs/deploy.md` exist since 2026-12-16. Left: tag each release on merge (e.g. `v2026.12.16`, or `-2` for a second release that day) and create a GitHub Release from the changelog entry, so every deploy has a name. Could be a small workflow on push to `main`.
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
 - [ ] **[YOU] Repair the local dev setup.** `backend/venv` is broken (built for Python 3.13; `pydantic_core` won't import), so local pytest and e2e need another Python (`E2E_PYTHON=...`). Rebuild it with the Python version in `backend/Dockerfile`. The shell's default `node` is 20.11, but the tooling needs 20.19+ (`nvm use 20.20.2`).
+- [ ] **Leftovers from the 2026-12-20 code review** (small, none affect players much):
+  - Daily: if the quiet first load fails while an old cached board shows, there's no error and no retry until the countdown wraps. Reuse the rollover retry loop (`GamePage.tsx`).
+  - `wheredid:sent:daily_*:<date>` analytics flags are never pruned, about 2 localStorage keys a day (`services/analytics.ts`).
+  - With the "system" theme, the toggle icon doesn't follow an OS theme change; listen to `matchMedia` `change` (`App.tsx`).
+  - Duplicates to fold into one export: `DIFFICULTY_LABEL` (`GamePage.tsx`, `stats.ts`), league options (`EndlessPage.tsx`, `InfoDialog.tsx`), the Intl `formatToParts` parsing (`time.ts`, `serverDate.ts`).
+  - Two unrelated backend classes named `RateLimiter` (`app/ratelimit.py` fixed window, `app/analytics/ratelimit.py` token bucket); rename one.
+  - **[YOU]** `.claude/settings.json`: add `Bash(*playwright.smoke.config*)` to "ask", since `npx playwright test *` lets the production smoke run through without a prompt (security.md R12). Agents can't edit that file.
+  - `docs/backups.md` names the Atlas host and backup user in the Keychain one-liner. Low risk while the password is long and random (R6); swap in placeholders if you'd rather not publish them.
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
 - [ ] **Refresh the README screenshots after UI changes** with `cd frontend && npm run screenshots` (see `docs/testing.md`, Screenshots). They show the real daily player, so commit them after that day's rollover to avoid spoiling the answer.
 
