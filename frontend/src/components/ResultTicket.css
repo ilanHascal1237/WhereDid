@@ -109,13 +109,13 @@
   border-radius: var(--radius-sm);
 }
 .trail .wrong {
-  background: var(--state-wrong-bg);
+  background: var(--state-wrong-fill);
 }
 .trail .close {
-  background: var(--state-close-bg);
+  background: var(--state-close-fill);
 }
 .trail .correct {
-  background: var(--state-correct-bg);
+  background: var(--state-correct-fill);
 }
 .trail .empty {
   border: 1.5px dashed var(--empty-slot);
