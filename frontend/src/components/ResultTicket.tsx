@@ -30,6 +30,8 @@ interface ResultTicketProps {
   timeZone?: string
   // Extra content under the answer (e.g. a "did you know" line later).
   extra?: React.ReactNode
+  // Under the countdown, e.g. the "remind me" offer.
+  afterCountdown?: React.ReactNode
   actions?: React.ReactNode
   // Move focus (and scroll) to the ticket when it appears mid-session, so
   // keyboard and screen-reader users land on the result.
@@ -62,6 +64,7 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
   resetAt,
   timeZone,
   extra,
+  afterCountdown,
   actions,
   focusOnMount = false,
 }) => {
@@ -176,6 +179,7 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
           timeZone={timeZone}
           onComplete={onNewPuzzle}
         />
+        {afterCountdown}
 
         <button type="button" className="copy-button" onClick={copy}>
           Copy result

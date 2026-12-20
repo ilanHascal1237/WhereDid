@@ -21,6 +21,7 @@ Steps marked **[YOU]** need a person signed in to a provider dashboard, or a dec
 | `.github/dependabot.yml` | Weekly pip, npm and Docker base-image update PRs, monthly GitHub Actions updates, all targeting `maxbranch` |
 | `.github/workflows/docker.yml` | On push and PR to `main` / `maxbranch`: builds `backend/Dockerfile`, starts it like Render does and checks `/health` (required), and scans it with Trivy (report only) |
 | `.github/workflows/codeql.yml` | CodeQL security analysis (Python, JavaScript/TypeScript) on push, PR and weekly. CI also runs `pip-audit` and `npm audit` |
+| `.github/workflows/push-reminders.yml` | Hourly: asks the API to send the daily reminder push to whoever is due ([push-notifications.md](push-notifications.md)). Needs the `PUSH_CRON_TOKEN` secret; without it, it only prints a notice |
 | `.github/workflows/pages-deploy.yml` | After CI, CodeQL and Docker image finish on a push to `main`: calls the Cloudflare Pages deploy hook once all the required checks on that commit have passed (section 4, "Gated production deploys"). Needs the `PAGES_DEPLOY_HOOK_URL` secret; without it, it only prints a notice |
 | `frontend/public/_headers` | Security headers for Cloudflare Pages, including the Content-Security-Policy (see [security.md](security.md#frontend-headers)) |
 | `frontend/.env.example` | Documents `VITE_API_URL`, the only frontend build variable |
@@ -115,6 +116,9 @@ MONGODB_URL='mongodb+srv://...' python scripts/sync_players.py
 | `ADMIN_TOKEN` | a long random value | **[YOU]** in the Render prompt (secret) |
 | `ANALYTICS_SALT` | random | generated once by Render (`generateValue`) |
 | `ROUND_TOKEN_SECRET` | random | generated once by Render (`generateValue`); must stay stable (see [round-tokens.md](round-tokens.md)) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | from `backend/scripts/generate_vapid_keys.py`, generated once | **[YOU]** (secret). Turns on the daily reminder push; see [push-notifications.md](push-notifications.md) |
+| `VAPID_SUBJECT` | `https://wheredid.pages.dev` | `render.yaml` |
+| `PUSH_CRON_TOKEN` | a long random value, also a GitHub Actions secret | **[YOU]** (secret). Lets `push-reminders.yml` call `POST /push/send-due` |
 
 To change one of the non-secret values, edit `render.yaml` and push to `main`. Values defined in the Blueprint can be overwritten by the next Blueprint sync, so don't change them only in the dashboard. Optional extras like `LOG_LEVEL` are described in `backend/.env.example`.
 

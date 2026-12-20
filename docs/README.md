@@ -18,5 +18,6 @@ The code diagrams (architecture, state, sequence) reflect the current code; upda
 - [testing.md](testing.md) — unit tests and the Playwright end-to-end suite: running it, seed data, debugging with the trace viewer, and regenerating the README screenshots
 - [ci-agents.md](ci-agents.md) — the AI review-and-fix and test agents on PRs into main: when they run, where fixes go, guardrails, switches, cost and turning them off
 - [observability.md](observability.md) — the owner-only admin view, request logs, metrics, traces and gameplay analytics
+- [push-notifications.md](push-notifications.md) — opt-in daily reminder push: the plan, how it works, owner setup (VAPID keys, scheduler token) and what to try on real phones
 - [gameplay.md](gameplay.md) — popularity score, tiers and how each mode picks players
 - [design-system.md](design-system.md) — colors, type, spacing and components used by the frontend

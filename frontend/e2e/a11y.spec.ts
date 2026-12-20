@@ -87,6 +87,32 @@ for (const theme of ['light', 'dark'] as const) {
       await expectNoSeriousViolations(page, 'Endless feedback')
     })
 
+    test('Reminders dialog', async ({ page, context }) => {
+      // The headless shell always reports "denied"; the switch needs "granted".
+      await context.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' })
+      })
+      await page.goto('/')
+      await page.getByRole('button', { name: 'Daily reminder' }).click()
+      await expect(page.getByRole('switch', { name: 'Daily reminder' })).toBeEnabled()
+      await expectNoSeriousViolations(page, 'Reminders dialog')
+    })
+
+    test.describe('on iPhone', () => {
+      test.use({
+        hasTouch: true,
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+      })
+
+      test('Add to Home Screen steps', async ({ page }) => {
+        await page.goto('/')
+        await page.getByRole('button', { name: 'Daily reminder' }).click()
+        await expect(page.getByRole('heading', { name: 'First, add WhereDid to your Home Screen' })).toBeVisible()
+        await expectNoSeriousViolations(page, 'Reminders dialog on iPhone')
+      })
+    })
+
     test('Mascot round', async ({ page }) => {
       await page.goto('/')
       await switchMode(page, 'Mascot')

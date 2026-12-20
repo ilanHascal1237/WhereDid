@@ -10,3 +10,6 @@ python-dotenv==1.2.4
 pydantic==2.14.4
 # IANA time zone data for zoneinfo (GAME_TZ); slim images don't ship it
 tzdata==2026.6
+# Web Push: VAPID signing (ES256) and payload encryption (RFC 8291) for the
+# daily reminder (app/push). Used directly, no web-push wrapper library.
+cryptography==51.0.1

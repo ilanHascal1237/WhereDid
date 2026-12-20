@@ -9,6 +9,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="A daily guessing game: where did this NBA or NFL player go to college?" />
     <meta name="theme-color" content="#142b22" />
+    <!-- Installable app (Add to Home Screen / Install app) and push
+         notifications: see docs/push-notifications.md. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="WhereDid" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <script>
       // Apply a saved light/dark choice before first paint (see services/theme.ts).
       try {

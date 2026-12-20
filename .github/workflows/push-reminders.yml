@@ -1,0 +1,57 @@
+name: Daily reminder push
+
+# Sends the opt-in daily reminder notifications. Once an hour it asks the
+# production API to send to every subscriber whose local reminder time has
+# come (9 AM by default) and who hasn't played or been reminded today. The
+# API does all the work and decides who is due; sending twice in an hour is
+# harmless (one reminder per player per Daily). See
+# docs/push-notifications.md.
+#
+# Needs the PUSH_CRON_TOKEN repository secret, the same value as the
+# PUSH_CRON_TOKEN env var on Render. Without it the job only prints a notice.
+#
+# GitHub may start scheduled runs late (often 5-15 minutes, more when its
+# queue is busy) and skips them entirely on repos with no activity for 60
+# days. Late is fine: the API's window runs until 10 PM local time.
+
+on:
+  schedule:
+    # Minute 7 of every hour, off the busy top of the hour.
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  API_URL: https://wheredid-api.onrender.com
+
+jobs:
+  send:
+    name: Send due reminders
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: push-reminders
+      cancel-in-progress: false
+    steps:
+      - name: Ask the API to send due reminders
+        env:
+          PUSH_CRON_TOKEN: ${{ secrets.PUSH_CRON_TOKEN }}
+        run: |
+          if [ -z "$PUSH_CRON_TOKEN" ]; then
+            echo "::notice::PUSH_CRON_TOKEN is not set, so no reminders were sent. See docs/push-notifications.md."
+            exit 0
+          fi
+          # Retries cover a cold start (free Render instance asleep) and
+          # brief 5xx; 4xx (bad token, push not configured) fail at once.
+          status=$(curl -sS -o response.json -w '%{http_code}' \
+            --retry 4 --retry-delay 20 --retry-all-errors --max-time 120 \
+            -X POST "$API_URL/push/send-due" \
+            -H "Authorization: Bearer $PUSH_CRON_TOKEN") || true
+          cat response.json; echo
+          case "$status" in
+            200) ;;
+            404) echo "::error::The API answered 404: VAPID keys or PUSH_CRON_TOKEN are not set on Render."; exit 1 ;;
+            401) echo "::error::The API rejected the token: PUSH_CRON_TOKEN differs between GitHub and Render."; exit 1 ;;
+            *) echo "::error::The API answered HTTP $status."; exit 1 ;;
+          esac
