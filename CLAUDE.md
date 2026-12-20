@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Shared instructions for every Claude that works on this repo: local Claude Code sessions, the subagents in `.claude/agents/`, and the CI agents in `ai-review.yml` and `ai-tests.yml`.
+Shared instructions for every Claude that works on this repo: local Claude Code sessions and the subagents in `.claude/agents/`. The CI agents in `ai-review.yml` and `ai-tests.yml` don't load it (they run with `--setting-sources user`, see [docs/ci-agents.md](docs/ci-agents.md)), but the reviewer reads it as one of the convention docs, so keep it in step with their prompts.
 
 ## What this is
 
