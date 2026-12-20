@@ -170,10 +170,9 @@ def submit_guess(guess: GameGuess):
     """
     round_ = _verified(guess.round_token)
     _require(roundtoken.check_playable, round_, (DAILY, ENDLESS), guess.player_id)
+    _reject_unknown_college(guess.guessed_college)
 
     is_correct, player = GameService.check_guess(guess.player_id, guess.guessed_college)
-    if player is not None and not is_correct:
-        _reject_unknown_college(guess.guessed_college)
     analytics.record_guess(guess, is_correct, player)  # analytics
 
     if player is None:
@@ -211,13 +210,12 @@ def submit_mascot_guess(guess: MascotGuess):
     guess that names no known college is rejected with 422 and not counted."""
     round_ = _verified(guess.round_token)
     _require(roundtoken.check_playable, round_, (MASCOT,), guess.college_id)
+    _reject_unknown_college(guess.guessed_college)
 
     # Judge by the clues actually shown (the token's difficulty, not the body's)
     is_correct, college = MascotService.check_guess(
         guess.college_id, guess.guessed_college, round_.difficulty
     )
-    if college is not None and not is_correct:
-        _reject_unknown_college(guess.guessed_college)
     analytics.record_mascot_guess(guess, is_correct, college)  # analytics
     if college is None:
         raise HTTPException(status_code=404, detail="College not found")
