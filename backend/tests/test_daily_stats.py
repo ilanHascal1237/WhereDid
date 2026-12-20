@@ -182,12 +182,23 @@ class TestEndpoint:
         assert body["finished"] == 0
         assert body["solvedRate"] is None
 
-    def test_below_the_minimum_every_count_is_null(self, monkeypatch):
+    def test_below_the_minimum_only_the_rate_is_hidden(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", started=2, won=7))
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
         assert resp.status_code == 200
-        assert resp.json() == {"date": "2026-01-05", "players": None, "finished": None, "solved": None,
+        assert resp.json() == {"date": "2026-01-05", "players": 9, "finished": None, "solved": None,
                                "solvedRate": None}
+
+    def test_one_player_is_counted(self, monkeypatch):
+        self._events(monkeypatch, self._day("2026-01-05", won=1))
+        body = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
+        assert body["players"] == 1
+        assert body["solvedRate"] is None
+
+    def test_empty_day_is_zero(self, monkeypatch):
+        self._events(monkeypatch, [])
+        body = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
+        assert body["players"] == 0
 
     def test_minimum_is_configurable(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", won=2))

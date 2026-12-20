@@ -61,8 +61,8 @@ export const gameService = {
    * is, so a board on a day the server doesn't serve yet (clock skew around
    * the rollover) gets the server's day back instead of a 400; callers
    * compare `date` with the board's. Null if the response isn't the
-   * expected shape or there's nothing to show yet (the server nulls the
-   * counts below its minimum of 10 players).
+   * expected shape or nobody has played yet. Below 10 players the count
+   * comes without a solve rate.
    */
   getDailyStats: async (): Promise<CommunityStats | null> => {
     const response = await api.get('/game/daily-stats')

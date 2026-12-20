@@ -16,10 +16,14 @@ describe('parseCommunityStats', () => {
     })
   })
 
-  it('is null below the server minimum, where every count is null', () => {
+  it('keeps a small count, which comes without a rate below the server minimum', () => {
     expect(
-      parseCommunityStats({ date: '2026-12-18', players: null, finished: null, solved: null, solvedRate: null })
-    ).toBeNull()
+      parseCommunityStats({ date: '2026-12-18', players: 3, finished: null, solved: null, solvedRate: null })
+    ).toEqual({ date: '2026-12-18', players: 3, solvedRate: null })
+  })
+
+  it('is null before anyone has played', () => {
+    expect(parseCommunityStats({ ...API, players: 0, finished: 0, solved: 0, solvedRate: null })).toBeNull()
   })
 
   it.each([
@@ -62,7 +66,11 @@ describe('formatCommunityStats', () => {
     expect(formatCommunityStats({ ...stats, solvedRate: 0 }, true)).toBe('1,204 players today · 0% solved')
   })
 
-  it('uses the singular for one player (if the server minimum is lowered)', () => {
+  it('shows one player without a rate', () => {
+    expect(formatCommunityStats({ date: '2026-12-18', players: 1, solvedRate: null }, true)).toBe('1 player today')
+  })
+
+  it('uses the singular with a rate too (if the server minimum is lowered)', () => {
     expect(formatCommunityStats({ date: '2026-12-18', players: 1, solvedRate: 100 }, true)).toBe(
       '1 player today · 100% solved'
     )

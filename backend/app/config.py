@@ -75,9 +75,10 @@ class Settings:
     # end-to-end test can see the count go up. None keeps the default.
     # Refused in production.
     test_daily_stats_cache_seconds: Optional[float] = None
-    # GET /game/daily-stats returns null counts below this many players, so
-    # a near-empty day doesn't read as broken ("2 players today · 50%
-    # solved") or as one person's result. End-to-end tests lower it.
+    # GET /game/daily-stats leaves out the solve rate (finished, solved and
+    # solvedRate are null) below this many players, so a near-empty day
+    # doesn't read as one person's result. The player count always shows.
+    # End-to-end tests lower it.
     daily_stats_min_players: int = 10
 
     @property
