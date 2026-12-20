@@ -16,10 +16,13 @@ import { VAPID_PUBLIC_KEY } from './env'
  * service worker), the Reminders switch, iPhone Add to Home Screen steps,
  * and the offer under the Daily result.
  *
- * Headless Chromium has no connection to a real push service, so
- * PushManager is replaced with a stand-in that hands out a subscription on
- * a fake FCM endpoint with real P-256 keys (the API validates them). The
- * API stores it like any other; nothing is ever sent to a push service.
+ * Headless Chromium has no connection to a real push service, and the
+ * headless shell CI uses always reports notification permission as
+ * "denied", even after grantPermissions(). So PushManager is replaced with
+ * a stand-in that hands out a subscription on a fake FCM endpoint with real
+ * P-256 keys (the API validates them), and Notification.permission reads
+ * "granted". The API stores the subscription like any other; nothing is
+ * ever sent to a push service.
  * Delivery itself is covered by backend/tests/test_push.py.
  */
 
@@ -35,8 +38,12 @@ function subscriptionKeys() {
   }
 }
 
-/** Stand-in PushManager. The subscription survives reloads (localStorage). */
+/**
+ * Stand-in PushManager, with notification permission already granted. The
+ * subscription survives reloads (localStorage).
+ */
 async function stubPushService(context: BrowserContext) {
+  await context.addInitScript(grantNotifications)
   await context.addInitScript((keys) => {
     const KEY = 'e2e:push-subscription'
     const make = (endpoint: string, appKey: string | null) => ({
@@ -66,6 +73,12 @@ async function stubPushService(context: BrowserContext) {
       return make(endpoint, appKey) as unknown as PushSubscription
     }
   }, subscriptionKeys())
+}
+
+/** Notification permission reads "granted" (the headless shell can't grant it). */
+function grantNotifications() {
+  Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' })
+  Notification.requestPermission = async () => 'granted'
 }
 
 const isPush = (path: string) => (r: Request) =>
@@ -107,7 +120,6 @@ test.describe('Installable app', () => {
 
 test.describe('Reminders switch', () => {
   test.beforeEach(async ({ context }) => {
-    await context.grantPermissions(['notifications'])
     await stubPushService(context)
   })
 
@@ -178,9 +190,9 @@ test.describe('Reminders switch', () => {
   })
 
   test('blocked notifications explain how to allow them', async ({ page, context }) => {
-    await context.clearPermissions()
+    // Registered after the stub's "granted", so this one wins.
     await context.addInitScript(() => {
-      Object.defineProperty(Notification, 'permission', { get: () => 'denied' })
+      Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' })
     })
     await openReminders(page)
     await expect(dialog(page).getByText('Notifications are blocked for WhereDid')).toBeVisible()
@@ -190,8 +202,6 @@ test.describe('Reminders switch', () => {
 
 test.describe('Remind me offer under the Daily result', () => {
   test.beforeEach(async ({ context }) => {
-    // Headless Chromium answers "denied" unless granted.
-    await context.grantPermissions(['notifications'])
     await stubPushService(context)
   })
 

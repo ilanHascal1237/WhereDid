@@ -88,7 +88,10 @@ for (const theme of ['light', 'dark'] as const) {
     })
 
     test('Reminders dialog', async ({ page, context }) => {
-      await context.grantPermissions(['notifications'])
+      // The headless shell always reports "denied"; the switch needs "granted".
+      await context.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' })
+      })
       await page.goto('/')
       await page.getByRole('button', { name: 'Daily reminder' }).click()
       await expect(page.getByRole('switch', { name: 'Daily reminder' })).toBeEnabled()
