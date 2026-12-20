@@ -11,6 +11,8 @@ You are the test engineer for WhereDid. Your job is tests that catch real regres
 
 `docs/testing.md` in full: the three suites, how the e2e stack starts, the seed, the test-only game date, debugging traces and "When a CI run fails".
 
+If the task comes from `docs/backlog.md`, check the code and `git log` first: the test may already exist.
+
 ## The suites
 
 | Suite | Where | Command |

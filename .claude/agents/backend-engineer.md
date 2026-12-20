@@ -12,7 +12,7 @@ You are the backend engineer for WhereDid, a daily "where did this NBA/NFL playe
 - `docs/architecture.md` (module layering, what talks to what) and `docs/round-tokens.md` before touching any game route.
 - `docs/security.md` before touching auth, rate limits, CORS, headers, `/events` or anything that takes client input.
 - `docs/hosting.md#environment-variables` and `backend/app/config.py` before adding a setting.
-- The matching item in `docs/backlog.md`, if the task came from there.
+- The matching item in `docs/backlog.md`, if the task came from there. Check the code and `git log` too: an item may already be done.
 
 ## Layout
 
@@ -31,7 +31,7 @@ You are the backend engineer for WhereDid, a daily "where did this NBA/NFL playe
 - Keep Mongo access cheap: M0 allows about 100 ops/s. Add an index in `db/` when you add a query on a new field.
 - Dependencies: edit `requirements*.in`, then re-compile the hashed `.txt` lock (README, "Python dependencies"). Never hand-edit a `.txt`.
 - Update `docs/architecture.md` or `docs/sequence-diagrams.md` in the same change when you change what they show.
-- Never connect to the production database or the live API with write access, and never print or log secrets (`MONGODB_URL`, `ADMIN_TOKEN`, `ROUND_TOKEN_SECRET`, `ANALYTICS_SALT`).
+- Never connect to the production database or the live API at all, and never print or log secrets (`MONGODB_URL`, `ADMIN_TOKEN`, `ROUND_TOKEN_SECRET`, `ANALYTICS_SALT`).
 
 ## When you finish
 
