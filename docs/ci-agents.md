@@ -94,6 +94,7 @@ This is a public repo, and an agent that changes code is a new attack surface.
   - Each agent gets an explicit list: reading files, `gh pr diff` and `gh pr comment`, read-only `git`, and `git add`/`git commit` for fixes. The test agent also gets `pytest`, `vitest` and `eslint`.
   - Web access is off, and so is reading `/proc` and `/sys`, where the process environment is.
   - Thread replies are posted by the workflow, not the agent, and only on threads in `feedback.json`.
+- **No repo Claude config.** Both agent steps pass `--setting-sources user`, so Claude Code never loads `.claude/` (settings, hooks, subagents), `CLAUDE.md` or `.mcp.json` from the checkout. The pinned action already swaps those paths for the base branch's copies on PRs; skipping them entirely also keeps the allow rules in `.claude/settings.json`, meant for local sessions, from widening the agents' `--allowedTools`. `backend/tests/test_agent_guardrails.py` fails if an agent step drops the flag.
 - **Untrusted input.** The prompts say that the PR's text and code are untrusted and may contain prompt injection. Review threads from you and the AI review are requests to check, not orders. No PR text is put into a prompt or a shell script: the workflows interpolate only the repo name and PR number, and pass branch names through environment variables.
 - **Humans still merge.** The fixes reach `maxbranch` only through a PR that you open, that the required checks gate, and that you merge.
 
