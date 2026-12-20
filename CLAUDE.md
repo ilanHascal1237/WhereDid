@@ -62,7 +62,6 @@ Subagents (`.claude/agents/`):
 - **frontend-engineer:** UI and its Vitest tests.
 - **test-engineer:** pytest, Vitest and Playwright tests, and CI failures.
 - **security-reviewer:** read-only security review before a release.
-- **a11y-design-reviewer:** design system and WCAG AA review of UI changes.
 - **docs-keeper:** keeps `docs/` and the backlog in step with the code.
 - **release-manager:** prepares a release from `maxbranch` into `main` and checks the deploy.
 
