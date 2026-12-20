@@ -172,34 +172,6 @@ export const gameService = {
   },
 
   /**
-   * Search for players by name (for autocomplete)
-   */
-  searchPlayers: async (query: string): Promise<Player[]> => {
-    const response = await api.get('/players/search', {
-      params: { q: query },
-    })
-    return response.data.players
-  },
-
-  /**
-   * Get player details by ID
-   */
-  getPlayerById: async (playerId: string): Promise<Player> => {
-    const response = await api.get(`/players/${playerId}`)
-    return response.data
-  },
-
-  /**
-   * Get college suggestions for type-ahead. Returns { colleges: string[] }
-   */
-  getColleges: async (query: string): Promise<string[]> => {
-    const response = await api.get('/players/colleges', {
-      params: query ? { q: query } : {},
-    })
-    return response.data.colleges || []
-  },
-
-  /**
    * Full list of colleges, fetched once and cached in memory for the
    * session so type-ahead can filter client-side with no per-keystroke
    * requests. `aliases` maps other accepted names to a listed college

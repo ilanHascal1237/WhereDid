@@ -3,6 +3,10 @@
 This script connects using app.db.MongoDB (reads MONGODB_URL from env or uses default)
 and inserts a sample set of players, skipping any that already exist by exact name match.
 
+The samples are enough for the Daily only. They have no `league`, `experience` or
+`college_espn_id`, so Endless and Mascot find no players and answer 503. For those
+modes, run the ESPN sync (scripts/sync_players.py or AUTO_SYNC=true) instead.
+
 Run:
     cd backend
     python ./scripts/seed_players.py

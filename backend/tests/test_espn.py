@@ -368,6 +368,15 @@ class TestIndexRetry:
         waits = [c.args[0] for c in stop.wait.call_args_list]
         assert waits == [espn.SYNC_RETRY_AFTER_ERROR.total_seconds(), timedelta(hours=6).total_seconds()]
 
+    def test_zero_interval_still_retries_indexes_until_they_exist(self):
+        stop = MagicMock()
+        stop.is_set.return_value = False
+        with patch("app.services.espn.ensure_indexes_once", side_effect=[False, True]) as ensure, \
+             patch("app.services.espn.sync_if_needed", return_value=True):
+            espn.sync_loop(stop, timedelta(0))
+        assert ensure.call_count == 2
+        stop.wait.assert_called_once_with(espn.SYNC_RETRY_AFTER_ERROR.total_seconds())
+
     def test_without_auto_sync_loop_retries_indexes_then_ends(self):
         stop = MagicMock()
         stop.is_set.return_value = False

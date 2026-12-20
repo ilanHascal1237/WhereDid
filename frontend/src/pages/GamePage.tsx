@@ -18,7 +18,7 @@ import {
   recordDailyWin,
   Streak,
 } from '../services/stats'
-import { rememberServerToday } from '../services/serverDate'
+import { deviceGameDay, rememberServerToday } from '../services/serverDate'
 import { CommunityStats, formatCommunityStats } from '../services/communityStats'
 import './GamePage.css'
 import { trackDailyStart, trackDailyFinish } from '../services/analytics' // analytics
@@ -29,12 +29,17 @@ interface GamePageProps {
   onSwitchMode: (mode: OtherMode) => void
 }
 
-// Browser-local "today", used only to pick a cached game to show instantly
-// on mount, before the challenge request (always sent) answers. It is NOT
-// the source of truth for persistence or streak logic — the backend's
+// "Today" in GAME_TZ by the device clock, used only to pick a cached game to
+// show instantly on mount, before the challenge request (always sent)
+// answers. Saves are keyed by the server's date, which follows GAME_TZ, so
+// the device's own zone would miss them for hours each day outside ET. It
+// is NOT the source of truth for persistence or streak logic: the backend's
 // `date` field (returned with every daily-challenge response) is, since the
-// server and client clocks can disagree across timezones/midnight.
+// device clock can be wrong. Falls back to the device's local date if Intl
+// can't resolve the zone.
 const todayString = () => {
+  const gameDay = deviceGameDay()
+  if (gameDay) return gameDay
   const d = new Date()
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
@@ -54,7 +59,7 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
 }
 
 const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
-  // Read once on mount: the game saved under the local-today key, shown
+  // Read once on mount: the game saved under today's key, shown
   // straight away. The challenge is fetched regardless, and if the server's
   // date differs (e.g. Pacific evening after the 00:00 ET rollover) the
   // board switches to the server's day.
@@ -292,6 +297,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       return false
     }
     setGuessError(null)
+    let ended: { state: GameState; won: boolean } | null
 
     try {
       const result = await gameService.submitGuess(
@@ -317,14 +323,17 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       // Commit the guess before anything else; if the answer is missing
       // the effect above fetches it separately.
       setGameState(next)
-      if (status !== 'playing') finish(next, status === 'won')
-      return true
+      ended = status === 'playing' ? null : { state: next, won: status === 'won' }
     } catch (err) {
       console.error('Error submitting guess:', err)
       const info = describeError(err, "Couldn't submit that guess.")
       setGuessError(`${info.message} Your guess wasn't counted.`)
       return false
     }
+    // Outside the try: the guess is already counted, so a failure saving the
+    // result (e.g. corrupt localStorage) must not report it as not counted.
+    if (ended) finish(ended.state, ended.won)
+    return true
   }
 
   const streakNow = currentStreak(streak, gameState.date, gameState.gameStatus === 'lost')
@@ -360,7 +369,11 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
     body = <LoadingState label="Pulling today's player…" />
   } else if (error) {
     body = (
-      <ErrorState error={error} onRetry={() => loadDailyChallenge(gameState.difficulty)} />
+      <ErrorState
+        error={error}
+        // The difficulty last asked for: a failed switch hasn't reached gameState yet.
+        onRetry={() => loadDailyChallenge(loadJSON<Difficulty>('wheredid:difficulty', gameState.difficulty))}
+      />
     )
   } else {
     const locked = gameState.guesses.length > 0 || finished

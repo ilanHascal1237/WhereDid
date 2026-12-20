@@ -403,8 +403,9 @@ def sync_loop(stop: threading.Event, interval: timedelta, sync: bool = True) -> 
     created even if Mongo was down at boot), then, when `sync` is true,
     syncs ESPN data if it is missing or stale. Repeats every `interval`
     until `stop` is set; after a failure it retries after
-    SYNC_RETRY_AFTER_ERROR instead. With `sync` false the loop ends once
-    the indexes exist.
+    SYNC_RETRY_AFTER_ERROR instead. With `sync` false, or a zero
+    `interval`, the loop ends once the indexes exist (retrying them until
+    then), so a zero interval means one sync and no periodic re-checks.
 
     This is what keeps an always-on container's rosters fresh: without it
     the sync would only ever run at process start.
@@ -412,7 +413,11 @@ def sync_loop(stop: threading.Event, interval: timedelta, sync: bool = True) -> 
     while not stop.is_set():
         indexes_ok = ensure_indexes_once()
         ok = sync_if_needed() if sync else True
-        if interval.total_seconds() <= 0 or (indexes_ok and not sync):
+        periodic = interval.total_seconds() > 0
+        if indexes_ok and not (sync and periodic):
             return
-        wait = interval if ok and indexes_ok else min(interval, SYNC_RETRY_AFTER_ERROR)
+        if not periodic:
+            wait = SYNC_RETRY_AFTER_ERROR  # only retrying the indexes
+        else:
+            wait = interval if ok and indexes_ok else min(interval, SYNC_RETRY_AFTER_ERROR)
         stop.wait(wait.total_seconds())

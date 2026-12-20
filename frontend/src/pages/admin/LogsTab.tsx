@@ -32,10 +32,15 @@ const LogsTab: React.FC<LogsTabProps> = ({ token, onAuthError, openTrace, initia
   // Reload from scratch when filters change, then tail with ?after=<seq>.
   useEffect(() => {
     let cancelled = false
+    // A slow API (cold start) can take longer than POLL_MS. Skip ticks while a
+    // request is out, or two tails with the same ?after= would add the same rows.
+    let inFlight = false
     lastSeq.current = null
     setRows([])
 
     const fetchLogs = async () => {
+      if (inFlight) return
+      inFlight = true
       try {
         const res = await adminGet<LogsResponse>('/logs', token, {
           level,
@@ -57,6 +62,8 @@ const LogsTab: React.FC<LogsTabProps> = ({ token, onAuthError, openTrace, initia
         if (cancelled) return
         if (err instanceof AdminApiError && (err.status === 401 || err.status === 404)) authRef.current(err)
         else setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        inFlight = false
       }
     }
 
