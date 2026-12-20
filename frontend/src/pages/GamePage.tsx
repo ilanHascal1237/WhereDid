@@ -348,8 +348,10 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       cancelled = true
     }
   }, [statsDate, finished])
+  // The solve rate waits until this board is finished, so it can't hint at
+  // how hard the day is before the player has played.
   const communityLine =
-    community && community.date === gameState.date ? formatCommunityStats(community) : null
+    community && community.date === gameState.date ? formatCommunityStats(community, finished) : null
   // Cheap (one localStorage scan) and only needed once the game is over.
   const dailyStats = finished ? computeDailyStats(gameState.date) : null
 

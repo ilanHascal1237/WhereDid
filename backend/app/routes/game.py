@@ -10,7 +10,7 @@ from app.services import (
 from app.models import MAX_TOKEN_LENGTH, GuessResponse, GameGuess, MascotGuess
 from app.ratelimit import limit_guesses
 from app.analytics import hooks as analytics  # analytics
-from app.analytics import daily_stats
+from app.analytics import aggregations, daily_stats
 
 router = APIRouter(prefix="/game", tags=["game"])
 
@@ -86,18 +86,32 @@ def get_daily_challenge(
 @router.get("/daily-stats")
 def get_daily_stats(date: Optional[str] = None):
     """How many people played the Daily on `date` (YYYY-MM-DD, default today)
-    and how many solved it: ``{"date", "players", "solved"}``.
+    and what share of those who finished solved it:
+    ``{"date", "players", "finished", "solved", "solvedRate"}``.
 
-    Counts distinct anonymous players (the daily-salted hashes in `events`)
-    with a Daily start or finish, at any difficulty. Browsers that block
-    analytics aren't counted, so the numbers run a little low. Cached on the
-    server for about a minute (browsers get no-store like every /game/ route,
-    so a player sees their own finish once the cache turns over). Same date rules as /daily-challenge: a malformed date,
-    one before 2025-01-01, or one in the future returns 400.
+    Counts distinct anonymous players (the daily-salted hashes in `events`):
+    `players` started or finished it, `finished` finished it, `solved` won
+    it, at any difficulty. `solvedRate` is solved / finished as a whole
+    percent (null until someone finishes), so players still mid-round don't
+    pull it down. Below DAILY_STATS_MIN_PLAYERS (default 10) every count is
+    null and the game shows nothing. Browsers that block analytics aren't
+    counted, so the numbers run a little low. Cached on the server for about
+    a minute (browsers get no-store like every /game/ route, so a player sees
+    their own finish once the cache turns over). Same date rules as
+    /daily-challenge: a malformed date, one before 2025-01-01, or one in the
+    future returns 400.
     """
     day = validate_challenge_date(date)
     stats = daily_stats.cache.get(day)
-    return {"date": day, "players": stats["players"], "solved": stats["solved"]}
+    if stats["players"] < get_settings().daily_stats_min_players:
+        return {"date": day, "players": None, "finished": None, "solved": None, "solvedRate": None}
+    return {
+        "date": day,
+        "players": stats["players"],
+        "finished": stats["finished"],
+        "solved": stats["solved"],
+        "solvedRate": aggregations.solved_rate(stats["finished"], stats["solved"]),
+    }
 
 @router.get("/endless/next")
 def get_endless_player(
