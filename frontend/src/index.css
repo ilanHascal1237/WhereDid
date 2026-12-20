@@ -29,10 +29,12 @@
   --palette-brick-deep: #8f2e26;
   --palette-brick-light: #e0685c;
   --palette-brick-pale: #f19a90;
+  --palette-brick-strong: #a8392f;
   --palette-grass: #3f9d5d;
   --palette-grass-deep: #296b3f;
   --palette-grass-light: #5cbf7c;
   --palette-grass-pale: #8fdca6;
+  --palette-grass-strong: #2f8249;
 
   /* 2a. Semantic: the field (page background, header, footer) ----------- */
   --field: var(--palette-field);
@@ -50,7 +52,7 @@
   --surface-sunken: rgba(27, 42, 33, 0.04);
   --surface-raised: var(--palette-cream);
   --text: var(--palette-ink);
-  --text-soft: rgba(27, 42, 33, 0.68);
+  --text-soft: rgba(27, 42, 33, 0.72);
   --text-faint: rgba(27, 42, 33, 0.45);
   --border: rgba(27, 42, 33, 0.1);
   --border-strong: rgba(27, 42, 33, 0.18);
@@ -83,14 +85,20 @@
   --input-bg: #fffaf0;
   --input-border: var(--palette-ink);
 
-  /* Answer states: filled rows and pips. "close" is reserved for
-     right-conference misses once the API reports them. */
-  --state-correct-bg: var(--palette-grass);
+  /* Answer states. "close" is reserved for right-conference misses once
+     the API reports them. -bg/-fg are for anything with text on it (guess
+     rows, recent days, the inline error) and meet WCAG AA 4.5:1. -fill is
+     for text-free marks (pips, trail squares), which keep the brighter
+     shades so they still stand out on the dark pine card. */
+  --state-correct-bg: var(--palette-grass-strong);
   --state-correct-fg: #ffffff;
+  --state-correct-fill: var(--palette-grass);
   --state-close-bg: var(--palette-gold);
   --state-close-fg: var(--palette-gold-ink);
-  --state-wrong-bg: var(--palette-brick);
+  --state-close-fill: var(--palette-gold);
+  --state-wrong-bg: var(--palette-brick-strong);
   --state-wrong-fg: var(--palette-cream);
+  --state-wrong-fill: var(--palette-brick);
 
   /* Scoreboard (always dark, in both themes) */
   --scoreboard-bg: var(--palette-ink);

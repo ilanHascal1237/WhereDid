@@ -47,11 +47,7 @@ _Last updated: 2026-12-18._
 ## P2: next (accessibility, testing, player-facing features)
 
 - [x] **E2E test for the "players today" line.** `frontend/e2e/community-stats.spec.ts` plays two new players through the real `/events` pipeline and checks the line appears on the Daily screen and result ticket, then goes up. The e2e API turns the 60 s cache off with the test-only `TEST_DAILY_STATS_CACHE_SECONDS`, refused in production.
-- [ ] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Each needs a palette decision, so show the proposed colors before changing anything. They're tracked in `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts`, and any *new* violation still fails the test. Remove entries there as they're fixed.
-  - Wrong-guess rows: cream on brick `#c1453a` (4.3:1; the "Wrong" label at 90% opacity is 3.7:1).
-  - "Correct" label on grass `#3f9d5d` (3.0:1).
-  - `.locked-note` ("Difficulty is locked…") in `--text-faint` (2.6:1 light, 3.9:1 dark).
-  - Hint rung numbers in the light theme (4.48:1).
+- [x] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Fixed 2026-12-20: wrong rows on brick `#a8392f` (5.4:1), correct rows on grass `#2f8249` (4.8:1), `.locked-note` in `--text-soft`, light `--text-soft` raised to 72% ink (hint rung numbers 5.0:1). Pips and trail squares keep the brighter shades through new `--state-*-fill` tokens. `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts` is now empty.
 - [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)

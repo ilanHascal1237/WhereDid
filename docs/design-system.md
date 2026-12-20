@@ -38,7 +38,7 @@ Light is cream and dark is pine. Dark applies under `prefers-color-scheme: dark`
 | `--surface` | cream | pine | Card background |
 | `--surface-sunken` | ink 4% | cream 4% | Inner panels (hints, guesses) |
 | `--surface-raised` | cream | lighter pine | Popovers, photo frame |
-| `--text`, `--text-soft`, `--text-faint` | ink / 68% / 45% | cream / 72% / 48% | Body, secondary, placeholder |
+| `--text`, `--text-soft`, `--text-faint` | ink / 72% / 45% | cream / 72% / 48% | Body, secondary, placeholder |
 | `--border`, `--border-strong` | ink 10% / 18% | cream 10% / 20% | Hairlines, outline buttons |
 | `--perforation`, `--perforation-strong` | | | Dashed ticket edge, tear line, locked hints, Show hint button |
 | `--chip-bg`, `--chip-fg` | ink on gold text | gold on ink text | Chips, selected pills |
@@ -55,9 +55,10 @@ Light is cream and dark is pine. Dark applies under `prefers-color-scheme: dark`
 | `--accent`, `--accent-hover`, `--accent-fg`, `--accent-soft` | Primary buttons, focus ring, underline marks |
 | `--success`, `--success-text`, `--success-bg` | Correct panels, the "Solved" stamp, the copy toast |
 | `--danger`, `--danger-text`, `--danger-bg` | Wrong panels, errors, the "Out of guesses" stamp, the streak |
-| `--state-correct-bg/fg` | Filled guess row, trail square or pip for a correct guess |
+| `--state-correct-bg/fg` | Anything with text on it for a correct guess: guess row, won day in Stats. Grass `#2f8249` with white, 4.8:1 |
 | `--state-close-bg/fg` | Same, for a "close" guess. Reserved until the API reports it (for example, right conference) |
-| `--state-wrong-bg/fg` | Same, for a wrong guess |
+| `--state-wrong-bg/fg` | Same, for a wrong guess, and the inline error. Brick `#a8392f` with cream, 5.4:1 |
+| `--state-correct-fill`, `--state-close-fill`, `--state-wrong-fill` | Text-free marks: guess pips and result-trail squares. Keep the brighter grass and brick so they still stand out on the dark card |
 | `--empty-slot` | Dashed outline for an unused guess |
 | `--scoreboard-bg/fg/value`, `--life`, `--life-lost` | The Endless and Mascot scoreboard, which stays dark in both themes |
 
