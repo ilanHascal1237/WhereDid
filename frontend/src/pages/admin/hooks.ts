@@ -19,19 +19,27 @@ export function usePolling<T>(
   const authRef = useRef(onAuthError)
   authRef.current = onAuthError
 
+  // Only the most recent request may write, so a slow response for old
+  // filters (a range toggle, a route typed a letter at a time) can't land
+  // after a newer one and replace it.
+  const seq = useRef(0)
+
   const load = useCallback(async () => {
+    const mine = ++seq.current
     try {
       const result = await fetcherRef.current()
+      if (mine !== seq.current) return
       setData(result)
       setError(null)
     } catch (err) {
+      if (mine !== seq.current) return
       if (err instanceof AdminApiError && (err.status === 401 || err.status === 404)) {
         authRef.current(err)
         return
       }
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(false)
+      if (mine === seq.current) setLoading(false)
     }
   }, [])
 

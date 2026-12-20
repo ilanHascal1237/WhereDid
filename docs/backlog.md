@@ -46,8 +46,6 @@ _Last updated: 2026-12-18._
 
 ## P2: next (accessibility, testing, player-facing features)
 
-- [x] **E2E test for the "players today" line.** `frontend/e2e/community-stats.spec.ts` plays two new players through the real `/events` pipeline and checks the line appears on the Daily screen and result ticket, then goes up. The e2e API turns the 60 s cache off with the test-only `TEST_DAILY_STATS_CACHE_SECONDS`, refused in production.
-- [x] **Color contrast below WCAG AA (4.5:1),** found by the axe scan in the e2e suite. Fixed 2026-12-20: wrong rows on brick `#a8392f` (5.4:1), correct rows on grass `#2f8249` (4.8:1), `.locked-note` in `--text-soft`, light `--text-soft` raised to 72% ink (hint rung numbers 5.0:1). Pips and trail squares keep the brighter shades through new `--state-*-fill` tokens. `KNOWN_ISSUES` in `frontend/e2e/a11y.spec.ts` is now empty.
 - [ ] **Dark-theme logo contrast.** Dark college logos (Iowa's black Hawkeye, for one) almost disappear on the dark-green result ticket; see `images/daily-mode-dark.png`. A light backing circle or drop shadow behind the logo in dark mode would fix it.
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
@@ -75,6 +73,14 @@ _Last updated: 2026-12-18._
 - [ ] **Release tags.** `CHANGELOG.md` (one entry per merge into `main`, with revert notes) and the "How to roll back" section of `docs/deploy.md` exist since 2026-12-16. Left: tag each release on merge (e.g. `v2026.12.16`, or `-2` for a second release that day) and create a GitHub Release from the changelog entry, so every deploy has a name. Could be a small workflow on push to `main`.
 - [ ] **No-repeat check in both directions,** if an archive of past dailies is ever added (`popularity.py` only looks backwards).
 - [ ] **[YOU] Repair the local dev setup.** `backend/venv` is broken (built for Python 3.13; `pydantic_core` won't import), so local pytest and e2e need another Python (`E2E_PYTHON=...`). Rebuild it with the Python version in `backend/Dockerfile`. The shell's default `node` is 20.11, but the tooling needs 20.19+ (`nvm use 20.20.2`).
+- [ ] **Leftovers from the 2026-12-20 code review** (small, none affect players much):
+  - Daily: if the quiet first load fails while an old cached board shows, there's no error and no retry until the countdown wraps. Reuse the rollover retry loop (`GamePage.tsx`).
+  - `wheredid:sent:daily_*:<date>` analytics flags are never pruned, about 2 localStorage keys a day (`services/analytics.ts`).
+  - With the "system" theme, the toggle icon doesn't follow an OS theme change; listen to `matchMedia` `change` (`App.tsx`).
+  - Duplicates to fold into one export: `DIFFICULTY_LABEL` (`GamePage.tsx`, `stats.ts`), league options (`EndlessPage.tsx`, `InfoDialog.tsx`), the Intl `formatToParts` parsing (`time.ts`, `serverDate.ts`).
+  - Two unrelated backend classes named `RateLimiter` (`app/ratelimit.py` fixed window, `app/analytics/ratelimit.py` token bucket); rename one.
+  - **[YOU]** `.claude/settings.json`: add `Bash(*playwright.smoke.config*)` to "ask", since `npx playwright test *` lets the production smoke run through without a prompt (security.md R12). Agents can't edit that file.
+  - `docs/backups.md` names the Atlas host and backup user in the Keychain one-liner. Low risk while the password is long and random (R6); swap in placeholders if you'd rather not publish them.
 - [ ] **Shrink the screenshots** in `images/ui-pass/` (about 5 MB at 2x) if repo size matters.
 - [ ] **Refresh the README screenshots after UI changes** with `cd frontend && npm run screenshots` (see `docs/testing.md`, Screenshots). They show the real daily player, so commit them after that day's rollover to avoid spoiling the answer.
 
