@@ -124,15 +124,25 @@ def get_daily_stats(date: Optional[str] = None):
     never sends a player's stats. Null below DAILY_STATS_MIN_PLAYERS
     reporters. The numbers come from players' browsers, so they can be
     inflated; the game says so.
+
+    `results` is how today's players did, from the server-written
+    `daily_result` events (one per player, their first result), across every
+    Daily player: ``{"finished", "solvedIn", "missed"}`` where
+    ``solvedIn[i]`` counts players who solved it in ``i + 1`` guesses. It is
+    null below DAILY_STATS_MIN_PLAYERS finishers, on its own floor, since
+    players who block /events are in it. It holds counts only, never a
+    college, and the game shows it only once the player has finished.
     """
     day = validate_challenge_date(date)
     stats = daily_stats.cache.get(day)
     min_players = get_settings().daily_stats_min_players
+    # Its own floor, independent of the counts above (see the docstring).
+    results = aggregations.public_results(stats.get("results"), min_players)
     if stats["players"] < min_players:
         # The count always shows; the rate and buckets wait, so a near-empty
         # day can't be read as one person's result.
         return {"date": day, "players": stats["players"], "finished": None, "solved": None,
-                "solvedRate": None, "buckets": None}
+                "solvedRate": None, "buckets": None, "results": results}
     buckets = daily_stats.buckets_cache.get(day)
     return {
         "date": day,
@@ -141,6 +151,7 @@ def get_daily_stats(date: Optional[str] = None):
         "solved": stats["solved"],
         "solvedRate": aggregations.solved_rate(stats["finished"], stats["solved"]),
         "buckets": buckets if buckets and buckets["reported"] >= min_players else None,
+        "results": results,
     }
 
 @router.get("/endless/next")
@@ -194,6 +205,7 @@ def submit_guess(guess: GameGuess):
         raise HTTPException(status_code=404, detail="Player not found")
 
     round_ = roundtoken.record_guess(round_, is_correct)
+    analytics.record_daily_result(round_, player)  # analytics: once a Daily round ends
     return GuessResponse(
         correct=is_correct,
         message="Correct! You got it!" if is_correct

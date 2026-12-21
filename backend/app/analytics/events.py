@@ -4,13 +4,14 @@ Documents are deliberately tiny (short keys, no free text except a capped
 wrong-guess string) to respect Atlas M0's 512 MB:
 
     t    type            "daily_start" | "daily_finish" | "endless_end" | "mascot_end" | "guess"
+                         | "daily_result" (server-written when a Daily round ends)
     d    date            "YYYY-MM-DD" (the daily's date for daily events, else server date)
     m    mode            "daily" | "endless" | "mascot"
     df   difficulty      "easy" | "medium" | "hard"
     lg   league          "NBA" | "NFL" | "all"
     c    client hash     16 hex chars, salted + rotated daily (see store.py)
-    w    won             daily_finish only
-    g    guesses used    daily_finish only
+    w    won             daily_finish and daily_result
+    g    guesses used    daily_finish and daily_result
     cs   current streak  daily_finish only, optional: bucket index (STREAK_BUCKETS)
     ls   longest streak  daily_finish only, optional: bucket index (STREAK_BUCKETS)
     wr   win rate        daily_finish only, optional: bucket index (WIN_RATE_BUCKETS)
@@ -30,7 +31,10 @@ from app import testclock
 from app.config import get_settings
 
 CLIENT_EVENT_TYPES = {"daily_start", "daily_finish", "endless_end", "mascot_end"}
-SERVER_EVENT_TYPES = {"guess"}
+# Written by the server only, never accepted from POST /events: a
+# daily_result's won and guesses come from the verified round token, so the
+# solved-in-X distribution can't be faked short of really playing.
+SERVER_EVENT_TYPES = {"guess", "daily_result"}
 ALL_EVENT_TYPES = CLIENT_EVENT_TYPES | SERVER_EVENT_TYPES
 
 MODE_BY_TYPE = {
@@ -192,4 +196,16 @@ def guess_doc(mode: str, correct: bool, *, difficulty: Optional[str] = None, lea
         doc["p"] = str(player_id)[:24]
     if tier is not None and tier != "":
         doc["tr"] = str(tier)[:16]
+    return doc
+
+
+def daily_result_doc(day: str, difficulty: Optional[str], won: bool, guesses: int,
+                     league: Optional[str] = None) -> dict:
+    """Server-side ``daily_result`` event, written once when a Daily round
+    ends (won, or out of guesses). Every field comes from the round token."""
+    doc = {"t": "daily_result", "m": "daily", "d": day, "w": bool(won), "g": int(guesses)}
+    if difficulty in DIFFICULTIES:
+        doc["df"] = difficulty
+    if league in LEAGUES:
+        doc["lg"] = league
     return doc

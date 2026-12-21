@@ -11,7 +11,7 @@ import {
 } from '../types'
 import { getClientId } from './clientId' // analytics
 import { resolveApiUrl } from './apiUrl'
-import { CommunityStats, parseCommunityStats } from './communityStats'
+import { CommunityStats, SolvedInStats, parseCommunityStats, parseSolvedIn } from './communityStats'
 import { Standing, parseStanding } from './standing'
 
 // VITE_API_URL (see .env.example) is required in production builds; the
@@ -65,9 +65,10 @@ export const gameService = {
    * expected shape or nobody has played yet. Below 10 players the count
    * comes without a solve rate.
    */
-  getDailyStats: async (): Promise<CommunityStats | null> => {
+  /** The players-today line and, from the same response, the solved-in-X distributions. */
+  getDailyStats: async (): Promise<{ community: CommunityStats | null; solvedIn: SolvedInStats | null }> => {
     const response = await api.get('/game/daily-stats')
-    return parseCommunityStats(response.data)
+    return { community: parseCommunityStats(response.data), solvedIn: parseSolvedIn(response.data) }
   },
 
   /**

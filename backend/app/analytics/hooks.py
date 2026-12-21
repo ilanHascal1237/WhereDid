@@ -10,7 +10,7 @@ import logging
 from typing import Optional
 
 from app.observability import current_client
-from .events import guess_doc
+from .events import daily_result_doc, guess_doc
 from .store import writer
 
 logger = logging.getLogger(__name__)
@@ -58,3 +58,18 @@ def record_mascot_guess(guess, round_, is_correct: bool, college: Optional[dict]
         ))
     except Exception:
         logger.debug("analytics: record_mascot_guess failed", exc_info=True)
+
+
+def record_daily_result(round_, player: Optional[dict]) -> None:
+    """Hook for POST /game/guess: once a Daily round is over, write its result
+    (won or lost, guesses used) from the verified round. `round_` is the round
+    after the guess was counted."""
+    try:
+        if round_.mode != "daily" or not round_.over or not round_.date:
+            return
+        _enqueue(daily_result_doc(
+            round_.date, round_.difficulty, round_.outcome == "won", round_.guesses,
+            league=(player or {}).get("league"),
+        ))
+    except Exception:
+        logger.debug("analytics: record_daily_result failed", exc_info=True)

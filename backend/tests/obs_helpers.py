@@ -143,8 +143,13 @@ def aggregate(docs: List[dict], pipeline: list) -> List[dict]:
                         raise NotImplementedError(aop)
             rows = list(groups.values())
         elif op == "$sort":
+            # Like Mongo, a missing field sorts first. Docs built in a test
+            # often have no _id, so they keep their insertion order (the
+            # sort is stable), as real ObjectIds would.
             for field, direction in reversed(list(arg.items())):
-                rows.sort(key=lambda r: _get(r, field), reverse=direction < 0)
+                rows.sort(key=lambda r: (_get(r, field) is not _MISSING,
+                                         None if _get(r, field) is _MISSING else _get(r, field)),
+                          reverse=direction < 0)
         elif op == "$limit":
             rows = rows[:arg]
         else:
