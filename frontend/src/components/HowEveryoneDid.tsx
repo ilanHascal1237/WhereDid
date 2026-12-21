@@ -1,24 +1,23 @@
 import React from 'react'
-import { Difficulty } from '../types'
 import { Distribution, distributionRows, formatStanding } from '../services/communityStats'
 
 interface HowEveryoneDidProps {
   dist: Distribution
-  difficulty: Difficulty
   won: boolean
-  // Guesses this player used.
+  // Guesses this player used, and the most the board allowed.
   guesses: number
+  maxGuesses: number
 }
 
 /**
- * "Better than 64% of 612 Medium players today", then one bar per guess
- * count plus Missed, as a share of today's finishers at this difficulty.
+ * "Better than 64% of 612 players today", then one bar per guess count
+ * plus Missed, as a share of everyone who finished today's Daily.
  * This player's bar is the accent color and says "You". Only shown on the
  * result ticket, so it can't hint at the day before the player has played.
  */
-const HowEveryoneDid: React.FC<HowEveryoneDidProps> = ({ dist, difficulty, won, guesses }) => {
-  const standing = formatStanding(dist, difficulty, won, guesses)
-  const rows = distributionRows(dist, won, guesses)
+const HowEveryoneDid: React.FC<HowEveryoneDidProps> = ({ dist, won, guesses, maxGuesses }) => {
+  const standing = formatStanding(dist, won, guesses)
+  const rows = distributionRows(dist, won, guesses, maxGuesses)
   // The longest bar fills the track, so small days still read at a glance;
   // the percent beside each bar carries the actual share.
   const longest = Math.max(1, ...rows.map((r) => r.percent))

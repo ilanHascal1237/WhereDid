@@ -26,7 +26,7 @@ interface ResultTicketProps {
   stats: TicketStats
   // "1,204 players today · 62% solved"; left out when null.
   community?: string | null
-  // How today's players did at this difficulty; the block is left out when null.
+  // How today's Daily players did; the block is left out when null.
   distribution?: Distribution | null
   onNewPuzzle?: () => void
   // Next Daily reset from the API (ISO instant) and its time zone
@@ -175,7 +175,7 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
         </dl>
         {community && <p className="community-line">{community}</p>}
         {distribution && (
-          <HowEveryoneDid dist={distribution} difficulty={difficulty} won={won} guesses={used} />
+          <HowEveryoneDid dist={distribution} won={won} guesses={used} maxGuesses={maxGuesses} />
         )}
 
         <Countdown

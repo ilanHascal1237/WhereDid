@@ -179,14 +179,14 @@ class TestEndpoint:
         assert resp.status_code == 200
         # The rate is over the 8 who finished, not all 12 players.
         assert resp.json() == {"date": today, "players": 12, "finished": 8, "solved": 5, "solvedRate": 63,
-                               "byDifficulty": {"easy": None, "medium": None, "hard": None}}
+                               "results": None}
 
     def test_past_date(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", lost=10))
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
         assert resp.status_code == 200
         assert resp.json() == {"date": "2026-01-05", "players": 10, "finished": 10, "solved": 0, "solvedRate": 0,
-                               "byDifficulty": {"easy": None, "medium": None, "hard": None}}
+                               "results": None}
 
     def test_rate_is_null_until_someone_finishes(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", started=10))
@@ -200,7 +200,7 @@ class TestEndpoint:
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
         assert resp.status_code == 200
         assert resp.json() == {"date": "2026-01-05", "players": None, "finished": None, "solved": None,
-                               "solvedRate": None, "byDifficulty": {"easy": None, "medium": None, "hard": None}}
+                               "solvedRate": None, "results": None}
 
     def test_minimum_is_configurable(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", won=2))
@@ -218,7 +218,7 @@ class TestEndpoint:
         docs = self._day("2026-01-05", lost=10) + [ev("daily_start", "secret-hash", d="2026-01-05")]
         self._events(monkeypatch, docs)
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
-        assert set(resp.json()) == {"date", "players", "finished", "solved", "solvedRate", "byDifficulty"}
+        assert set(resp.json()) == {"date", "players", "finished", "solved", "solvedRate", "results"}
         assert "secret-hash" not in resp.text
 
     def test_cached_between_requests(self, monkeypatch):
@@ -263,20 +263,28 @@ def result(c, df="medium", w=True, g=2, d=DAY):
 class TestSolvedInDistribution:
     def test_counts_solves_by_guess_and_misses(self):
         docs = [result("a", g=1), result("b", g=2), result("c", g=2), result("d", g=4),
-                result("e", w=False, g=4), result("f", df="hard", g=3)]
-        assert results_for(docs) == {
-            "medium": {"finished": 5, "solvedIn": [1, 2, 0, 1], "missed": 1},
-            "hard": {"finished": 1, "solvedIn": [0, 0, 1], "missed": 0},
-        }
+                result("e", w=False, g=4)]
+        assert results_for(docs) == {"finished": 5, "solvedIn": [1, 2, 0, 1], "missed": 1}
+
+    def test_pools_every_daily_player_whatever_the_difficulty(self):
+        # Results recorded before the Daily became one mode still count together.
+        docs = [result("a", df="easy", g=1), result("b", df="hard", g=3), result("c", g=2, df=None)]
+        assert results_for(docs) == {"finished": 3, "solvedIn": [1, 1, 1], "missed": 0}
+
+    def test_bars_cover_the_most_guesses_anyone_used(self):
+        assert results_for([result("a", g=1), result("b", w=False, g=6)])["solvedIn"] == [1, 0, 0, 0, 0, 0]
+
+    def test_none_without_results(self):
+        assert results_for([ev("daily_start", "a")]) is None
 
     def test_keeps_only_the_first_result_per_player(self):
-        # A replay in another tab, or at another difficulty, adds nothing.
+        # A replay in another tab adds nothing.
         docs = [result("a", w=False, g=4), result("a", g=1), result("a", df="easy", g=1)]
-        assert results_for(docs) == {"medium": {"finished": 1, "solvedIn": [0, 0, 0, 0], "missed": 1}}
+        assert results_for(docs) == {"finished": 1, "solvedIn": [0, 0, 0, 0], "missed": 1}
 
     def test_first_is_by_insertion_order_even_out_of_order_in_the_list(self):
         docs = [dict(result("a", g=3), _id=2), dict(result("a", g=1), _id=1)]
-        assert results_for(docs)["medium"]["solvedIn"] == [1, 0, 0, 0]
+        assert results_for(docs)["solvedIn"] == [1]
 
     def test_ignores_client_events_other_days_and_unhashed(self):
         docs = [
@@ -285,38 +293,35 @@ class TestSolvedInDistribution:
             result(None),
             result("c", g=3),
         ]
-        assert results_for(docs) == {"medium": {"finished": 1, "solvedIn": [0, 0, 1, 0], "missed": 0}}
+        assert results_for(docs) == {"finished": 1, "solvedIn": [0, 0, 1], "missed": 0}
 
     def test_drops_rows_that_cannot_be_real_results(self):
         rows = [
-            {"_id": {"df": "medium", "w": True, "g": 5}, "n": 3},     # past Medium's 4 guesses
-            {"_id": {"df": "medium", "w": True, "g": 0}, "n": 1},
-            {"_id": {"df": "medium", "w": True, "g": True}, "n": 1},
-            {"_id": {"df": "nightmare", "w": True, "g": 1}, "n": 2},
-            {"_id": {"df": None, "w": False, "g": 4}, "n": 2},
-            {"_id": {"df": "medium", "w": None, "g": 2}, "n": 2},
-            {"_id": {"df": "hard", "w": False, "g": 3}, "n": 2},
+            {"_id": {"w": True, "g": 11}, "n": 3},     # past the event's 10-guess limit
+            {"_id": {"w": True, "g": 0}, "n": 1},
+            {"_id": {"w": True, "g": True}, "n": 1},
+            {"_id": {"w": None, "g": 2}, "n": 2},
+            {"_id": {"w": False, "g": None}, "n": 2},
+            {"_id": {"w": True, "g": 2}, "n": 0},
+            {"_id": {"w": False, "g": 3}, "n": 2},
         ]
-        assert agg.solved_in_distribution(rows) == {"hard": {"finished": 2, "solvedIn": [0, 0, 0], "missed": 2}}
+        assert agg.solved_in_distribution(rows) == {"finished": 2, "solvedIn": [0, 0, 0], "missed": 2}
 
-    def test_guess_limits_match_the_game_rules(self):
-        from app.services import DIFFICULTIES
-        assert agg.MAX_GUESSES_BY_DIFFICULTY == {k: v["max_guesses"] for k, v in DIFFICULTIES.items()}
+    def test_guess_limit_matches_the_event_validation(self):
+        from app.analytics.events import MAX_GUESSES
+        assert agg.MAX_RESULT_GUESSES == MAX_GUESSES
 
     def test_pipeline_matches_on_the_indexed_date(self):
         assert agg.pipeline_daily_results_by_hash(DAY)[0]["$match"]["d"] == DAY
 
-    def test_floor_applies_per_difficulty(self):
-        results = {"medium": {"finished": 10, "solvedIn": [1, 2, 3, 2], "missed": 2},
-                   "hard": {"finished": 9, "solvedIn": [3, 3, 3], "missed": 0}}
-        assert agg.by_difficulty(results, min_players=10) == {
-            "easy": None,
-            "medium": {"finished": 10, "solvedIn": [1, 2, 3, 2], "missed": 2},
-            "hard": None,
-        }
+    def test_floor(self):
+        results = {"finished": 10, "solvedIn": [1, 2, 3, 2], "missed": 2}
+        assert agg.public_results(results, min_players=10) == results
+        assert agg.public_results(results, min_players=11) is None
+        assert agg.public_results(None, min_players=1) is None
 
 
-class TestByDifficultyEndpoint:
+class TestResultsEndpoint:
     def _events(self, monkeypatch, docs):
         coll = FakeCollection(docs)
         monkeypatch.setattr(daily_stats, "get_events_collection", lambda: coll)
@@ -326,18 +331,18 @@ class TestByDifficultyEndpoint:
     def _players(n, d="2026-01-05"):
         return [ev("daily_start", f"p{i}", d=d) for i in range(n)]
 
-    def test_distribution_for_a_difficulty_over_the_floor(self, monkeypatch):
+    def test_distribution_over_the_floor(self, monkeypatch):
         d = "2026-01-05"
-        results = ([result(f"m{i}", g=1 + i % 4, d=d) for i in range(10)]
-                   + [result("mx", w=False, g=4, d=d)]
-                   + [result(f"h{i}", df="hard", g=1, d=d) for i in range(3)])
+        results = ([result(f"m{i}", g=1 + i % 3, d=d) for i in range(9)]
+                   + [result("mx", w=False, g=3, d=d)])
         self._events(monkeypatch, self._players(12, d) + results)
         body = client.get("/game/daily-stats", params={"date": d}).json()
-        assert body["byDifficulty"] == {
-            "easy": None,
-            "medium": {"finished": 11, "solvedIn": [3, 3, 2, 2], "missed": 1},
-            "hard": None,  # 3 finishers, below the floor of 10
-        }
+        assert body["results"] == {"finished": 10, "solvedIn": [3, 3, 3], "missed": 1}
+
+    def test_null_below_the_floor(self, monkeypatch):
+        d = "2026-01-05"
+        self._events(monkeypatch, self._players(12, d) + [result(f"m{i}", d=d) for i in range(9)])
+        assert client.get("/game/daily-stats", params={"date": d}).json()["results"] is None
 
     def test_has_its_own_floor_when_the_player_counts_are_null(self, monkeypatch):
         # daily_result is written by the server, so players who block the
@@ -346,14 +351,14 @@ class TestByDifficultyEndpoint:
         self._events(monkeypatch, self._players(2, d) + [result(f"m{i}", g=2, d=d) for i in range(10)])
         body = client.get("/game/daily-stats", params={"date": d}).json()
         assert body["players"] is None
-        assert body["byDifficulty"]["medium"] == {"finished": 10, "solvedIn": [0, 10, 0, 0], "missed": 0}
+        assert body["results"] == {"finished": 10, "solvedIn": [0, 10], "missed": 0}
 
     def test_holds_counts_only(self, monkeypatch):
         d = "2026-01-05"
         self._events(monkeypatch, self._players(10, d) + [result(f"secret-{i}", d=d) for i in range(10)])
         resp = client.get("/game/daily-stats", params={"date": d})
         assert "secret-" not in resp.text
-        assert set(resp.json()["byDifficulty"]["medium"]) == {"finished", "solvedIn", "missed"}
+        assert set(resp.json()["results"]) == {"finished", "solvedIn", "missed"}
 
     def test_cached_with_the_rest_of_the_response(self, monkeypatch):
         d = "2026-01-05"
@@ -362,7 +367,7 @@ class TestByDifficultyEndpoint:
         coll.docs.append(result("late", g=1, d=d))
         assert client.get("/game/daily-stats", params={"date": d}).json() == first
         daily_stats.cache.clear()
-        assert client.get("/game/daily-stats", params={"date": d}).json()["byDifficulty"]["medium"]["finished"] == 11
+        assert client.get("/game/daily-stats", params={"date": d}).json()["results"]["finished"] == 11
 
 
 PROD = {"APP_ENV": "production", "MONGODB_URL": "mongodb+srv://x", "ROUND_TOKEN_SECRET": "s" * 64,

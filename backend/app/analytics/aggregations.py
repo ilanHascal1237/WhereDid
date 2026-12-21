@@ -379,60 +379,61 @@ def solved_rate(finished: int, solved: int) -> Optional[int]:
 
 
 # --------------------------------------------------------------------------
-# Solved in X ("Better than 64% of Medium players today")
+# Solved in X ("Better than 64% of today's players")
 # --------------------------------------------------------------------------
 
-# Guesses allowed per difficulty, from app.services.DIFFICULTIES. Kept as
-# plain numbers here so this module stays free of service imports.
-MAX_GUESSES_BY_DIFFICULTY = {"easy": 6, "medium": 4, "hard": 3}
+# Guesses a daily_result can record (events.MAX_GUESSES). Anything outside
+# 1..this can't be a real round and is left out.
+MAX_RESULT_GUESSES = 10
 
 
 def pipeline_daily_results_by_hash(day: str) -> list:
     """Server-written Daily results on `day`, one per player: the first
     result each client hash got (by insertion order), so a replay in another
-    tab or at another difficulty adds nothing. Grouped by (difficulty, won,
-    guesses), so the output is a handful of rows."""
+    tab adds nothing. Grouped by (won, guesses), so the output is a handful
+    of rows. Every Daily player is compared with every other, whatever the
+    round's difficulty."""
     return [
         {"$match": {"d": day, "t": "daily_result", "c": {"$exists": True}}},
         {"$sort": {"_id": 1}},
-        {"$group": {"_id": "$c", "df": {"$first": "$df"}, "w": {"$first": "$w"}, "g": {"$first": "$g"}}},
-        {"$group": {"_id": {"df": "$df", "w": "$w", "g": "$g"}, "n": {"$sum": 1}}},
+        {"$group": {"_id": "$c", "w": {"$first": "$w"}, "g": {"$first": "$g"}}},
+        {"$group": {"_id": {"w": "$w", "g": "$g"}, "n": {"$sum": 1}}},
     ]
 
 
-def solved_in_distribution(rows: Iterable[dict]) -> Dict[str, dict]:
-    """``{difficulty: {"finished", "solvedIn", "missed"}}`` for each
-    difficulty with at least one result. ``solvedIn[i]`` counts solves in
-    ``i + 1`` guesses. A row that can't be a real result (unknown difficulty,
-    a solve past the guess limit) is left out."""
-    out: Dict[str, dict] = {}
+def solved_in_distribution(rows: Iterable[dict]) -> Optional[dict]:
+    """``{"finished", "solvedIn", "missed"}`` for the day, or None when
+    nobody has a result. ``solvedIn[i]`` counts solves in ``i + 1`` guesses,
+    and is as long as the most guesses any result used, so a day's bars
+    cover every guess count somebody reached. Rows that can't be a real
+    result are left out."""
+    solves: Dict[int, int] = {}
+    missed, longest = 0, 0
     for r in rows:
         key = r.get("_id") or {}
-        df, won, g, n = key.get("df"), key.get("w"), key.get("g"), r.get("n", 0)
-        max_guesses = MAX_GUESSES_BY_DIFFICULTY.get(df)
-        if max_guesses is None or not isinstance(n, int) or n <= 0:
+        won, g, n = key.get("w"), key.get("g"), r.get("n", 0)
+        if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
             continue
-        solved = won is True and not isinstance(g, bool) and isinstance(g, int) and 1 <= g <= max_guesses
-        if not solved and won is not False:
+        if isinstance(g, bool) or not isinstance(g, int) or not 1 <= g <= MAX_RESULT_GUESSES:
             continue
-        entry = out.setdefault(df, {"finished": 0, "solvedIn": [0] * max_guesses, "missed": 0})
-        if solved:
-            entry["solvedIn"][g - 1] += n
+        if won is True:
+            solves[g] = solves.get(g, 0) + n
+        elif won is False:
+            missed += n
         else:
-            entry["missed"] += n
-        entry["finished"] += n
-    return out
+            continue
+        longest = max(longest, g)
+    if longest == 0:
+        return None
+    solved_in = [solves.get(i + 1, 0) for i in range(longest)]
+    return {"finished": sum(solved_in) + missed, "solvedIn": solved_in, "missed": missed}
 
 
-def by_difficulty(results: Dict[str, dict], min_players: int) -> Dict[str, Optional[dict]]:
-    """The response's ``byDifficulty``: every difficulty, null below the
-    player floor."""
-    out: Dict[str, Optional[dict]] = {}
-    for df in MAX_GUESSES_BY_DIFFICULTY:
-        entry = results.get(df)
-        out[df] = ({"finished": entry["finished"], "solvedIn": list(entry["solvedIn"]), "missed": entry["missed"]}
-                   if entry and entry["finished"] >= min_players else None)
-    return out
+def public_results(results: Optional[dict], min_players: int) -> Optional[dict]:
+    """The response's ``results``: null below the player floor."""
+    if not results or results["finished"] < min_players:
+        return None
+    return {"finished": results["finished"], "solvedIn": list(results["solvedIn"]), "missed": results["missed"]}
 
 
 def run_daily_stats(day: str, events, timeout_ms: int = 3000) -> dict:

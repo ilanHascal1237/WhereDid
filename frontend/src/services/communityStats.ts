@@ -7,16 +7,13 @@
 // until someone finishes. The rate is only shown once this player has
 // played, so it can't hint at how hard the day is beforehand.
 //
-// byDifficulty is how today's players did at each difficulty ("solved in
-// X"). The server sends the counts and the browser works out this player's
+// results is how all of today's Daily players did ("solved in X"). The server sends the counts and the browser works out this player's
 // standing itself, so looking at it never sends their result anywhere. It's
 // only shown on the result ticket, once the player has finished.
 
-import type { Difficulty } from '../types'
-
 /**
- * How today's players did at one difficulty, from the server's own record of
- * each finished round (one per player, so replays don't count twice).
+ * How today's Daily players did, from the server's own record of each
+ * finished round (one per player, so replays don't count twice).
  * `solvedIn[i]` is the number who solved it in `i + 1` guesses.
  */
 export interface Distribution {
@@ -33,14 +30,14 @@ export interface CommunityStats {
 }
 
 /**
- * The day's distributions. Parsed apart from the players line: they come from
- * the server's own record of each round, so they can be there even when the
- * line is hidden (players whose browsers block analytics are in them).
+ * The day's distribution. Parsed apart from the players line: it comes from
+ * the server's own record of each round, so it can be there even when the
+ * line is hidden (players whose browsers block analytics are in it).
  */
 export interface SolvedInStats {
   date: string
-  /** Null below the server's player floor for that difficulty. */
-  byDifficulty: Record<Difficulty, Distribution | null>
+  /** Null below the server's player floor. */
+  results: Distribution | null
 }
 
 const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
@@ -59,7 +56,7 @@ export function parseCommunityStats(data: unknown): CommunityStats | null {
   return { date, players, solvedRate }
 }
 
-/** One difficulty's entry, or null if it isn't a consistent distribution. */
+/** The day's results, or null if they aren't a consistent distribution. */
 export function parseDistribution(data: unknown): Distribution | null {
   if (!data || typeof data !== 'object') return null
   const { finished, solvedIn, missed } = data as Record<string, unknown>
@@ -73,23 +70,15 @@ export function parseDistribution(data: unknown): Distribution | null {
 }
 
 /**
- * `byDifficulty` from the same response, or null when there's none (an older
+ * `results` from the same response, or null when there's none (an older
  * API) or the date isn't usable. A bad entry is null, like one below the floor.
  */
 export function parseSolvedIn(data: unknown): SolvedInStats | null {
   if (!data || typeof data !== 'object') return null
-  const { date, byDifficulty } = data as Record<string, unknown>
+  const { date, results } = data as Record<string, unknown>
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
-  if (!byDifficulty || typeof byDifficulty !== 'object') return null
-  const entries = byDifficulty as Record<string, unknown>
-  return {
-    date,
-    byDifficulty: {
-      easy: parseDistribution(entries.easy),
-      medium: parseDistribution(entries.medium),
-      hard: parseDistribution(entries.hard),
-    },
-  }
+  if (!('results' in (data as object))) return null
+  return { date, results: parseDistribution(results) }
 }
 
 /** Whole percent, half up; never 0 when n > 0 or 100 when n < total. */
@@ -101,40 +90,31 @@ export function percentOf(n: number, total: number): number {
   return pct
 }
 
-const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
-
 /**
- * "Better than 64% of 612 Medium players today", for this player's result
- * (`guesses` used, `won` or not) against today's players at the same
- * difficulty. "Better than" counts the finishers whose result was strictly
+ * "Better than 64% of 612 players today", for this player's result
+ * (`guesses` used, `won` or not) against everyone who finished today's
+ * Daily. "Better than" counts the finishers whose result was strictly
  * worse: more guesses, or a miss. A miss is worse than any solve.
  *
  * - Nobody did better: "Tied for the best result today".
- * - Solved, but nobody did worse, or missed: the solve rate at this
- *   difficulty instead of a 0%.
+ * - Solved, but nobody did worse, or missed: today's solve rate instead of
+ *   a 0%.
  * - Null when the result doesn't fit the distribution.
  */
-export function formatStanding(
-  dist: Distribution,
-  difficulty: Difficulty,
-  won: boolean,
-  guesses: number
-): string | null {
-  const max = dist.solvedIn.length
-  const label = DIFFICULTY_LABEL[difficulty]
+export function formatStanding(dist: Distribution, won: boolean, guesses: number): string | null {
   const finished = dist.finished.toLocaleString('en-US')
   const noun = dist.finished === 1 ? 'player' : 'players'
   const solved = dist.finished - dist.missed
-  const rateLine = `${percentOf(solved, dist.finished)}% of ${finished} ${label} ${noun} solved it today`
+  const rateLine = `${percentOf(solved, dist.finished)}% of ${finished} ${noun} solved it today`
   if (!won) return rateLine
-  if (!Number.isInteger(guesses) || guesses < 1 || guesses > max) return null
+  if (!Number.isInteger(guesses) || guesses < 1 || guesses > dist.solvedIn.length) return null
   const better = dist.solvedIn.slice(0, guesses - 1).reduce((a, b) => a + b, 0)
   if (better === 0) return 'Tied for the best result today'
   const worse = dist.solvedIn.slice(guesses).reduce((a, b) => a + b, 0) + dist.missed
   if (worse === 0) return rateLine
   // Floor, not round: "better than" should never overstate.
   const pct = Math.max(1, Math.min(99, Math.floor((worse * 100) / dist.finished)))
-  return `Better than ${pct}% of ${finished} ${label} ${noun} today`
+  return `Better than ${pct}% of ${finished} ${noun} today`
 }
 
 export interface DistributionRow {
@@ -146,9 +126,23 @@ export interface DistributionRow {
   isYou: boolean
 }
 
-/** One bar per guess count plus Missed, each as a percent of finishers. */
-export function distributionRows(dist: Distribution, won: boolean, guesses: number): DistributionRow[] {
-  const rows = dist.solvedIn.map((n, i) => ({ label: String(i + 1), n, isYou: won && guesses === i + 1 }))
+/**
+ * One bar per guess count plus Missed, each as a percent of finishers. There
+ * is a bar for every guess the board allows (`maxGuesses`), even ones nobody
+ * reached today, and for any count someone reached on an older, longer round.
+ */
+export function distributionRows(
+  dist: Distribution,
+  won: boolean,
+  guesses: number,
+  maxGuesses: number
+): DistributionRow[] {
+  const length = Math.max(dist.solvedIn.length, maxGuesses)
+  const rows = Array.from({ length }, (_, i) => ({
+    label: String(i + 1),
+    n: dist.solvedIn[i] ?? 0,
+    isYou: won && guesses === i + 1,
+  }))
   rows.push({ label: 'Missed', n: dist.missed, isYou: !won })
   return rows.map(({ label, n, isYou }) => {
     const percent = n === 0 ? 0 : percentOf(n, dist.finished)

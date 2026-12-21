@@ -3,12 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import HowEveryoneDid from './HowEveryoneDid'
 import ResultTicket from './ResultTicket'
 
-const MEDIUM = { finished: 612, solvedIn: [88, 190, 121, 47], missed: 166 }
+const DIST = { finished: 612, solvedIn: [88, 190, 121, 47], missed: 166 }
 
 describe('HowEveryoneDid', () => {
   it('shows the standing and a bar per guess count plus Missed', () => {
-    const html = renderToStaticMarkup(<HowEveryoneDid dist={MEDIUM} difficulty="medium" won guesses={2} />)
-    expect(html).toContain('Better than 54% of 612 Medium players today')
+    const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won guesses={2} maxGuesses={4} />)
+    expect(html).toContain('Better than 54% of 612 players today')
     expect(html).toContain('How everyone did today')
     expect(html.match(/<li/g)).toHaveLength(5)
     expect(html).toContain('2 guesses: 31% of players, including you')
@@ -21,8 +21,8 @@ describe('HowEveryoneDid', () => {
   })
 
   it('marks Missed after a loss', () => {
-    const html = renderToStaticMarkup(<HowEveryoneDid dist={MEDIUM} difficulty="medium" won={false} guesses={4} />)
-    expect(html).toContain('73% of 612 Medium players solved it today')
+    const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won={false} guesses={4} maxGuesses={4} />)
+    expect(html).toContain('73% of 612 players solved it today')
     expect(html).toContain('Missed: 27% of players, including you')
   })
 })
@@ -43,7 +43,7 @@ describe('ResultTicket with a distribution', () => {
   }
 
   it('shows the block for the guesses used', () => {
-    const html = renderToStaticMarkup(<ResultTicket {...props} trail={[...props.trail]} distribution={MEDIUM} />)
+    const html = renderToStaticMarkup(<ResultTicket {...props} trail={[...props.trail]} distribution={DIST} />)
     expect(html).toContain('How everyone did today')
     expect(html).toContain('2 guesses: 31% of players, including you')
   })

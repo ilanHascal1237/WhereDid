@@ -98,7 +98,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const [reset, setReset] = useState<{ at?: string; timeZone?: string }>({})
   // "1,204 players today · 62% solved", for the date on the board.
   const [community, setCommunity] = useState<CommunityStats | null>(null)
-  // How today's players did at each difficulty, for the result ticket.
+  // How today's Daily players did, for the result ticket.
   const [solvedIn, setSolvedIn] = useState<SolvedInStats | null>(null)
   const rolloverTimer = useRef<number | undefined>(undefined)
   // Id of the latest challenge load. Only that one may update the board, so
@@ -365,9 +365,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   // how hard the day is before the player has played.
   const communityLine =
     community && community.date === gameState.date ? formatCommunityStats(community, finished) : null
-  // How today's players did at this board's difficulty, for the ticket.
-  const distribution =
-    solvedIn && solvedIn.date === gameState.date ? solvedIn.byDifficulty[gameState.difficulty] : null
+  // How all of today's Daily players did, for the ticket.
+  const distribution = solvedIn && solvedIn.date === gameState.date ? solvedIn.results : null
   // Cheap (one localStorage scan) and only needed once the game is over.
   const dailyStats = finished ? computeDailyStats(gameState.date) : null
 

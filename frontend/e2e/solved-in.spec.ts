@@ -6,26 +6,27 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 // events that the API writes itself when a round ends in POST /game/guess, so
 // unlike the players-today line this needs no /events from the browser. The
 // e2e API runs with DAILY_STATS_MIN_PLAYERS=1 and no stats cache (e2e/env.ts),
-// so one finished round at a difficulty is enough to show it.
+// so one finished round is enough to show it. Every Daily player is compared
+// with every other, so this doesn't depend on the board's difficulty.
 //
 // Other specs, and the other browser project, play the Daily against the same
 // database at the same time, so the counts here are never exact: the test
 // only checks what holds whatever else is in the day.
 
-const MAX_GUESSES = 4 // Daily defaults to Medium
+const MAX_GUESSES = 4 // the Daily's guesses
 
 const everyone = (page: Page) => resultTicket(page).getByRole('region', { name: 'How everyone did today' })
 
-/** Wait until the API has at least `min` Medium results today. */
-async function mediumFinishedAtLeast(request: APIRequestContext, min: number) {
+/** Wait until the API has at least `min` Daily results today. */
+async function finishedAtLeast(request: APIRequestContext, min: number) {
   await expect
     .poll(
       async () => {
         const res = await request.get(`${API_URL}/game/daily-stats`)
         expect(res.status()).toBe(200)
-        return (await res.json()).byDifficulty?.medium?.finished ?? 0
+        return (await res.json()).results?.finished ?? 0
       },
-      { message: `Medium results today reach ${min}`, timeout: 15_000 }
+      { message: `Daily results today reach ${min}`, timeout: 15_000 }
     )
     .toBeGreaterThanOrEqual(min)
 }
@@ -42,7 +43,7 @@ test.describe('How everyone did today', () => {
     await openDaily(page)
     await submitGuess(page, dailyPlayer.college)
     await expect(resultTicket(page)).toBeVisible()
-    await mediumFinishedAtLeast(request, 1)
+    await finishedAtLeast(request, 1)
     await reloadStats(page)
 
     const block = everyone(page)
@@ -60,11 +61,11 @@ test.describe('How everyone did today', () => {
       await submitGuess(page, college)
     }
     await expect(resultTicket(page)).toBeVisible()
-    await mediumFinishedAtLeast(request, 1)
+    await finishedAtLeast(request, 1)
     await reloadStats(page)
 
     const block = everyone(page)
-    await expect(block.getByText(/^\d{1,3}% of [\d,]+ Medium players? solved it today$/)).toBeVisible()
+    await expect(block.getByText(/^\d{1,3}% of [\d,]+ players? solved it today$/)).toBeVisible()
     await expect(block.getByText(/^Missed: \d{1,3}% of players, including you$/)).toBeAttached()
     await expect(block.getByText(/including you/)).toHaveCount(1)
   })

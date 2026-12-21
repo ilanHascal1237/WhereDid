@@ -84,7 +84,7 @@ The tests read the same JSON file, so they know the Daily answer, every player's
 
 ### How everyone did today (solved in X)
 
-`solved-in.spec.ts` plays the Daily at Medium, waits until the API counts at least one Medium result, reloads and checks the ticket's "How everyone did today" block: a first-guess win reads "Tied for the best result today" with the 1-guess row marked as yours, and a loss marks Missed and shows the solve rate. The counts come from `daily_result`, which the API writes itself in `POST /game/guess`, so this spec needs no real `/events` and isn't affected by their rate limit. Other specs and the other browser project play the Daily in the same database at the same time, so it never asserts exact percents.
+`solved-in.spec.ts` plays the Daily, waits until the API counts at least one Daily result, reloads and checks the ticket's "How everyone did today" block: a first-guess win reads "Tied for the best result today" with the 1-guess row marked as yours, and a loss marks Missed and shows the solve rate. The counts come from `daily_result`, which the API writes itself in `POST /game/guess`, so this spec needs no real `/events` and isn't affected by their rate limit. Other specs and the other browser project play the Daily in the same database at the same time, so it never asserts exact percents.
 
 ### Debugging a failure
 
