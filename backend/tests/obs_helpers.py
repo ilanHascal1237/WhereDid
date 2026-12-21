@@ -134,9 +134,13 @@ def aggregate(docs: List[dict], pipeline: list) -> List[dict]:
                     if field == "_id":
                         continue
                     (aop, aval), = acc.items()
-                    if aop != "$sum":
+                    if aop == "$sum":
+                        g[field] = g.get(field, 0) + (_expr(r, aval) or 0)
+                    elif aop == "$first":
+                        if field not in g:
+                            g[field] = _expr(r, aval)
+                    else:
                         raise NotImplementedError(aop)
-                    g[field] = g.get(field, 0) + (_expr(r, aval) or 0)
             rows = list(groups.values())
         elif op == "$sort":
             for field, direction in reversed(list(arg.items())):

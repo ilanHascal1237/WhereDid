@@ -115,17 +115,29 @@ def get_daily_stats(date: Optional[str] = None):
     their own finish once the cache turns over). Same date rules as
     /daily-challenge: a malformed date, one before 2025-01-01, or one in the
     future returns 400.
+
+    `buckets` holds the self-reported stat buckets from today's finishers
+    (see events.STREAK_BUCKETS and friends): ``{"reported", "currentStreak",
+    "longestStreak", "winRate", "played"}``, each list a count per bucket,
+    one entry per player. The browser works out "Top X%" itself, so looking
+    never sends a player's stats. Null below DAILY_STATS_MIN_PLAYERS
+    reporters. The numbers come from players' browsers, so they can be
+    inflated; the game says so.
     """
     day = validate_challenge_date(date)
     stats = daily_stats.cache.get(day)
-    if stats["players"] < get_settings().daily_stats_min_players:
-        return {"date": day, "players": None, "finished": None, "solved": None, "solvedRate": None}
+    min_players = get_settings().daily_stats_min_players
+    if stats["players"] < min_players:
+        return {"date": day, "players": None, "finished": None, "solved": None, "solvedRate": None,
+                "buckets": None}
+    buckets = daily_stats.buckets_cache.get(day)
     return {
         "date": day,
         "players": stats["players"],
         "finished": stats["finished"],
         "solved": stats["solved"],
         "solvedRate": aggregations.solved_rate(stats["finished"], stats["solved"]),
+        "buckets": buckets if buckets and buckets["reported"] >= min_players else None,
     }
 
 @router.get("/endless/next")

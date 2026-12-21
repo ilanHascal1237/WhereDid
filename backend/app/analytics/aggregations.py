@@ -9,6 +9,8 @@ from bson.objectid import ObjectId
 from datetime import date, timedelta
 from typing import Dict, Iterable, List, Optional
 
+from . import events as events_mod
+
 MODES = ("daily", "endless", "mascot")
 PLAY_TYPES = {"daily_finish": "daily", "endless_end": "endless", "mascot_end": "mascot"}
 TIER_FIELDS = ("tier", "fame_tier", "popularity_tier")
@@ -387,3 +389,49 @@ def run_daily_stats(day: str, events, timeout_ms: int = 3000) -> dict:
         agg(pipeline_daily_finishers(day)),
         agg(pipeline_daily_solvers(day)),
     )
+
+
+# --------------------------------------------------------------------------
+# Self-reported streak, win-rate and games-played buckets ("Top 15%")
+# --------------------------------------------------------------------------
+
+BUCKET_FIELDS = {
+    "currentStreak": ("cs", events_mod.STREAK_BUCKETS),
+    "longestStreak": ("ls", events_mod.STREAK_BUCKETS),
+    "winRate": ("wr", events_mod.WIN_RATE_BUCKETS),
+    "played": ("gp", events_mod.PLAYED_BUCKETS),
+}
+
+
+def pipeline_daily_buckets(day: str) -> list:
+    """The stat buckets each player reported with their first Daily finish on
+    `day` that carried them: one row per client hash, so replaying in another
+    tab or at another difficulty doesn't count twice. ``_id`` order is insert
+    order, so ``$first`` after the sort is the earliest finish."""
+    return [
+        {"$match": {"d": day, "t": "daily_finish", "c": {"$exists": True}, "ls": {"$exists": True}}},
+        {"$sort": {"_id": 1}},
+        {"$group": {"_id": "$c", **{key: {"$first": f"${key}"} for key, _ in BUCKET_FIELDS.values()}}},
+    ]
+
+
+def daily_buckets(rows: Iterable[dict]) -> dict:
+    """``{"reported": n, "currentStreak": [...], ...}``: how many of `day`'s
+    finishers reported each bucket. Each list has one count per bucket, in
+    bucket order. Rows with an out-of-range index (not possible through
+    validation) are skipped."""
+    counts = {name: [0] * len(buckets) for name, (_, buckets) in BUCKET_FIELDS.items()}
+    reported = 0
+    for r in rows:
+        idx = {name: r.get(key) for name, (key, _) in BUCKET_FIELDS.items()}
+        if not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(counts[name])
+                   for name, i in idx.items()):
+            continue
+        reported += 1
+        for name, i in idx.items():
+            counts[name][i] += 1
+    return {"reported": reported, **counts}
+
+
+def run_daily_buckets(day: str, events, timeout_ms: int = 3000) -> dict:
+    return daily_buckets(events.aggregate(pipeline_daily_buckets(day), maxTimeMS=timeout_ms))

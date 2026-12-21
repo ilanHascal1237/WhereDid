@@ -34,8 +34,10 @@ def stats_for(docs, day=DAY):
 @pytest.fixture(autouse=True)
 def _fresh_cache():
     daily_stats.cache.clear()
+    daily_stats.buckets_cache.clear()
     yield
     daily_stats.cache.clear()
+    daily_stats.buckets_cache.clear()
 
 
 class TestAggregation:
@@ -167,13 +169,15 @@ class TestEndpoint:
         resp = client.get("/game/daily-stats")
         assert resp.status_code == 200
         # The rate is over the 8 who finished, not all 12 players.
-        assert resp.json() == {"date": today, "players": 12, "finished": 8, "solved": 5, "solvedRate": 63}
+        assert resp.json() == {"date": today, "players": 12, "finished": 8, "solved": 5, "solvedRate": 63,
+                               "buckets": None}
 
     def test_past_date(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", lost=10))
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
         assert resp.status_code == 200
-        assert resp.json() == {"date": "2026-01-05", "players": 10, "finished": 10, "solved": 0, "solvedRate": 0}
+        assert resp.json() == {"date": "2026-01-05", "players": 10, "finished": 10, "solved": 0, "solvedRate": 0,
+                               "buckets": None}
 
     def test_rate_is_null_until_someone_finishes(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", started=10))
@@ -187,7 +191,7 @@ class TestEndpoint:
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
         assert resp.status_code == 200
         assert resp.json() == {"date": "2026-01-05", "players": None, "finished": None, "solved": None,
-                               "solvedRate": None}
+                               "solvedRate": None, "buckets": None}
 
     def test_minimum_is_configurable(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", won=2))
@@ -205,7 +209,7 @@ class TestEndpoint:
         docs = self._day("2026-01-05", lost=10) + [ev("daily_start", "secret-hash", d="2026-01-05")]
         self._events(monkeypatch, docs)
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
-        assert set(resp.json()) == {"date", "players", "finished", "solved", "solvedRate"}
+        assert set(resp.json()) == {"date", "players", "finished", "solved", "solvedRate", "buckets"}
         assert "secret-hash" not in resp.text
 
     def test_cached_between_requests(self, monkeypatch):
@@ -215,7 +219,7 @@ class TestEndpoint:
         second = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
         assert first == second
         assert first["players"] == 10
-        assert len(coll.pipelines) == 3  # players, finishers and solvers, once
+        assert len(coll.pipelines) == 4  # players, finishers, solvers and buckets, once
 
     @pytest.mark.parametrize("value, message", [
         ("2026-02-30", "calendar"),
