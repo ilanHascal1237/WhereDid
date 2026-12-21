@@ -28,7 +28,8 @@ export interface DailyResult {
   won: boolean
   guesses: number
   maxGuesses: number
-  difficulty: string
+  // Only on days played before the Daily had one set of rules.
+  difficulty?: string
   // Hints revealed before the game ended. Optional on older entries.
   hintsUsed?: number
 }

@@ -6,7 +6,7 @@ A daily guessing game where players test their knowledge of NBA and NFL athletes
 
 WhereDid is inspired by the classic game of asking friends "Where did they go to college?" and testing their knowledge of athletes' backgrounds. Our version turns that never-ending rabbit hole into a structured daily guessing game, challenging players to identify NBA and NFL athletes based on strategic hints about their careers and personal details.
 
-Each day features a new mystery player that users must guess using strategic hints. The game features three difficulty levels to accommodate players of all knowledge levels.
+Each day features a new mystery player that users must guess using strategic hints. The Daily is the same round for everyone; Endless and Mascot have three difficulty levels.
 
 ## Screenshots
 
@@ -28,17 +28,16 @@ These are generated with Playwright against real ESPN data (`cd frontend && npm 
 
 ### Game Modes
 
-- **Daily**: One mystery player per day, the same for everyone. Guess where they went to college before you run out of guesses. Wins build a daily streak.
+- **Daily**: One mystery player per day, the same for everyone. Everyone gets 4 guesses and 3 hints, with no difficulty to pick, so results compare. Wins build a daily streak.
 - **Endless**: Rapid-fire. Guess the college for as many random players as you can, with one guess per player and 3 lives. Filter by NBA, NFL or both. Your best score is saved for each league and difficulty.
 - **Mascot**: You're shown a college mascot and name the school. Same 3-lives format. Many mascots are shared (there are a lot of Bulldogs), so any school that fits every clue shown counts as correct.
 
 ### Difficulty
 
-Every mode has Easy, Medium and Hard:
+Endless and Mascot have Easy, Medium and Hard. The Daily doesn't: it's one standard round.
 
 | Mode | Easy | Medium | Hard |
 | --- | --- | --- | --- |
-| Daily | 3 hints, 6 guesses | 2 hints, 4 guesses | 1 hint, 3 guesses |
 | Endless | Stars only, 3 hints | Stars + starters, 2 hints | Anyone but deep reserves, 1 hint |
 | Mascot | Big programs, conference + colors | 5+ pros, conference | Any school, mascot only |
 
@@ -160,9 +159,9 @@ Interactive docs are at `/docs` in development (turned off in production).
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /game/daily-challenge?difficulty=&date=` | Today's player (the same for everyone all day), plus a signed `roundToken`, `timeZone` and `nextResetAt` |
+| `GET /game/daily-challenge?date=` | Today's player (the same for everyone all day, with 4 guesses), plus a signed `roundToken`, `timeZone` and `nextResetAt` |
 | `GET /game/daily-stats?date=` | `{date, players, finished, solved, solvedRate, buckets, results}` for one Daily (today by default): distinct anonymous players who started it, finished it and solved it, and `solvedRate` = solved ÷ finished as a whole percent (null until someone finishes). Below `DAILY_STATS_MIN_PLAYERS` (default 10) only `players` is returned; the other three are null. `results` is `{finished, solvedIn, missed}` across every Daily player (`solvedIn[i]` = solved in `i + 1` guesses, first result per player), or null below that many finishers. Cached for a minute; only today and past dates |
-| `GET /game/hints/{player_id}?difficulty=` | College hints for a player |
+| `GET /game/hints/{player_id}?difficulty=` | College hints for a player (`standard` is the Daily's 3) |
 | `POST /game/guess` | Check a college guess. Send the `round_token`; the reply carries the updated token, the outcome, and the answer once the round is over |
 | `GET /game/reveal/{player_id}?round_token=` | The answer, only for a finished round (403 otherwise) |
 | `GET /game/endless/next?league=&difficulty=&exclude=` | Random player for Endless mode, with hints and a round token |
@@ -179,8 +178,8 @@ Round tokens keep the answer hidden until a round ends; see [docs/round-tokens.m
 ## Game Rules
 
 1. Each day a star NBA or NFL player is chosen as the daily mystery player (no repeats within 120 days). See [docs/gameplay.md](docs/gameplay.md) for how fame is scored.
-2. You get a limited number of guesses (based on difficulty) to name the college they attended.
-3. Hints are about the college: colors, conference and mascot. They stay hidden until you press "Show hint", and harder modes have fewer.
+2. You get 4 guesses to name the college they attended.
+3. Hints are about the college: colors, conference and mascot. They stay hidden until you press "Show hint". The Daily has 3; harder Endless levels have fewer.
 4. Common variants are accepted: "University of Michigan", "Michigan" and "MICH" all count.
 5. When the round ends, the college and its logo are revealed, and Daily shows a result ticket with your streak and a "Copy result" button for sharing. Progress and streaks are saved in your browser, not in an account.
 

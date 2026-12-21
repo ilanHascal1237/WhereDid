@@ -144,8 +144,8 @@ def db():
         yield
 
 
-def _start(difficulty="hard", **params):
-    resp = client.get("/game/daily-challenge", params={"difficulty": difficulty, **params})
+def _start(**params):
+    resp = client.get("/game/daily-challenge", params=params)
     assert resp.status_code == 200
     return resp.json()
 
@@ -168,7 +168,8 @@ class TestDailyFlow:
         assert "college" not in body["player"]
         assert "Davidson" not in body["roundToken"] and "Davidson" not in json.dumps(_payload(body["roundToken"]))
         r = roundtoken.verify(body["roundToken"])
-        assert (r.mode, r.target, r.max_guesses, r.guesses, r.date) == (DAILY, PID, 3, 0, TODAY)
+        assert (r.mode, r.target, r.max_guesses, r.guesses, r.date) == (DAILY, PID, 4, 0, TODAY)
+        assert r.difficulty == "standard"
         assert body["timeZone"] == "America/New_York"
         assert datetime.fromisoformat(body["nextResetAt"]).tzinfo is not None
 
@@ -187,17 +188,25 @@ class TestDailyFlow:
 
     def test_loss_reveals_in_final_guess_and_via_endpoint(self):
         token = _start()["roundToken"]
-        for i in range(3):
+        for i in range(4):
             body = _guess(token, f"Wrong {i}").json()
             token = body["roundToken"]
             assert body["guessesUsed"] == i + 1
-            if i < 2:
+            if i < 3:
                 assert body["outcome"] == "playing" and body["player"] is None
         assert body["outcome"] == "lost"
         assert body["player"]["college"] == "Davidson"
         resp = _reveal(token)
         assert resp.status_code == 200
         assert resp.json()["college"] == "Davidson"
+
+    @pytest.mark.parametrize("difficulty, max_guesses", [("easy", 6), ("medium", 4), ("hard", 3)])
+    def test_round_started_before_the_standard_daily_still_finishes(self, difficulty, max_guesses):
+        token = roundtoken.issue(roundtoken.new_round(DAILY, PID, difficulty, max_guesses, date=TODAY))
+        for i in range(max_guesses):
+            body = _guess(token, f"Wrong {i}").json()
+            token = body["roundToken"]
+            assert body["outcome"] == ("lost" if i == max_guesses - 1 else "playing")
 
     def test_win_reveals(self):
         token = _start()["roundToken"]

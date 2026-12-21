@@ -55,7 +55,9 @@ PLAYING, WON, LOST = "playing", "won", "lost"
 
 _MODE_CODES = {DAILY: "d", ENDLESS: "e", MASCOT: "m"}
 _OUTCOME_CODES = {PLAYING: "p", WON: "w", LOST: "l"}
-_DIFFICULTY_CODES = {"easy": "e", "medium": "m", "hard": "h"}
+# "standard" is the Daily. Daily tokens from before it had one difficulty carry
+# easy, medium or hard and stay valid until they expire.
+_DIFFICULTY_CODES = {"easy": "e", "medium": "m", "hard": "h", "standard": "s"}
 
 
 def _invert(mapping: dict) -> dict:

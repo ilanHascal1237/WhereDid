@@ -80,14 +80,20 @@ def validate_challenge_date(value: Optional[str]) -> str:
 
 # Per-difficulty rules:
 #   hints          - how many college hints are revealed
-#   max_guesses    - attempts allowed in daily mode
 #   min_experience - endless mode only draws players with at least this many
 #                    pro seasons, so easy mode sticks to well-known veterans
 DIFFICULTIES = {
-    "easy": {"hints": 3, "max_guesses": 6, "min_experience": 8},
-    "medium": {"hints": 2, "max_guesses": 4, "min_experience": 4},
-    "hard": {"hints": 1, "max_guesses": 3, "min_experience": 1},
+    "easy": {"hints": 3, "min_experience": 8},
+    "medium": {"hints": 2, "min_experience": 4},
+    "hard": {"hints": 1, "min_experience": 1},
 }
+
+# The Daily has no difficulty choice: everyone gets the same round, so results
+# compare across all of the day's players. This is the value it carries where
+# a difficulty is expected (round token, hints, analytics).
+DAILY_DIFFICULTY = "standard"
+DAILY_HINTS = 3
+DAILY_MAX_GUESSES = 4
 
 # The daily player is drawn from established players only
 DAILY_MIN_EXPERIENCE = 7
@@ -287,7 +293,8 @@ class GameService:
 
     @staticmethod
     def get_hints(player_id: str, difficulty: str):
-        """College hints for a player; difficulty controls how many."""
+        """College hints for a player; difficulty controls how many
+        ("standard" is the Daily's)."""
         player = _find_player(player_id)
         if not player:
             return []
@@ -310,6 +317,8 @@ class GameService:
             hints.append(f"Starts with the letter '{college[0].upper()}'")
             hints.append(f"{len(college.split())} word(s), {len(college.replace(' ', ''))} letters")
 
+        if difficulty == DAILY_DIFFICULTY:
+            return hints[:DAILY_HINTS]
         return hints[:difficulty_rules(difficulty)["hints"]]
 
     @staticmethod

@@ -92,17 +92,19 @@ class TestErrorMapping:
         assert resp.headers["retry-after"] == "10"
         assert "no servers" not in resp.text
 
-    def test_daily_challenge_shape_unchanged(self):
+    @pytest.mark.parametrize("params", [{}, {"difficulty": "hard"}, {"difficulty": "easy"}])
+    def test_daily_challenge_is_standard_for_everyone(self, params):
+        # Older clients still send a difficulty; it no longer changes the round.
         player = {"_id": ObjectId(), "name": "P", "league": "NBA", "image_url": "u", "college": "Duke"}
         with patch("app.routes.game.GameService.get_daily_challenge",
                    return_value={"date": "2026-01-01", "player": player}):
-            resp = client.get("/game/daily-challenge", params={"difficulty": "hard"})
+            resp = client.get("/game/daily-challenge", params=params)
         assert resp.status_code == 200
         body = resp.json()
         assert {k: body[k] for k in ("date", "difficulty", "maxGuesses")} == {
             "date": "2026-01-01",
-            "difficulty": "hard",
-            "maxGuesses": 3,
+            "difficulty": "standard",
+            "maxGuesses": 4,
         }
         # Original fields are unchanged; additive fame fields (team, tier...)
         # may appear, but the answer must never leak before reveal.

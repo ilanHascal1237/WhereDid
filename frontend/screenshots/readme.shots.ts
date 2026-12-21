@@ -36,12 +36,12 @@ async function learnDaily(request: APIRequestContext): Promise<Daily> {
     expect(ready.status()).toBe(200)
   }).toPass({ timeout: 330_000, intervals: [2_000] })
 
-  const start = await (await request.get(`${SHOTS_API_URL}/game/daily-challenge?difficulty=hard`)).json()
+  const start = await (await request.get(`${SHOTS_API_URL}/game/daily-challenge`)).json()
   let token: string = start.roundToken
   let body: { player?: { college?: string }; roundToken?: string; outcome?: string } = {}
   for (let i = 0; i < start.maxGuesses; i++) {
     const res = await request.post(`${SHOTS_API_URL}/game/guess`, {
-      data: { player_id: start.player.id, guessed_college: 'Not A Real School', difficulty: 'hard', round_token: token },
+      data: { player_id: start.player.id, guessed_college: 'Not A Real School', difficulty: 'standard', round_token: token },
     })
     body = await res.json()
     token = body.roundToken!
@@ -64,14 +64,12 @@ function seedState(date: string, theme: 'light' | 'dark') {
       won,
       guesses: won ? 1 + (back % 3) : 4,
       maxGuesses: 4,
-      difficulty: 'medium',
       hintsUsed: back % 3,
     }
   }
   return {
     'wheredid:dailyResults': results,
     'wheredid:streak': { count: 6, lastWonDate: isoDay(date, -1), best: 6 },
-    'wheredid:difficulty': 'medium',
     'wheredid:theme': theme,
     // Returning player: don't open the "How to play" dialog over the game.
     'wheredid:seenHelp': true,

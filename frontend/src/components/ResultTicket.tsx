@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Difficulty, GuessOutcome, Player } from '../types'
+import { GuessOutcome, Player } from '../types'
 import { buildShareText } from '../services/stats'
 import Countdown from './Countdown'
 import HowEveryoneDid from './HowEveryoneDid'
@@ -18,7 +18,6 @@ interface ResultTicketProps {
   // One entry per guess made, in order.
   trail: GuessOutcome[]
   maxGuesses: number
-  difficulty: Difficulty
   date: string | null
   // Hints revealed / available this round. Shown as a note, never a penalty.
   hintsUsed?: number
@@ -56,7 +55,6 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
   player,
   trail,
   maxGuesses,
-  difficulty,
   date,
   hintsUsed = 0,
   hintsTotal = 0,
@@ -77,7 +75,6 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
 
   const shareText = buildShareText({
     date,
-    difficulty,
     trail,
     maxGuesses,
     won,

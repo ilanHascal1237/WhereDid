@@ -217,13 +217,6 @@
   font-size: var(--text-sm);
 }
 
-.locked-note {
-  margin: calc(-1 * var(--space-2)) 0 0;
-  text-align: center;
-  color: var(--text-soft);
-  font-size: var(--text-xs);
-}
-
 /* Phones: smaller title and pickers so the game card starts higher. */
 @media (max-width: 480px) {
   .app {

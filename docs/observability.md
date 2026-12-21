@@ -107,11 +107,11 @@ Each document is the trace as the admin API returns it (spans included, about 1-
 
 | Type | Sent by | Fields |
 | --- | --- | --- |
-| `daily_start` | browser, once per daily | date, difficulty, league |
-| `daily_finish` | browser, once per daily | date, won, guesses used, difficulty, league |
+| `daily_start` | browser, once per daily | date, league |
+| `daily_finish` | browser, once per daily | date, won, guesses used, league |
 | `endless_end` | browser, end of each run | score, difficulty, league |
 | `mascot_end` | browser, end of each run | score, difficulty |
-| `guess` | server, in `/game/guess` and `/game/mascot/guess` | mode, correct, the wrong answer (if wrong), difficulty, league, player tier if present |
+| `guess` | server, in `/game/guess` and `/game/mascot/guess` | mode, correct, the wrong answer (if wrong), difficulty (`standard` for the Daily), league, player tier if present |
 | `daily_result` | server, in `/game/guess` when a Daily round ends | date, won, guesses used, difficulty (all from the round token), league |
 
 `/game/guess` serves both Daily and Endless. A guess counts as Daily when the player is one of the last three daily picks.

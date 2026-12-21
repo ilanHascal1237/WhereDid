@@ -6,7 +6,7 @@
  */
 import { API_BASE_URL } from './gameService'
 import { getClientId } from './clientId'
-import { Difficulty, GameState } from '../types'
+import { GameState } from '../types'
 import type { SelfReportedBuckets } from './standing'
 
 type EventType = 'daily_start' | 'daily_finish' | 'endless_end' | 'mascot_end'
@@ -36,8 +36,8 @@ function once(key: string): boolean {
   return true
 }
 
-export function trackDailyStart(date: string, difficulty: Difficulty, league?: string) {
-  if (once(`daily_start:${date}`)) trackEvent('daily_start', { date, difficulty, league })
+export function trackDailyStart(date: string, league?: string) {
+  if (once(`daily_start:${date}`)) trackEvent('daily_start', { date, league })
 }
 
 /**
@@ -56,7 +56,6 @@ export function trackDailyFinish(
     date,
     won,
     guesses,
-    difficulty: state.difficulty,
     league: state.currentPlayer?.league,
     ...(buckets ?? {}),
   })

@@ -61,7 +61,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('Daily board and result ticket', async ({ page }) => {
       await openDaily(page)
-      await page.getByRole('button', { name: 'Show hint, 2 available' }).click()
+      await page.getByRole('button', { name: 'Show hint, 3 available' }).click()
       await submitGuess(page, wrongColleges(dailyPlayer.college)[0])
       await expectNoSeriousViolations(page, 'Daily board')
 

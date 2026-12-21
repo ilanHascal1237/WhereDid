@@ -2,7 +2,6 @@ import {
   test,
   expect,
   API_URL,
-  choose,
   browserFetch,
   copiedResult,
   dailyCollege,
@@ -16,9 +15,13 @@ import {
   wrongColleges,
 } from './fixtures'
 
-// Daily defaults to Medium: 4 guesses, 2 hints (colors, then conference).
+// The Daily is the same for everyone: 4 guesses, 3 hints (colors, conference, mascot).
 const MAX_GUESSES = 4
-const HINTS = [`College Colors: ${dailyCollege.colors}`, `Conference: ${dailyCollege.conference}`]
+const HINTS = [
+  `College Colors: ${dailyCollege.colors}`,
+  `Conference: ${dailyCollege.conference}`,
+  `Mascot: ${dailyCollege.mascot}`,
+]
 const WRONG = wrongColleges(dailyPlayer.college)
 
 test.describe('Daily', () => {
@@ -51,7 +54,7 @@ test.describe('Daily', () => {
 
     // The browser reported the start and the finish of the day.
     expect(guard.events.map((e) => e.type)).toEqual(['daily_start', 'daily_finish'])
-    expect(guard.events[1]).toMatchObject({ won: true, guesses: 1, difficulty: 'medium' })
+    expect(guard.events[1]).toMatchObject({ won: true, guesses: 1 })
   })
 
   test('suggestions show up when typing starts before the college list has loaded', async ({ page }) => {
@@ -137,15 +140,16 @@ test.describe('Daily hints', () => {
     await openDaily(page)
     const hints = page.getByRole('region', { name: 'Hints' })
     await expect(hints.getByRole('listitem')).toHaveCount(0)
-    await expect(hints.getByText('0/2 shown')).toBeVisible()
+    await expect(hints.getByText('0/3 shown')).toBeVisible()
     for (const h of HINTS) await expect(page.getByText(h)).toHaveCount(0)
 
-    await hints.getByRole('button', { name: 'Show hint, 2 available' }).click()
+    await hints.getByRole('button', { name: 'Show hint, 3 available' }).click()
     await expect(hints.getByRole('listitem')).toHaveText([HINTS[0]].map((h) => new RegExp(h)))
+    await hints.getByRole('button', { name: 'Show next hint, 2 available' }).click()
     await hints.getByRole('button', { name: 'Show next hint, 1 available' }).click()
     await expect(hints.getByRole('listitem')).toHaveText(HINTS.map((h) => new RegExp(h)))
     await expect(hints.getByRole('button', { name: /hint, \d available/ })).toHaveCount(0)
-    await expect(hints.getByText('2/2 shown')).toBeVisible()
+    await expect(hints.getByText('3/3 shown')).toBeVisible()
 
     await page.reload()
     await expect(guessInput(page)).toBeEnabled()
@@ -154,9 +158,9 @@ test.describe('Daily hints', () => {
 
     await submitGuess(page, dailyPlayer.college)
     const ticket = resultTicket(page)
-    await expect(ticket.getByText('Hints used: 2/2')).toBeVisible()
+    await expect(ticket.getByText('Hints used: 3/3')).toBeVisible()
     const share = await copiedResult(page, ticket)
-    expect(share).toContain('🟩  1/4 · 💡2')
+    expect(share).toContain('🟩  1/4 · 💡3')
     expect(share).not.toContain(dailyPlayer.college)
   })
 
@@ -165,9 +169,9 @@ test.describe('Daily hints', () => {
     await submitGuess(page, WRONG[0])
     await submitGuess(page, dailyPlayer.college)
     const ticket = resultTicket(page)
-    await expect(ticket.getByText('Hints used: 0/2')).toBeVisible()
+    await expect(ticket.getByText('Hints used: 0/3')).toBeVisible()
     const share = await copiedResult(page, ticket)
-    expect(share).toMatch(/^WhereDid · \w{3} \d{1,2} · Medium\n🟥 🟩 {2}2\/4\n🔥 1 day streak\nhttps?:\/\/\S+$/)
+    expect(share).toMatch(/^WhereDid · \w{3} \d{1,2}\n🟥 🟩 {2}2\/4\n🔥 1 day streak\nhttps?:\/\/\S+$/)
     // The last line links to the game, using the site's own address.
     expect(share.split('\n').pop()).toBe(new URL(page.url()).origin)
     expect(share).not.toContain('💡')
@@ -177,9 +181,8 @@ test.describe('Daily hints', () => {
 test.describe('Daily persistence', () => {
   test('a reload mid-game resumes the same state', async ({ page }) => {
     const { date } = await openDaily(page)
-    await page.getByRole('button', { name: 'Show hint, 2 available' }).click()
+    await page.getByRole('button', { name: 'Show hint, 3 available' }).click()
     await submitGuess(page, WRONG[0])
-    await expect(page.getByText('Difficulty is locked once you\'ve guessed.')).toBeVisible()
     const before = await savedDaily(page, date)
 
     await page.reload()
@@ -191,7 +194,6 @@ test.describe('Daily persistence', () => {
     await expect(page.getByRole('region', { name: 'Hints' }).getByRole('listitem')).toHaveText([
       new RegExp(HINTS[0]),
     ])
-    for (const radio of await difficultyPicker(page).getByRole('radio').all()) await expect(radio).toBeDisabled()
 
     // The saved round token still works after the reload.
     await submitGuess(page, dailyPlayer.college)
@@ -275,7 +277,7 @@ test.describe('Round tokens (browser side)', () => {
     const daily = await browserFetch(page, `${API_URL}/game/guess`, {
       player_id: playerId,
       guessed_college: dailyPlayer.college,
-      difficulty: 'medium',
+      difficulty: 'standard',
     })
     expect(daily.status).toBe(403)
     expect(JSON.stringify(daily.body)).not.toContain(dailyPlayer.college)
@@ -315,32 +317,26 @@ test.describe('Round tokens (browser side)', () => {
   })
 })
 
-test.describe('Daily difficulty', () => {
-  test('changing difficulty while the first load is in flight keeps the new difficulty', async ({ page }) => {
-    // First visit saves an untouched board, so the next load is the "quiet"
-    // one that keeps the difficulty picker usable while it runs.
+test.describe('One standard Daily', () => {
+  test('there is no difficulty to pick, and one saved by an older version changes nothing', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('wheredid:difficulty', '"hard"'))
     await openDaily(page)
+    await expect(page.getByText(`${MAX_GUESSES} guesses left`)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Show hint, 3 available' })).toBeVisible()
+    await expect(difficultyPicker(page)).toHaveCount(0)
+  })
 
-    let releaseMedium: () => void = () => {}
-    const mediumHeld = new Promise<void>((resolve) => (releaseMedium = resolve))
-    await page.route(`${API_URL}/game/daily-challenge?*`, async (route) => {
-      if (new URL(route.request().url()).searchParams.get('difficulty') === 'medium') await mediumHeld
-      await route.continue()
-    })
-
-    const mediumRequest = page.waitForRequest((r) => r.url().includes('difficulty=medium'))
+  test('a round started at an old difficulty finishes with the guesses it began with', async ({ page }) => {
+    const { date } = await openDaily(page)
+    await submitGuess(page, WRONG[0])
+    // As saved by the previous version on Easy: 6 guesses, one of them used.
+    await page.evaluate((key) => {
+      const saved = JSON.parse(window.localStorage.getItem(key)!)
+      window.localStorage.setItem(key, JSON.stringify({ ...saved, difficulty: 'easy', maxGuesses: 6 }))
+    }, `wheredid:daily:${date}`)
     await page.reload()
-    await mediumRequest
-    await choose(difficultyPicker(page), 'Hard')
-    await expect(page.getByText('3 guesses left')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Show hint, 1 available' })).toBeVisible()
-
-    const mediumDone = page.waitForResponse((r) => r.url().includes('difficulty=medium'))
-    releaseMedium()
-    await mediumDone
-    await page.waitForLoadState('networkidle')
-    await expect(difficultyPicker(page).getByRole('radio', { name: 'Hard' })).toBeChecked()
-    await expect(page.getByText('3 guesses left')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Show hint, 1 available' })).toBeVisible()
+    await expect(page.getByText('5 guesses left')).toBeVisible()
+    await submitGuess(page, dailyPlayer.college)
+    await expect(resultTicket(page).getByText('Solved in 2', { exact: true })).toBeVisible()
   })
 })

@@ -87,7 +87,7 @@ You don't need to create the `wheredid` database ahead of time. It's created on 
    ```bash
    curl -fsS $API/health
    curl -fsS $API/ready          # 200 with "players": ~2600 once the sync finished
-   curl -fsS "$API/game/daily-challenge?difficulty=easy" | head -c 300; echo
+   curl -fsS "$API/game/daily-challenge" | head -c 300; echo
    ```
 
 **Initial data.** A fresh database fills itself: with `AUTO_SYNC=true`, the API syncs from ESPN on startup whenever there are no players or the data is older than 7 days. You don't need to run anything. If you want to fill Atlas before the first deploy, or force a refresh, run the sync once from your laptop:
@@ -270,7 +270,7 @@ Run the manual checks below after the first deploy, and after any deploy that ch
 
 - [ ] *(automated)* `curl -fsS $API/health` returns 200.
 - [ ] *(automated)* `curl -fsS $API/ready` returns 200, with `"players"` around 2,600 and `"database": "ok"`.
-- [ ] `curl -fsS "$API/game/daily-challenge?difficulty=easy"` returns a player.
+- [ ] `curl -fsS "$API/game/daily-challenge"` returns a player.
 - [ ] Two calls a few seconds apart return the **same** daily player.
 - [ ] `curl -fsS "$API/players/colleges?q=duke"` returns suggestions.
 - [ ] `curl -fsS "$API/game/endless/next?league=NBA&difficulty=easy"` and `curl -fsS "$API/game/mascot/next?difficulty=easy"` both return data.
@@ -282,7 +282,7 @@ Run the manual checks below after the first deploy, and after any deploy that ch
 
 - [ ] *(automated)* The site loads over HTTPS and the Console has no CORS or network errors.
 - [ ] *(automated)* In the Network tab, API requests go to the Render (or `api.`) URL, **not** `localhost` or `127.0.0.1`. If they go to localhost, `VITE_API_URL` wasn't set at build time.
-- [ ] **Daily:** play a round on Easy through to a win or loss. The hints, the college autocomplete and the logo reveal all work.
+- [ ] **Daily:** play a round through to a win or loss. The hints, the college autocomplete and the logo reveal all work.
 - [ ] **Endless:** play a few rounds on NBA, NFL and Both.
 - [ ] **Mascot:** play a few rounds.
 - [ ] Reload the page: the Daily result and streak are still there (localStorage).

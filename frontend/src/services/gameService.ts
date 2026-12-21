@@ -43,15 +43,9 @@ export const gameService = {
   /**
    * Get the daily challenge player (today unless a YYYY-MM-DD date is given).
    */
-  getTodaysChallenge: async (
-    difficulty: Difficulty,
-    opts: { date?: string } = {}
-  ): Promise<DailyChallenge> => {
+  getTodaysChallenge: async (opts: { date?: string } = {}): Promise<DailyChallenge> => {
     const response = await api.get('/game/daily-challenge', {
-      params: {
-        difficulty,
-        ...(opts.date ? { date: opts.date } : {}),
-      },
+      params: opts.date ? { date: opts.date } : {},
     })
     return response.data
   },
