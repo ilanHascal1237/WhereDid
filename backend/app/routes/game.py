@@ -108,8 +108,9 @@ def get_daily_stats(date: Optional[str] = None):
     `players` started or finished it, `finished` finished it, `solved` won
     it, at any difficulty. `solvedRate` is solved / finished as a whole
     percent (null until someone finishes), so players still mid-round don't
-    pull it down. Below DAILY_STATS_MIN_PLAYERS (default 10) every count is
-    null and the game shows nothing. Browsers that block analytics aren't
+    pull it down. Below DAILY_STATS_MIN_PLAYERS (default 10) `players` is
+    still returned but `finished`, `solved` and `solvedRate` are null, so the
+    game shows the count without a rate. Browsers that block analytics aren't
     counted, so the numbers run a little low. Cached on the server for about
     a minute (browsers get no-store like every /game/ route, so a player sees
     their own finish once the cache turns over). Same date rules as
@@ -119,7 +120,9 @@ def get_daily_stats(date: Optional[str] = None):
     day = validate_challenge_date(date)
     stats = daily_stats.cache.get(day)
     if stats["players"] < get_settings().daily_stats_min_players:
-        return {"date": day, "players": None, "finished": None, "solved": None, "solvedRate": None}
+        # The count always shows; the rate waits, so a near-empty day can't be
+        # read as one person's result.
+        return {"date": day, "players": stats["players"], "finished": None, "solved": None, "solvedRate": None}
     return {
         "date": day,
         "players": stats["players"],

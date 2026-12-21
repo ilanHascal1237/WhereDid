@@ -2,9 +2,10 @@
 // The counts come from anonymous analytics, so they run a little low
 // (browsers that block /events aren't counted).
 //
-// The server decides when there's enough to show: below its minimum (10
-// players) every count is null, and solvedRate (solved ÷ finished) is null
-// until someone finishes. The rate is only shown once this player has
+// The count shows from the first player. The server decides when the solve
+// rate (solved ÷ finished) is worth showing: it's null below 10 players, so a
+// near-empty day can't be read as one person's result, and until someone
+// finishes. The rate is only shown once this player has
 // played, so it can't hint at how hard the day is beforehand.
 
 export interface CommunityStats {
@@ -17,8 +18,8 @@ export interface CommunityStats {
 const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
 
 /**
- * The API response, or null if there's nothing to show (below the server's
- * minimum) or it isn't the expected shape.
+ * The API response, or null if nobody has played yet or it isn't the
+ * expected shape.
  */
 export function parseCommunityStats(data: unknown): CommunityStats | null {
   if (!data || typeof data !== 'object') return null
