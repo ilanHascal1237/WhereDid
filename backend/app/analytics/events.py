@@ -11,6 +11,10 @@ wrong-guess string) to respect Atlas M0's 512 MB:
     c    client hash     16 hex chars, salted + rotated daily (see store.py)
     w    won             daily_finish only
     g    guesses used    daily_finish only
+    cs   current streak  daily_finish only, optional: bucket index (STREAK_BUCKETS)
+    ls   longest streak  daily_finish only, optional: bucket index (STREAK_BUCKETS)
+    wr   win rate        daily_finish only, optional: bucket index (WIN_RATE_BUCKETS)
+    gp   games played    daily_finish only, optional: bucket index (PLAYED_BUCKETS)
     s    score           endless_end / mascot_end
     ok   correct         guess only
     x    wrong guess     guess only, when wrong; lowercased, <= 48 chars
@@ -42,6 +46,22 @@ MAX_BODY_BYTES = 2048
 MAX_GUESS_TEXT = 48
 MAX_GUESSES = 10
 MAX_SCORE = 10_000
+
+# Self-reported Daily stats on daily_finish are sent as a bucket index, never
+# the exact number: an exact streak (47 today, 48 tomorrow) would link one
+# player across days, which the daily-rotating client hash exists to stop.
+# Each bucket is (low, high) inclusive; None means no upper bound. The
+# frontend keeps the same lists in frontend/src/services/standing.ts.
+STREAK_BUCKETS = ((0, 0), (1, 1), (2, 3), (4, 7), (8, 14), (15, 30), (31, 60), (61, None))
+WIN_RATE_BUCKETS = ((0, 19), (20, 39), (40, 59), (60, 79), (80, 89), (90, 100))
+PLAYED_BUCKETS = ((1, 1), (2, 4), (5, 9), (10, 29), (30, 99), (100, None))
+# payload key -> (stored key, buckets)
+SELF_REPORTED_BUCKETS = {
+    "streakBucket": ("cs", STREAK_BUCKETS),
+    "longestStreakBucket": ("ls", STREAK_BUCKETS),
+    "winRateBucket": ("wr", WIN_RATE_BUCKETS),
+    "playedBucket": ("gp", PLAYED_BUCKETS),
+}
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9\-]{8,64}$")
@@ -95,6 +115,22 @@ def _req_int(payload: dict, key: str, lo: int, hi: int) -> int:
     return v
 
 
+def _self_reported_buckets(payload: dict) -> dict:
+    """The optional stat buckets on daily_finish: all four or none (older
+    browsers send none). The longest streak can't be in a lower bucket than
+    the current one."""
+    present = [k for k in SELF_REPORTED_BUCKETS if payload.get(k) is not None]
+    if not present:
+        return {}
+    if len(present) != len(SELF_REPORTED_BUCKETS):
+        raise EventValidationError(f"send all of {sorted(SELF_REPORTED_BUCKETS)} or none")
+    out = {key: _req_int(payload, name, 0, len(buckets) - 1)
+           for name, (key, buckets) in SELF_REPORTED_BUCKETS.items()}
+    if out["ls"] < out["cs"]:
+        raise EventValidationError("longestStreakBucket can't be below streakBucket")
+    return out
+
+
 def validate_client_event(payload: Any, now: Optional[date] = None) -> Tuple[dict, str]:
     """Validate a client-sent event. Returns ``(doc, client_id)``; the client id
     is never stored as-is (the writer hashes it). Unknown keys are ignored."""
@@ -132,6 +168,7 @@ def validate_client_event(payload: Any, now: Optional[date] = None) -> Tuple[dic
             raise EventValidationError("won must be true or false")
         doc["w"] = won
         doc["g"] = _req_int(payload, "guesses", 1, MAX_GUESSES)
+        doc.update(_self_reported_buckets(payload))
     elif etype in ("endless_end", "mascot_end"):
         doc["s"] = _req_int(payload, "score", 0, MAX_SCORE)
 

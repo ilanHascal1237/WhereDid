@@ -7,6 +7,7 @@
 import { API_BASE_URL } from './gameService'
 import { getClientId } from './clientId'
 import { Difficulty, GameState } from '../types'
+import type { SelfReportedBuckets } from './standing'
 
 type EventType = 'daily_start' | 'daily_finish' | 'endless_end' | 'mascot_end'
 
@@ -39,7 +40,16 @@ export function trackDailyStart(date: string, difficulty: Difficulty, league?: s
   if (once(`daily_start:${date}`)) trackEvent('daily_start', { date, difficulty, league })
 }
 
-export function trackDailyFinish(state: GameState, won: boolean, guesses: number) {
+/**
+ * `buckets` are this player's streak, win rate and games played as bucket
+ * indexes, never exact numbers (see standing.ts), or null to send none.
+ */
+export function trackDailyFinish(
+  state: GameState,
+  won: boolean,
+  guesses: number,
+  buckets: SelfReportedBuckets | null = null
+) {
   const date = state.date
   if (!date || !once(`daily_finish:${date}`)) return
   trackEvent('daily_finish', {
@@ -48,6 +58,7 @@ export function trackDailyFinish(state: GameState, won: boolean, guesses: number
     guesses,
     difficulty: state.difficulty,
     league: state.currentPlayer?.league,
+    ...(buckets ?? {}),
   })
 }
 

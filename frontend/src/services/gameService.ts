@@ -12,6 +12,7 @@ import {
 import { getClientId } from './clientId' // analytics
 import { resolveApiUrl } from './apiUrl'
 import { CommunityStats, parseCommunityStats } from './communityStats'
+import { Standing, parseStanding } from './standing'
 
 // VITE_API_URL (see .env.example) is required in production builds; the
 // build fails without it (vite.config.ts). Dev falls back to the local API.
@@ -67,6 +68,17 @@ export const gameService = {
   getDailyStats: async (): Promise<CommunityStats | null> => {
     const response = await api.get('/game/daily-stats')
     return parseCommunityStats(response.data)
+  },
+
+  /**
+   * How today's finishers' self-reported streaks and win rates spread across
+   * the buckets, for the "Top X%" notes in the Stats tab. Same endpoint and
+   * date rules as getDailyStats. Null below the server's minimum or if the
+   * response isn't the expected shape.
+   */
+  getDailyStanding: async (): Promise<Standing | null> => {
+    const response = await api.get('/game/daily-stats')
+    return parseStanding(response.data)
   },
 
   /**

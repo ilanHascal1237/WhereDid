@@ -20,6 +20,7 @@ import {
 } from '../services/stats'
 import { deviceGameDay, rememberServerToday } from '../services/serverDate'
 import { CommunityStats, formatCommunityStats } from '../services/communityStats'
+import { selfReportedBuckets } from '../services/standing'
 import './GamePage.css'
 import { trackDailyStart, trackDailyFinish } from '../services/analytics' // analytics
 
@@ -276,7 +277,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       // the badge above the board must agree with it.
       setStreak(loadStreak())
     }
-    trackDailyFinish(state, won, state.guesses.length) // analytics
+    // analytics, with the streak and win-rate buckets as just saved
+    trackDailyFinish(state, won, state.guesses.length, selfReportedBuckets(computeDailyStats(date)))
   }
 
   // One more hint, in order, never past what the round has. Saved with the
