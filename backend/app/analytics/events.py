@@ -6,7 +6,7 @@ wrong-guess string) to respect Atlas M0's 512 MB:
     t    type            "daily_start" | "daily_finish" | "endless_end" | "mascot_end" | "guess"
     d    date            "YYYY-MM-DD" (the daily's date for daily events, else server date)
     m    mode            "daily" | "endless" | "mascot"
-    df   difficulty      "easy" | "medium" | "hard"
+    df   difficulty      "easy" | "medium" | "hard" | "standard" (the Daily)
     lg   league          "NBA" | "NFL" | "all"
     c    client hash     16 hex chars, salted + rotated daily (see store.py)
     w    won             daily_finish only
@@ -35,7 +35,7 @@ MODE_BY_TYPE = {
     "endless_end": "endless",
     "mascot_end": "mascot",
 }
-DIFFICULTIES = {"easy", "medium", "hard"}
+DIFFICULTIES = {"easy", "medium", "hard", "standard"}
 LEAGUES = {"NBA", "NFL", "all"}
 
 MAX_BODY_BYTES = 2048

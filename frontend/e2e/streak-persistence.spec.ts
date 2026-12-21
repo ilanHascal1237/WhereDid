@@ -26,7 +26,7 @@ import type { GameState } from '../src/types'
  * the share text and the stats dialog.
  */
 
-// Daily defaults to Medium: 4 guesses, 2 hints.
+// The Daily gives everyone 4 guesses. HINTS is what an old save held.
 const MAX_GUESSES = 4
 const HINTS = [`College Colors: ${dailyCollege.colors}`, `Conference: ${dailyCollege.conference}`]
 const WRONG = wrongColleges(dailyPlayer.college)
@@ -99,7 +99,7 @@ function wonDays(lastWon: string, days: number, best = days): Record<string, unk
  * `hintsRevealed` and `roundToken` existed (see services/daily.ts). Only the
  * fields GameState had back then.
  */
-function oldFormatWin(guesses: string[]): Omit<GameState, 'date'> {
+function oldFormatWin(guesses: string[]): Omit<GameState, 'date'> & { difficulty: string } {
   return {
     currentPlayer: {
       id: dailyPlayer.id,

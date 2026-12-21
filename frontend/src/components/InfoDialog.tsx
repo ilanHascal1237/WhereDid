@@ -47,41 +47,14 @@ const HowToPlay: React.FC = () => (
     <p>Name the college an NBA or NFL player went to. Type a school and pick it from the list.</p>
     <h3>Daily</h3>
     <p>
-      One mystery player a day, the same for everyone. A win adds to your streak. A new player
-      arrives at midnight US Eastern.
+      One mystery player a day, the same for everyone, with 4 guesses and 3 hints. A win adds to
+      your streak. A new player arrives at midnight US Eastern.
     </p>
     <p>
       Hints are hidden until you want one. Tap <strong>Show hint</strong> to reveal the next
       clue about the college: its colors, then its conference, then its mascot. Hints don't cost
       anything, but your result shows how many you used.
     </p>
-    <table className="info-table">
-      <caption className="visually-hidden">Daily difficulty</caption>
-      <thead>
-        <tr>
-          <th scope="col">Difficulty</th>
-          <th scope="col">Hints available</th>
-          <th scope="col">Guesses</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row">Easy</th>
-          <td>3</td>
-          <td>6</td>
-        </tr>
-        <tr>
-          <th scope="row">Medium</th>
-          <td>2</td>
-          <td>4</td>
-        </tr>
-        <tr>
-          <th scope="row">Hard</th>
-          <td>1</td>
-          <td>3</td>
-        </tr>
-      </tbody>
-    </table>
     <h3>Endless</h3>
     <p>
       As many players as you can, one guess each. A miss or a skip costs one of 3 lives. Hints

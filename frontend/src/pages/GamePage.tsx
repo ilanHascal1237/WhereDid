@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { gameService } from '../services/gameService'
-import { Difficulty, GameState, GuessOutcome } from '../types'
-import { hintsRevealedOf, mustResume, restoreSavedGame } from '../services/daily'
+import { GameState, GuessOutcome } from '../types'
+import { DAILY_DIFFICULTY, hintsRevealedOf, mustResume, restoreSavedGame } from '../services/daily'
 import GameBoard, { outcomesFor } from '../components/GameBoard'
-import OptionPicker, { DIFFICULTY_OPTIONS } from '../components/OptionPicker'
 import LoadingState from '../components/LoadingState'
 import ErrorState from '../components/ErrorState'
 import ResultTicket from '../components/ResultTicket'
@@ -52,12 +51,6 @@ const todayString = () => {
 const ROLLOVER_ATTEMPTS = 12
 const rolloverDelayMs = (attempt: number) => Math.min(30_000, 5_000 * 2 ** attempt)
 
-const DIFFICULTY_LABEL: Record<Difficulty, string> = {
-  easy: 'Easy',
-  medium: 'Medium',
-  hard: 'Hard',
-}
-
 const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   // Read once on mount: the game saved under today's key, shown
   // straight away. The challenge is fetched regardless, and if the server's
@@ -78,7 +71,6 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         restoreSavedGame(initial.saved, today)
       : {
           currentPlayer: null,
-          difficulty: loadJSON<Difficulty>('wheredid:difficulty', 'medium'),
           guesses: [],
           maxGuesses: 4,
           gameStatus: 'playing',
@@ -100,19 +92,16 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const [community, setCommunity] = useState<CommunityStats | null>(null)
   const rolloverTimer = useRef<number | undefined>(undefined)
   // Id of the latest challenge load. Only that one may update the board, so
-  // a slower, older load (e.g. the first load still running when the player
-  // picks another difficulty) can't replace the newer round.
+  // a slower, older load (e.g. the first load still running when the
+  // countdown asks for the next day) can't replace the newer round.
   const loadSeq = useRef(0)
 
   /**
-   * Load today's challenge at the given difficulty. Difficulty changes the
-   * number of hints and guesses but not the player. `quiet` keeps the
-   * current screen (no spinner, no error page) while it loads. Resolves to
-   * the server's challenge date, or null if the request failed or a newer
-   * load replaced it.
+   * Load today's challenge. `quiet` keeps the current screen (no spinner, no
+   * error page) while it loads. Resolves to the server's challenge date, or
+   * null if the request failed or a newer load replaced it.
    */
   const loadDailyChallenge = useCallback(async (
-    difficulty: Difficulty,
     { quiet = false }: { quiet?: boolean } = {}
   ): Promise<string | null> => {
     const seq = ++loadSeq.current
@@ -122,7 +111,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         setLoading(true)
         setError(null)
       }
-      const challenge = await gameService.getTodaysChallenge(difficulty)
+      const challenge = await gameService.getTodaysChallenge()
       if (stale()) return null
       // The stats dialog judges the streak against it, from any mode.
       rememberServerToday(challenge.date)
@@ -137,14 +126,12 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         setGameState({ ...restoreSavedGame(existing, challenge.date), date: challenge.date })
         return challenge.date
       }
-      const hints = await gameService.getHints(challenge.player.id, challenge.difficulty)
+      const hints = await gameService.getHints(challenge.player.id, DAILY_DIFFICULTY)
       if (stale()) return null
       // Hints opened before any guess (so the day isn't locked) survive a
-      // reload, as long as it's the same player at the same difficulty.
+      // reload, as long as it's the same player.
       const keptHints =
-        savedDay &&
-        savedDay.currentPlayer?.id === challenge.player.id &&
-        savedDay.difficulty === challenge.difficulty
+        savedDay && savedDay.currentPlayer?.id === challenge.player.id
           ? hintsRevealedOf({ hints, hintsRevealed: savedDay.hintsRevealed })
           : 0
       setGameState((prev) =>
@@ -154,7 +141,6 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           : {
               ...prev,
               currentPlayer: challenge.player,
-              difficulty: challenge.difficulty,
               maxGuesses: challenge.maxGuesses,
               guesses: [],
               guessOutcomes: [],
@@ -167,7 +153,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
               date: challenge.date,
             }
       )
-      trackDailyStart(challenge.date, challenge.difficulty, challenge.player.league) // analytics
+      trackDailyStart(challenge.date, challenge.player.league) // analytics
       return challenge.date
     } catch (err) {
       if (stale()) return null
@@ -184,9 +170,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   // Always ask the server which day it is; a cached game only covers the
   // wait (quietly) and is kept when the server agrees.
   useEffect(() => {
-    const saved = initial.saved
-    const difficulty = loadJSON<Difficulty>('wheredid:difficulty', saved?.difficulty ?? 'medium')
-    loadDailyChallenge(difficulty, { quiet: !!saved })
+    loadDailyChallenge({ quiet: !!initial.saved })
   }, [initial, loadDailyChallenge])
 
   useEffect(() => () => window.clearTimeout(rolloverTimer.current), [])
@@ -197,8 +181,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const handleNewPuzzle = useCallback(() => {
     window.clearTimeout(rolloverTimer.current)
     const attempt = async (n: number) => {
-      const difficulty = loadJSON<Difficulty>('wheredid:difficulty', 'medium')
-      const date = await loadDailyChallenge(difficulty, { quiet: true })
+      const date = await loadDailyChallenge({ quiet: true })
       if (date && date !== shownDate) return
       if (n + 1 < ROLLOVER_ATTEMPTS) {
         rolloverTimer.current = window.setTimeout(() => attempt(n + 1), rolloverDelayMs(n))
@@ -251,11 +234,6 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
     }
   }, [revealId, revealToken, revealAttempt])
 
-  const handleDifficultyChange = (difficulty: Difficulty) => {
-    saveJSON('wheredid:difficulty', difficulty)
-    loadDailyChallenge(difficulty)
-  }
-
   const finish = (state: GameState, won: boolean) => {
     // gameState.date is the server's canonical date for the challenge just
     // finished; today is only a fallback for the (shouldn't-happen) case it
@@ -266,7 +244,6 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       won,
       guesses: state.guesses.length,
       maxGuesses: state.maxGuesses,
-      difficulty: state.difficulty,
       hintsUsed: hintsRevealedOf(state),
     })
     if (won) {
@@ -303,7 +280,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       const result = await gameService.submitGuess(
         gameState.currentPlayer.id,
         guessedCollege,
-        gameState.difficulty,
+        DAILY_DIFFICULTY,
         gameState.roundToken
       )
       const outcome: GuessOutcome = result.correct ? 'correct' : result.close ? 'close' : 'wrong'
@@ -371,31 +348,17 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
     body = (
       <ErrorState
         error={error}
-        // The difficulty last asked for: a failed switch hasn't reached gameState yet.
-        onRetry={() => loadDailyChallenge(loadJSON<Difficulty>('wheredid:difficulty', gameState.difficulty))}
+        onRetry={() => loadDailyChallenge()}
       />
     )
   } else {
-    const locked = gameState.guesses.length > 0 || finished
     body = (
-      <>
-        <OptionPicker
-          label="Difficulty"
-          options={DIFFICULTY_OPTIONS}
-          value={gameState.difficulty}
-          onChange={handleDifficultyChange}
-          disabled={locked}
-        />
-        {locked && !finished && (
-          <p className="locked-note">Difficulty is locked once you've guessed.</p>
-        )}
-        <GameBoard
-          gameState={gameState}
-          onGuess={handleGuess}
-          guessError={guessError}
-          onRevealHint={handleRevealHint}
-        />
-      </>
+      <GameBoard
+        gameState={gameState}
+        onGuess={handleGuess}
+        guessError={guessError}
+        onRevealHint={handleRevealHint}
+      />
     )
   }
 
@@ -419,7 +382,6 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           player={gameState.currentPlayer}
           trail={outcomesFor(gameState)}
           maxGuesses={gameState.maxGuesses}
-          difficulty={gameState.difficulty}
           date={gameState.date}
           hintsUsed={hintsRevealedOf(gameState)}
           hintsTotal={gameState.hints.length}
@@ -447,10 +409,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
       )}
       <div className="game-container">
         <div className="daily-status">
-          <span>
-            {gameState.date ? formatShortDate(gameState.date) : 'Today'} ·{' '}
-            <b>{DIFFICULTY_LABEL[gameState.difficulty]}</b>
-          </span>
+          <span>{gameState.date ? formatShortDate(gameState.date) : 'Today'}</span>
           {streakNow > 0 && (
             <span className="streak" aria-label={`${streakNow} day streak`}>
               🔥 <b>{streakNow}</b> day streak

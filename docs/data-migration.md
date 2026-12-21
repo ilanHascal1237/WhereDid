@@ -30,7 +30,7 @@ Read them from the Keychain (`security find-generic-password -s <name> -w`) and 
    ```bash
    API=https://wheredid-api.onrender.com
    curl -fsS $API/ready; echo                                   # player count
-   curl -fsS "$API/game/daily-challenge?difficulty=easy" | head -c 200; echo   # today's player
+   curl -fsS "$API/game/daily-challenge" | head -c 200; echo   # today's player
    ```
 3. Pick a quiet time: not within an hour of midnight US Eastern (the daily rollover) or during the weekly ESPN sync.
 
@@ -93,7 +93,7 @@ There's no server data to copy, but **players lose their streaks and history.** 
 ## Verification after any change
 
 - [ ] `curl -fsSI $API/health` returns 200 (HEAD, like UptimeRobot), and `curl -fsS $API/ready` returns 200 with the same player count as before.
-- [ ] `curl -fsS "$API/game/daily-challenge?difficulty=easy"` returns **the same player as before the change**. A different player means the API is reading a different database, or `GAME_TZ` is different.
+- [ ] `curl -fsS "$API/game/daily-challenge"` returns **the same player as before the change**. A different player means the API is reading a different database, or `GAME_TZ` is different.
 - [ ] The CORS preflight in `docs/deploy.md`, step 5, shows `access-control-allow-origin: https://wheredid.pages.dev`.
 - [ ] The live JS bundle contains the expected API URL:
   ```bash

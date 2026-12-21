@@ -1,6 +1,12 @@
 import { GameState } from '../types'
 
 /**
+ * What the API calls the Daily's one set of rules, for the calls that take a
+ * difficulty. Everyone gets the same hints and guesses, so results compare.
+ */
+export const DAILY_DIFFICULTY = 'standard'
+
+/**
  * Whether a saved Daily game must be resumed as-is rather than replaced by
  * a fresh board. A day is locked once a guess was made (so it can't be
  * replayed), but an unfinished save from before round tokens existed can't

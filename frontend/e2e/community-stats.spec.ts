@@ -23,7 +23,7 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 
 const LINE = /^([\d,]+) players? today · (\d{1,3})% solved$/
 const COUNT_ONLY = /^([\d,]+) players? today$/
-const MAX_GUESSES = 4 // Daily defaults to Medium
+const MAX_GUESSES = 4 // the Daily's, for everyone
 
 const headerLine = (page: Page) => page.locator('.community-stats')
 const ticketLine = (page: Page) => resultTicket(page).getByText(LINE)

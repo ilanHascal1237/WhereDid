@@ -18,7 +18,7 @@ sequenceDiagram
         FE-->>U: show saved board while loading
     end
 
-    FE->>API: GET /game/daily-challenge?difficulty=medium
+    FE->>API: GET /game/daily-challenge
     API->>Svc: get_daily_challenge(date)
     Svc->>DB: find daily_challenges {kind: "daily", date}
     alt already picked for this date
@@ -37,7 +37,7 @@ sequenceDiagram
     alt server date already has a game with a guess or a result
         FE->>FE: resume that saved game (with its round token)<br/>(an unfinished save without one gets a fresh board)
     else fresh board
-        FE->>API: GET /game/hints/{playerId}?difficulty=medium
+        FE->>API: GET /game/hints/{playerId}?difficulty=standard
         API->>Svc: get_hints(playerId, difficulty)
         Svc->>DB: find player
         DB-->>Svc: college_colors / conference / mascot

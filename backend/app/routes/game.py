@@ -4,8 +4,8 @@ from app import roundtoken
 from app.config import get_settings
 from app.roundtoken import DAILY, ENDLESS, MASCOT, RoundTokenError
 from app.services import (
-    GameService, MascotService, difficulty_rules, is_known_college, next_reset_at, public_college,
-    public_player, validate_challenge_date,
+    DAILY_DIFFICULTY, DAILY_MAX_GUESSES, GameService, MascotService, is_known_college,
+    next_reset_at, public_college, public_player, validate_challenge_date,
 )
 from app.models import MAX_TOKEN_LENGTH, GuessResponse, GameGuess, MascotGuess
 from app.ratelimit import limit_guesses
@@ -69,30 +69,29 @@ def _round_fields(round_: roundtoken.Round) -> dict:
 
 
 @router.get("/daily-challenge")
-def get_daily_challenge(
-    date: str = None,
-    difficulty: str = "medium",
-):
+def get_daily_challenge(date: str = None):
     """Get the daily challenge for a specific date (YYYY-MM-DD) or today if no date provided.
 
     "Today" is the current date in GAME_TZ (default America/New_York). A
     malformed date, one before 2025-01-01, or one in the future returns 400.
 
-    Every request for the same date returns the same player. The college is
+    Every request for the same date returns the same player, with the same
+    number of guesses and hints for everyone: `difficulty` is always
+    "standard" (a `difficulty` parameter from an older client is ignored).
+    The college is
     intentionally omitted so the client must guess it; `roundToken` must be
     sent with each guess.
     """
     challenge = GameService.get_daily_challenge(date)
-    difficulty = difficulty if difficulty in ("easy", "medium", "hard") else "medium"
-    max_guesses = difficulty_rules(difficulty)["max_guesses"]
     round_ = roundtoken.new_round(
-        DAILY, str(challenge["player"]["_id"]), difficulty, max_guesses, date=challenge["date"]
+        DAILY, str(challenge["player"]["_id"]), DAILY_DIFFICULTY, DAILY_MAX_GUESSES,
+        date=challenge["date"],
     )
     return {
         "date": challenge["date"],
         "player": public_player(challenge["player"]),
-        "difficulty": difficulty,
-        "maxGuesses": max_guesses,
+        "difficulty": DAILY_DIFFICULTY,
+        "maxGuesses": DAILY_MAX_GUESSES,
         "roundToken": roundtoken.issue(round_),
         "timeZone": get_settings().game_tz,
         "nextResetAt": next_reset_at(),
