@@ -209,7 +209,7 @@ class TestEndpoint:
         coll = self._events(monkeypatch, [ev("a", 1)])
         body = client.get("/game/daily-stats", params={"date": DAY}).json()
         assert body["buckets"] is None
-        assert len(coll.pipelines) == 3  # the bucket aggregation never ran
+        assert len(coll.pipelines) == 4  # players, finishers, solvers, results; the bucket aggregation never ran
 
     def test_cached_between_requests(self, monkeypatch):
         coll = self._events(monkeypatch, [ev(f"p{i}", i) for i in range(10)])

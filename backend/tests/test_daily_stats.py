@@ -357,13 +357,14 @@ class TestResultsEndpoint:
         self._events(monkeypatch, self._players(12, d) + [result(f"m{i}", d=d) for i in range(9)])
         assert client.get("/game/daily-stats", params={"date": d}).json()["results"] is None
 
-    def test_has_its_own_floor_when_the_player_counts_are_null(self, monkeypatch):
+    def test_has_its_own_floor_when_the_player_rate_is_null(self, monkeypatch):
         # daily_result is written by the server, so players who block the
         # browser's analytics are in it even when daily_start isn't.
         d = "2026-01-05"
         self._events(monkeypatch, self._players(2, d) + [result(f"m{i}", g=2, d=d) for i in range(10)])
         body = client.get("/game/daily-stats", params={"date": d}).json()
-        assert body["players"] is None
+        assert body["players"] == 2
+        assert body["solvedRate"] is None
         assert body["results"] == {"finished": 10, "solvedIn": [0, 10], "missed": 0}
 
     def test_holds_counts_only(self, monkeypatch):

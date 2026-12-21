@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 import main
 from app import config, roundtoken
 from app.roundtoken import DAILY, ENDLESS, LOST, MASCOT, PLAYING, WON, Round, RoundTokenError
+from app.services import DAILY_DIFFICULTY, DAILY_MAX_GUESSES
 
 client = TestClient(main.app)
 
@@ -224,8 +225,8 @@ class TestDailyFlow:
         assert [d for d in queued if d["t"] == "daily_result"] == []  # still playing
         _guess(token, "Davidson")
         results = [d for d in queued if d["t"] == "daily_result"]
-        # From the token: Hard, 2 guesses, won (the body's difficulty isn't used).
-        assert results == [{"t": "daily_result", "m": "daily", "d": TODAY, "w": True, "g": 2, "df": "hard",
+        # From the token: the Daily's standard difficulty, 2 guesses, won.
+        assert results == [{"t": "daily_result", "m": "daily", "d": TODAY, "w": True, "g": 2, "df": DAILY_DIFFICULTY,
                             "lg": "NBA"}]
 
     def test_daily_result_on_a_loss(self, monkeypatch):
@@ -233,10 +234,10 @@ class TestDailyFlow:
         queued = []
         monkeypatch.setattr(hooks.writer, "enqueue", lambda doc, **kw: queued.append(doc))
         token = _start()["roundToken"]
-        for i in range(3):
+        for i in range(DAILY_MAX_GUESSES):
             token = _guess(token, f"Wrong {i}").json()["roundToken"]
         results = [d for d in queued if d["t"] == "daily_result"]
-        assert [(d["w"], d["g"]) for d in results] == [(False, 3)]
+        assert [(d["w"], d["g"]) for d in results] == [(False, DAILY_MAX_GUESSES)]
 
     def test_guess_after_round_over_is_409(self):
         token = _guess(_start()["roundToken"], "Davidson").json()["roundToken"]
