@@ -11,7 +11,7 @@ import {
 } from '../types'
 import { getClientId } from './clientId' // analytics
 import { resolveApiUrl } from './apiUrl'
-import { CommunityStats, parseCommunityStats } from './communityStats'
+import { CommunityStats, SolvedInStats, parseCommunityStats, parseSolvedIn } from './communityStats'
 
 // VITE_API_URL (see .env.example) is required in production builds; the
 // build fails without it (vite.config.ts). Dev falls back to the local API.
@@ -64,9 +64,10 @@ export const gameService = {
    * expected shape or there's nothing to show yet (the server nulls the
    * counts below its minimum of 10 players).
    */
-  getDailyStats: async (): Promise<CommunityStats | null> => {
+  /** The players-today line and, from the same response, the solved-in-X distributions. */
+  getDailyStats: async (): Promise<{ community: CommunityStats | null; solvedIn: SolvedInStats | null }> => {
     const response = await api.get('/game/daily-stats')
-    return parseCommunityStats(response.data)
+    return { community: parseCommunityStats(response.data), solvedIn: parseSolvedIn(response.data) }
   },
 
   /**

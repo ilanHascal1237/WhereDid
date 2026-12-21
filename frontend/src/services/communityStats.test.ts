@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { formatCommunityStats, parseCommunityStats } from './communityStats'
+import {
+  distributionRows,
+  formatCommunityStats,
+  formatStanding,
+  parseCommunityStats,
+  parseDistribution,
+  parseSolvedIn,
+  percentOf,
+} from './communityStats'
 
 const API = { date: '2026-12-18', players: 1204, finished: 1010, solved: 626, solvedRate: 62 }
 
@@ -71,5 +79,127 @@ describe('formatCommunityStats', () => {
   it('shows nothing without data', () => {
     expect(formatCommunityStats(null, true)).toBeNull()
     expect(formatCommunityStats(null, false)).toBeNull()
+  })
+})
+
+const MEDIUM = { finished: 612, solvedIn: [88, 190, 121, 47], missed: 166 }
+
+describe('parseSolvedIn', () => {
+  it('keeps each difficulty, null below the floor', () => {
+    expect(parseSolvedIn({ ...API, byDifficulty: { medium: MEDIUM, hard: null, easy: null } })).toEqual({
+      date: '2026-12-18',
+      byDifficulty: { easy: null, medium: MEDIUM, hard: null },
+    })
+  })
+
+  it('is there even when the players line is hidden', () => {
+    const data = { date: '2026-12-18', players: null, finished: null, solved: null, solvedRate: null,
+      byDifficulty: { easy: null, medium: MEDIUM, hard: null } }
+    expect(parseCommunityStats(data)).toBeNull()
+    expect(parseSolvedIn(data)?.byDifficulty.medium).toEqual(MEDIUM)
+  })
+
+  it('is null for an older API or a bad date', () => {
+    expect(parseSolvedIn(API)).toBeNull()
+    expect(parseSolvedIn({ ...API, date: '12/18/2026', byDifficulty: { medium: MEDIUM } })).toBeNull()
+    expect(parseSolvedIn(null)).toBeNull()
+  })
+
+  it('treats a missing difficulty as null', () => {
+    expect(parseSolvedIn({ ...API, byDifficulty: { medium: MEDIUM } })?.byDifficulty).toEqual({
+      easy: null, medium: MEDIUM, hard: null,
+    })
+  })
+
+  it.each([
+    null,
+    'x',
+    { ...MEDIUM, finished: 0, solvedIn: [0, 0, 0, 0], missed: 0 },
+    { ...MEDIUM, finished: 611 }, // the counts don't add up
+    { ...MEDIUM, solvedIn: [] },
+    { ...MEDIUM, solvedIn: [88, -1, 121, 47] },
+    { ...MEDIUM, solvedIn: [88, 190.5, 121, 47] },
+    { ...MEDIUM, solvedIn: 'many' },
+    { ...MEDIUM, missed: null },
+  ])('drops a bad entry %j', (entry) => {
+    expect(parseDistribution(entry)).toBeNull()
+  })
+})
+
+describe('percentOf', () => {
+  it('rounds half up', () => {
+    expect(percentOf(1, 8)).toBe(13) // 12.5
+    expect(percentOf(190, 612)).toBe(31)
+  })
+
+  it('never shows 0 for some or 100 for not all', () => {
+    expect(percentOf(1, 1000)).toBe(1)
+    expect(percentOf(999, 1000)).toBe(99)
+    expect(percentOf(0, 10)).toBe(0)
+    expect(percentOf(10, 10)).toBe(100)
+  })
+})
+
+describe('formatStanding', () => {
+  it('counts the finishers who did strictly worse', () => {
+    // Solved in 2: worse is 121 + 47 in 3 or 4, plus 166 misses = 334 of 612.
+    expect(formatStanding(MEDIUM, 'medium', true, 2)).toBe('Better than 54% of 612 Medium players today')
+  })
+
+  it('does not count ties as worse', () => {
+    const dist = { finished: 10, solvedIn: [0, 5, 0, 0], missed: 5 }
+    expect(formatStanding(dist, 'medium', true, 2)).toBe('Tied for the best result today')
+    const dist2 = { finished: 10, solvedIn: [2, 6, 0, 0], missed: 2 }
+    expect(formatStanding(dist2, 'medium', true, 2)).toBe('Better than 20% of 10 Medium players today')
+  })
+
+  it('says tied for the best when nobody did better', () => {
+    expect(formatStanding(MEDIUM, 'medium', true, 1)).toBe('Tied for the best result today')
+  })
+
+  it('rounds down, and never to 0 when someone did worse', () => {
+    const dist = { finished: 1000, solvedIn: [999, 1, 0], missed: 0 }
+    expect(formatStanding({ ...dist, solvedIn: [990, 9, 1] }, 'hard', true, 2)).toBe(
+      'Better than 1% of 1,000 Hard players today'
+    )
+    // 999 of 1,000 did worse: 99.9% is shown as 99%.
+    const top = { finished: 1000, solvedIn: [1, 0, 999], missed: 0 }
+    expect(formatStanding({ ...top, solvedIn: [1, 999, 0] }, 'hard', true, 1)).toBe(
+      'Tied for the best result today'
+    )
+    expect(formatStanding({ finished: 1000, solvedIn: [1, 1, 998], missed: 0 }, 'hard', true, 2)).toBe(
+      'Better than 99% of 1,000 Hard players today'
+    )
+  })
+
+  it('shows the solve rate after a miss, since a miss beats nobody', () => {
+    expect(formatStanding(MEDIUM, 'medium', false, 4)).toBe('73% of 612 Medium players solved it today')
+  })
+
+  it('shows the solve rate when solved but nobody did worse', () => {
+    const dist = { finished: 12, solvedIn: [2, 0, 10], missed: 0 }
+    expect(formatStanding(dist, 'hard', true, 3)).toBe('100% of 12 Hard players solved it today')
+  })
+
+  it('is null for a result that does not fit', () => {
+    expect(formatStanding(MEDIUM, 'medium', true, 5)).toBeNull()
+    expect(formatStanding(MEDIUM, 'medium', true, 0)).toBeNull()
+  })
+})
+
+describe('distributionRows', () => {
+  it('has one row per guess count plus Missed, with your row marked', () => {
+    expect(distributionRows(MEDIUM, true, 2)).toEqual([
+      { label: '1', percent: 14, isYou: false, description: '1 guess: 14% of players' },
+      { label: '2', percent: 31, isYou: true, description: '2 guesses: 31% of players, including you' },
+      { label: '3', percent: 20, isYou: false, description: '3 guesses: 20% of players' },
+      { label: '4', percent: 8, isYou: false, description: '4 guesses: 8% of players' },
+      { label: 'Missed', percent: 27, isYou: false, description: 'Missed: 27% of players' },
+    ])
+  })
+
+  it('marks Missed after a loss', () => {
+    const rows = distributionRows(MEDIUM, false, 4)
+    expect(rows.filter((r) => r.isYou).map((r) => r.label)).toEqual(['Missed'])
   })
 })

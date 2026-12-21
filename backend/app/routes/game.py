@@ -115,17 +115,30 @@ def get_daily_stats(date: Optional[str] = None):
     their own finish once the cache turns over). Same date rules as
     /daily-challenge: a malformed date, one before 2025-01-01, or one in the
     future returns 400.
+
+    `byDifficulty` holds how today's players did at each difficulty, from the
+    server-written `daily_result` events (one per player, their first
+    result): ``{"easy"|"medium"|"hard": {"finished", "solvedIn", "missed"}}``
+    where ``solvedIn[i]`` counts players who solved it in ``i + 1`` guesses.
+    A difficulty with fewer than DAILY_STATS_MIN_PLAYERS finishers is null.
+    It holds counts only, never a college, and the game shows it only once
+    the player has finished.
     """
     day = validate_challenge_date(date)
     stats = daily_stats.cache.get(day)
-    if stats["players"] < get_settings().daily_stats_min_players:
-        return {"date": day, "players": None, "finished": None, "solved": None, "solvedRate": None}
+    min_players = get_settings().daily_stats_min_players
+    # Each difficulty has its own floor, independent of the counts above.
+    by_difficulty = aggregations.by_difficulty(stats.get("results", {}), min_players)
+    if stats["players"] < min_players:
+        return {"date": day, "players": None, "finished": None, "solved": None, "solvedRate": None,
+                "byDifficulty": by_difficulty}
     return {
         "date": day,
         "players": stats["players"],
         "finished": stats["finished"],
         "solved": stats["solved"],
         "solvedRate": aggregations.solved_rate(stats["finished"], stats["solved"]),
+        "byDifficulty": by_difficulty,
     }
 
 @router.get("/endless/next")
@@ -179,6 +192,7 @@ def submit_guess(guess: GameGuess):
         raise HTTPException(status_code=404, detail="Player not found")
 
     round_ = roundtoken.record_guess(round_, is_correct)
+    analytics.record_daily_result(round_, player)  # analytics: once a Daily round ends
     return GuessResponse(
         correct=is_correct,
         message="Correct! You got it!" if is_correct

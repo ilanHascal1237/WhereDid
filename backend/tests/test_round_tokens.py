@@ -206,6 +206,29 @@ class TestDailyFlow:
         assert body["player"]["college"] == "Davidson"
         assert _reveal(body["roundToken"]).status_code == 200
 
+    def test_daily_result_written_once_when_the_round_ends(self, monkeypatch):
+        from app.analytics import hooks
+        queued = []
+        monkeypatch.setattr(hooks.writer, "enqueue", lambda doc, **kw: queued.append(doc))
+        token = _start()["roundToken"]
+        token = _guess(token, "Wrong 0").json()["roundToken"]
+        assert [d for d in queued if d["t"] == "daily_result"] == []  # still playing
+        _guess(token, "Davidson")
+        results = [d for d in queued if d["t"] == "daily_result"]
+        # From the token: Hard, 2 guesses, won (the body's difficulty isn't used).
+        assert results == [{"t": "daily_result", "m": "daily", "d": TODAY, "w": True, "g": 2, "df": "hard",
+                            "lg": "NBA"}]
+
+    def test_daily_result_on_a_loss(self, monkeypatch):
+        from app.analytics import hooks
+        queued = []
+        monkeypatch.setattr(hooks.writer, "enqueue", lambda doc, **kw: queued.append(doc))
+        token = _start()["roundToken"]
+        for i in range(3):
+            token = _guess(token, f"Wrong {i}").json()["roundToken"]
+        results = [d for d in queued if d["t"] == "daily_result"]
+        assert [(d["w"], d["g"]) for d in results] == [(False, 3)]
+
     def test_guess_after_round_over_is_409(self):
         token = _guess(_start()["roundToken"], "Davidson").json()["roundToken"]
         resp = _guess(token, "Duke")

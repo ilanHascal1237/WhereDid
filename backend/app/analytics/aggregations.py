@@ -378,12 +378,71 @@ def solved_rate(finished: int, solved: int) -> Optional[int]:
     return pct
 
 
+# --------------------------------------------------------------------------
+# Solved in X ("Better than 64% of Medium players today")
+# --------------------------------------------------------------------------
+
+# Guesses allowed per difficulty, from app.services.DIFFICULTIES. Kept as
+# plain numbers here so this module stays free of service imports.
+MAX_GUESSES_BY_DIFFICULTY = {"easy": 6, "medium": 4, "hard": 3}
+
+
+def pipeline_daily_results_by_hash(day: str) -> list:
+    """Server-written Daily results on `day`, one per player: the first
+    result each client hash got (by insertion order), so a replay in another
+    tab or at another difficulty adds nothing. Grouped by (difficulty, won,
+    guesses), so the output is a handful of rows."""
+    return [
+        {"$match": {"d": day, "t": "daily_result", "c": {"$exists": True}}},
+        {"$sort": {"_id": 1}},
+        {"$group": {"_id": "$c", "df": {"$first": "$df"}, "w": {"$first": "$w"}, "g": {"$first": "$g"}}},
+        {"$group": {"_id": {"df": "$df", "w": "$w", "g": "$g"}, "n": {"$sum": 1}}},
+    ]
+
+
+def solved_in_distribution(rows: Iterable[dict]) -> Dict[str, dict]:
+    """``{difficulty: {"finished", "solvedIn", "missed"}}`` for each
+    difficulty with at least one result. ``solvedIn[i]`` counts solves in
+    ``i + 1`` guesses. A row that can't be a real result (unknown difficulty,
+    a solve past the guess limit) is left out."""
+    out: Dict[str, dict] = {}
+    for r in rows:
+        key = r.get("_id") or {}
+        df, won, g, n = key.get("df"), key.get("w"), key.get("g"), r.get("n", 0)
+        max_guesses = MAX_GUESSES_BY_DIFFICULTY.get(df)
+        if max_guesses is None or not isinstance(n, int) or n <= 0:
+            continue
+        solved = won is True and not isinstance(g, bool) and isinstance(g, int) and 1 <= g <= max_guesses
+        if not solved and won is not False:
+            continue
+        entry = out.setdefault(df, {"finished": 0, "solvedIn": [0] * max_guesses, "missed": 0})
+        if solved:
+            entry["solvedIn"][g - 1] += n
+        else:
+            entry["missed"] += n
+        entry["finished"] += n
+    return out
+
+
+def by_difficulty(results: Dict[str, dict], min_players: int) -> Dict[str, Optional[dict]]:
+    """The response's ``byDifficulty``: every difficulty, null below the
+    player floor."""
+    out: Dict[str, Optional[dict]] = {}
+    for df in MAX_GUESSES_BY_DIFFICULTY:
+        entry = results.get(df)
+        out[df] = ({"finished": entry["finished"], "solvedIn": list(entry["solvedIn"]), "missed": entry["missed"]}
+                   if entry and entry["finished"] >= min_players else None)
+    return out
+
+
 def run_daily_stats(day: str, events, timeout_ms: int = 3000) -> dict:
     def agg(pipeline):
         return list(events.aggregate(pipeline, maxTimeMS=timeout_ms))
 
-    return daily_stats(
+    stats = daily_stats(
         agg(pipeline_daily_players(day)),
         agg(pipeline_daily_finishers(day)),
         agg(pipeline_daily_solvers(day)),
     )
+    stats["results"] = solved_in_distribution(agg(pipeline_daily_results_by_hash(day)))
+    return stats

@@ -58,7 +58,7 @@ Notes:
 - Each round (Daily, Endless, Mascot) hands the client an HMAC-signed round token holding the round's state; guesses send it back and the answer is only revealed once the round is over. Nothing is stored server-side. See [round-tokens.md](round-tokens.md).
 - The frontend never talks to ESPN or Mongo directly; all of that is hidden behind the FastAPI routes.
 - `localStorage` is a client-side convenience: it resumes today's game (including its round token and revealed hints), keeps finished results (`wheredid:dailyResults`), streak, best scores and settings, and an anonymous client id (`wheredid:cid`) sent with analytics. It is not a source of truth for game data, which always comes from the backend.
-- Analytics: the guess routes record per-guess events server-side, and the browser sends a few outcome events (`daily_start`, `daily_finish`, `endless_end`, `mascot_end`) to `POST /events`. Events are queued in memory and batch-inserted by a thread into `events`, which expires them with a TTL index; `analytics_meta` holds the hashing salt. The same events feed the public "players today" count: `GET /game/daily-stats` counts the distinct anonymous players who started or finished a Daily, and how many won it, cached for 60 s per date ([backend/app/analytics/daily_stats.py](../backend/app/analytics/daily_stats.py)). Observability (metrics, logs, traces) lives in in-memory ring buffers shown on the admin page; error, slow and background-job traces are also batch-inserted into `traces` (TTL 14 days) so they survive restarts. See [observability.md](observability.md).
+- Analytics: the guess routes record per-guess events server-side, and the browser sends a few outcome events (`daily_start`, `daily_finish`, `endless_end`, `mascot_end`) to `POST /events`. Events are queued in memory and batch-inserted by a thread into `events`, which expires them with a TTL index; `analytics_meta` holds the hashing salt. The same events feed the public "players today" count: `GET /game/daily-stats` counts the distinct anonymous players who started or finished a Daily, and how many won it, cached for 60 s per date ([backend/app/analytics/daily_stats.py](../backend/app/analytics/daily_stats.py)). When a Daily round ends in `POST /game/guess`, the server also writes a `daily_result` event (won and guesses used, from the round token); the same response's `byDifficulty` counts those, first result per player, as a solved-in-X distribution per difficulty, and the result ticket shows "Better than N% of Medium players today" with a bar per guess count. The browser works out the player's standing from the counts, so their own result is never sent for it. Observability (metrics, logs, traces) lives in in-memory ring buffers shown on the admin page; error, slow and background-job traces are also batch-inserted into `traces` (TTL 14 days) so they survive restarts. See [observability.md](observability.md).
 
 ## Backend module layering
 
@@ -94,7 +94,7 @@ flowchart LR
         hooks["hooks.py<br/>record_guess / record_mascot_guess"]
         evts["events.py<br/>event validation,<br/>guess_doc"]
         store["store.py<br/>EventWriter queue + thread"]
-        dstats["daily_stats.py<br/>Daily player counts,<br/>60 s cache per date"]
+        dstats["daily_stats.py<br/>Daily player counts and<br/>solved-in-X, 60 s cache per date"]
         aggr["aggregations.py<br/>admin reports,<br/>Daily player counts"]
     end
 

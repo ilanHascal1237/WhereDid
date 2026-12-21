@@ -1,0 +1,71 @@
+import type { APIRequestContext, Page } from '@playwright/test'
+import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGuess, wrongColleges } from './fixtures'
+
+// "How everyone did today" on the Daily result ticket: the solved-in-X
+// distribution from GET /game/daily-stats. The counts come from daily_result
+// events that the API writes itself when a round ends in POST /game/guess, so
+// unlike the players-today line this needs no /events from the browser. The
+// e2e API runs with DAILY_STATS_MIN_PLAYERS=1 and no stats cache (e2e/env.ts),
+// so one finished round at a difficulty is enough to show it.
+//
+// Other specs, and the other browser project, play the Daily against the same
+// database at the same time, so the counts here are never exact: the test
+// only checks what holds whatever else is in the day.
+
+const MAX_GUESSES = 4 // Daily defaults to Medium
+
+const everyone = (page: Page) => resultTicket(page).getByRole('region', { name: 'How everyone did today' })
+
+/** Wait until the API has at least `min` Medium results today. */
+async function mediumFinishedAtLeast(request: APIRequestContext, min: number) {
+  await expect
+    .poll(
+      async () => {
+        const res = await request.get(`${API_URL}/game/daily-stats`)
+        expect(res.status()).toBe(200)
+        return (await res.json()).byDifficulty?.medium?.finished ?? 0
+      },
+      { message: `Medium results today reach ${min}`, timeout: 15_000 }
+    )
+    .toBeGreaterThanOrEqual(min)
+}
+
+/** Reload so the finished board fetches the stats again. */
+async function reloadStats(page: Page) {
+  const stats = page.waitForResponse((r) => r.url().startsWith(`${API_URL}/game/daily-stats`) && r.ok())
+  await page.reload()
+  await stats
+}
+
+test.describe('How everyone did today', () => {
+  test('a first-guess win is tied for the best, with your bar marked', async ({ page, request }) => {
+    await openDaily(page)
+    await submitGuess(page, dailyPlayer.college)
+    await expect(resultTicket(page)).toBeVisible()
+    await mediumFinishedAtLeast(request, 1)
+    await reloadStats(page)
+
+    const block = everyone(page)
+    await expect(block).toBeVisible()
+    await expect(block.getByText('Tied for the best result today')).toBeVisible()
+    // One row per guess count plus Missed; only the first is this player's.
+    await expect(block.getByRole('listitem')).toHaveCount(MAX_GUESSES + 1)
+    await expect(block.getByText(/^1 guess: \d{1,3}% of players, including you$/)).toBeAttached()
+    await expect(block.getByText(/including you/)).toHaveCount(1)
+  })
+
+  test('a loss marks Missed and shows the solve rate', async ({ page, request }) => {
+    await openDaily(page)
+    for (const college of wrongColleges(dailyPlayer.college).slice(0, MAX_GUESSES)) {
+      await submitGuess(page, college)
+    }
+    await expect(resultTicket(page)).toBeVisible()
+    await mediumFinishedAtLeast(request, 1)
+    await reloadStats(page)
+
+    const block = everyone(page)
+    await expect(block.getByText(/^\d{1,3}% of [\d,]+ Medium players? solved it today$/)).toBeVisible()
+    await expect(block.getByText(/^Missed: \d{1,3}% of players, including you$/)).toBeAttached()
+    await expect(block.getByText(/including you/)).toHaveCount(1)
+  })
+})

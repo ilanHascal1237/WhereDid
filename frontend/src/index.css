@@ -413,6 +413,16 @@ button:disabled {
   }
 }
 
+/* Bars that grow from the left (the result ticket's "How everyone did"). */
+@keyframes growX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 @keyframes riseIn {
   from {
     opacity: 0;
