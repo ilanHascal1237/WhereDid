@@ -105,6 +105,7 @@ if settings.test_daily_stats_cache_seconds is not None:
         settings.test_daily_stats_cache_seconds,
     )
     daily_stats.cache.set_test_ttl(settings.test_daily_stats_cache_seconds)
+    daily_stats.buckets_cache.set_test_ttl(settings.test_daily_stats_cache_seconds)
 
 # CORS origins come from CORS_ORIGINS / FRONTEND_URL (see app/config.py).
 # No cookies are used, so credentials are not allowed. Authorization is

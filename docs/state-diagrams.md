@@ -26,7 +26,6 @@ stateDiagram-v2
     Error --> Loading: "Try again" clicked (or auto retry)
 
     Playing --> Playing: "Show hint" clicked, or wrong guess with guesses left
-    Playing --> Loading: difficulty changed (only before any guess)
     Playing --> Won: correct guess
     Playing --> Lost: last guess wrong, answer revealed
 

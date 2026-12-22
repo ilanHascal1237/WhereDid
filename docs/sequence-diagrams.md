@@ -18,7 +18,7 @@ sequenceDiagram
         FE-->>U: show saved board while loading
     end
 
-    FE->>API: GET /game/daily-challenge?difficulty=medium
+    FE->>API: GET /game/daily-challenge
     API->>Svc: get_daily_challenge(date)
     Svc->>DB: find daily_challenges {kind: "daily", date}
     alt already picked for this date
@@ -37,7 +37,7 @@ sequenceDiagram
     alt server date already has a game with a guess or a result
         FE->>FE: resume that saved game (with its round token)<br/>(an unfinished save without one gets a fresh board)
     else fresh board
-        FE->>API: GET /game/hints/{playerId}?difficulty=medium
+        FE->>API: GET /game/hints/{playerId}?difficulty=standard
         API->>Svc: get_hints(playerId, difficulty)
         Svc->>DB: find player
         DB-->>Svc: college_colors / conference / mascot
@@ -48,7 +48,7 @@ sequenceDiagram
 
     FE->>API: GET /game/daily-stats (no date: the server's today)
     API->>DB: distinct players, finishers and winners in events<br/>(cached 60 s per date)
-    API-->>FE: 200 {date, players, finished, solved, solvedRate}<br/>(all null below 10 players)
+    API-->>FE: 200 {date, players, finished, solved, solvedRate, buckets, results}<br/>(no rate below 10 players)
     FE-->>U: render PlayerCard + "Show hint" button,<br/>"N players today" if date matches the board<br/>(no solve rate until this board is finished)
     U->>FE: click "Show hint" (optional, one hint per click)
     FE->>FE: hintsRevealed++ (saved with the game)
@@ -61,13 +61,13 @@ sequenceDiagram
     DB-->>Svc: player
     Svc->>Svc: normalize + compare against accepted forms
     Svc-->>API: (correct, player)
-    API->>API: record guess for analytics, update token
+    API->>API: record guess for analytics, update token<br/>(round over: also record daily_result)
     API-->>FE: 200 {correct: true, roundToken, outcome: "won",<br/>guessesUsed, maxGuesses, player (college + logo)}
     FE->>FE: save GameState, dailyResults + streak to localStorage
     FE-)API: POST /events {type: daily_finish} (fire and forget)
     FE->>API: GET /game/daily-stats (again, now the game is over)
-    API-->>FE: 200 {date, players, solved}
-    FE-->>U: result ticket + college logo + player count + countdown to next puzzle
+    API-->>FE: 200 {date, players, solved, ..., results}
+    FE-->>U: result ticket + college logo + player count +<br/>"How everyone did today" + countdown
 ```
 
 Notes:
@@ -75,7 +75,7 @@ Notes:
 - The response only includes `player` (with the college) once the round is over, won or lost. A wrong guess that leaves guesses remaining returns `outcome: "playing"` and the updated token.
 - If a finished game has no answer (a reload before the final response arrived), `GET /game/reveal/{id}?round_token=...` fetches it; it only works for a finished round's token.
 - `daily_start` and `daily_finish` are sent at most once per date (tracked in `localStorage`).
-- `GET /game/daily-stats` is fetched when the day loads and again when the game ends. The server caches each date's count for 60 s, so a player's own finish shows up once that cache turns over. The line is decorative: it's hidden when the request fails, below 10 players (the server nulls the counts), or when the server's date differs from the board's. While the board is being played it shows only the count; the solve rate (solved ÷ finished, so players mid-round don't pull it down) appears once the board is finished, on the ticket and the Daily screen.
+- `GET /game/daily-stats` is fetched when the day loads and again when the game ends. The server caches each date's count for 60 s, so a player's own finish shows up once that cache turns over. The line is decorative: it's hidden when the request fails, before anyone has played, or when the server's date differs from the board's. The count shows from the first player. While the board is being played it shows only the count; the solve rate (solved ÷ finished, so players mid-round don't pull it down) appears once the board is finished, on the ticket and the Daily screen, and only from 10 players (below that the server nulls it). The ticket also shows "How everyone did today" from `results`, against everyone who finished today's Daily: a standing line ("Better than 54% of 612 players today", "Tied for the best result today", or the solve rate after a miss) and a bar per guess count plus Missed. It's left out when `results` is null (below 10 finishers) or the request fails.
 
 ## Endless / Mascot: one round of the streak loop
 

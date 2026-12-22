@@ -34,7 +34,6 @@ export type GuessOutcome = 'correct' | 'close' | 'wrong'
 
 export interface GameState {
   currentPlayer: Player | null
-  difficulty: Difficulty
   guesses: string[]
   maxGuesses: number
   gameStatus: 'playing' | 'won' | 'lost'
@@ -64,7 +63,6 @@ export type RoundOutcome = 'playing' | 'won' | 'lost'
 export interface DailyChallenge {
   date: string
   player: Player
-  difficulty: Difficulty
   maxGuesses: number
   roundToken: string
   timeZone?: string

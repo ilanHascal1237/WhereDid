@@ -4,8 +4,8 @@ from app import roundtoken
 from app.config import get_settings
 from app.roundtoken import DAILY, ENDLESS, MASCOT, RoundTokenError
 from app.services import (
-    GameService, MascotService, difficulty_rules, is_known_college, next_reset_at, public_college,
-    public_player, validate_challenge_date,
+    DAILY_DIFFICULTY, DAILY_MAX_GUESSES, GameService, MascotService, is_known_college,
+    next_reset_at, public_college, public_player, validate_challenge_date,
 )
 from app.models import MAX_TOKEN_LENGTH, GuessResponse, GameGuess, MascotGuess
 from app.ratelimit import limit_guesses
@@ -69,30 +69,29 @@ def _round_fields(round_: roundtoken.Round) -> dict:
 
 
 @router.get("/daily-challenge")
-def get_daily_challenge(
-    date: str = None,
-    difficulty: str = "medium",
-):
+def get_daily_challenge(date: str = None):
     """Get the daily challenge for a specific date (YYYY-MM-DD) or today if no date provided.
 
     "Today" is the current date in GAME_TZ (default America/New_York). A
     malformed date, one before 2025-01-01, or one in the future returns 400.
 
-    Every request for the same date returns the same player. The college is
+    Every request for the same date returns the same player, with the same
+    number of guesses and hints for everyone: `difficulty` is always
+    "standard" (a `difficulty` parameter from an older client is ignored).
+    The college is
     intentionally omitted so the client must guess it; `roundToken` must be
     sent with each guess.
     """
     challenge = GameService.get_daily_challenge(date)
-    difficulty = difficulty if difficulty in ("easy", "medium", "hard") else "medium"
-    max_guesses = difficulty_rules(difficulty)["max_guesses"]
     round_ = roundtoken.new_round(
-        DAILY, str(challenge["player"]["_id"]), difficulty, max_guesses, date=challenge["date"]
+        DAILY, str(challenge["player"]["_id"]), DAILY_DIFFICULTY, DAILY_MAX_GUESSES,
+        date=challenge["date"],
     )
     return {
         "date": challenge["date"],
         "player": public_player(challenge["player"]),
-        "difficulty": difficulty,
-        "maxGuesses": max_guesses,
+        "difficulty": DAILY_DIFFICULTY,
+        "maxGuesses": DAILY_MAX_GUESSES,
         "roundToken": roundtoken.issue(round_),
         "timeZone": get_settings().game_tz,
         "nextResetAt": next_reset_at(),
@@ -108,24 +107,50 @@ def get_daily_stats(date: Optional[str] = None):
     `players` started or finished it, `finished` finished it, `solved` won
     it, at any difficulty. `solvedRate` is solved / finished as a whole
     percent (null until someone finishes), so players still mid-round don't
-    pull it down. Below DAILY_STATS_MIN_PLAYERS (default 10) every count is
-    null and the game shows nothing. Browsers that block analytics aren't
+    pull it down. Below DAILY_STATS_MIN_PLAYERS (default 10) `players` is
+    still returned but `finished`, `solved` and `solvedRate` are null, so the
+    game shows the count without a rate. Browsers that block analytics aren't
     counted, so the numbers run a little low. Cached on the server for about
     a minute (browsers get no-store like every /game/ route, so a player sees
     their own finish once the cache turns over). Same date rules as
     /daily-challenge: a malformed date, one before 2025-01-01, or one in the
     future returns 400.
+
+    `buckets` holds the self-reported stat buckets from today's finishers
+    (see events.STREAK_BUCKETS and friends): ``{"reported", "currentStreak",
+    "longestStreak", "winRate", "played"}``, each list a count per bucket,
+    one entry per player. The browser works out "Top X%" itself, so looking
+    never sends a player's stats. Null below DAILY_STATS_MIN_PLAYERS
+    reporters. The numbers come from players' browsers, so they can be
+    inflated; the game says so.
+
+    `results` is how today's players did, from the server-written
+    `daily_result` events (one per player, their first result), across every
+    Daily player: ``{"finished", "solvedIn", "missed"}`` where
+    ``solvedIn[i]`` counts players who solved it in ``i + 1`` guesses. It is
+    null below DAILY_STATS_MIN_PLAYERS finishers, on its own floor, since
+    players who block /events are in it. It holds counts only, never a
+    college, and the game shows it only once the player has finished.
     """
     day = validate_challenge_date(date)
     stats = daily_stats.cache.get(day)
-    if stats["players"] < get_settings().daily_stats_min_players:
-        return {"date": day, "players": None, "finished": None, "solved": None, "solvedRate": None}
+    min_players = get_settings().daily_stats_min_players
+    # Its own floor, independent of the counts above (see the docstring).
+    results = aggregations.public_results(stats.get("results"), min_players)
+    if stats["players"] < min_players:
+        # The count always shows; the rate and buckets wait, so a near-empty
+        # day can't be read as one person's result.
+        return {"date": day, "players": stats["players"], "finished": None, "solved": None,
+                "solvedRate": None, "buckets": None, "results": results}
+    buckets = daily_stats.buckets_cache.get(day)
     return {
         "date": day,
         "players": stats["players"],
         "finished": stats["finished"],
         "solved": stats["solved"],
         "solvedRate": aggregations.solved_rate(stats["finished"], stats["solved"]),
+        "buckets": buckets if buckets and buckets["reported"] >= min_players else None,
+        "results": results,
     }
 
 @router.get("/endless/next")
@@ -179,6 +204,7 @@ def submit_guess(guess: GameGuess):
         raise HTTPException(status_code=404, detail="Player not found")
 
     round_ = roundtoken.record_guess(round_, is_correct)
+    analytics.record_daily_result(round_, player)  # analytics: once a Daily round ends
     return GuessResponse(
         correct=is_correct,
         message="Correct! You got it!" if is_correct

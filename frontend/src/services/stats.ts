@@ -98,7 +98,6 @@ export interface DailyRecord {
   status: 'won' | 'lost'
   guesses: number
   maxGuesses: number
-  difficulty: Difficulty
 }
 
 /** All finished Daily games in localStorage, oldest first. */
@@ -117,7 +116,6 @@ export function loadDailyHistory(): DailyRecord[] {
         status: state.gameStatus,
         guesses: state.guesses.length,
         maxGuesses: state.maxGuesses,
-        difficulty: state.difficulty,
       })
     }
   } catch {
@@ -130,7 +128,6 @@ export function loadDailyHistory(): DailyRecord[] {
       status: r.won ? 'won' : 'lost',
       guesses: r.guesses,
       maxGuesses: r.maxGuesses,
-      difficulty: r.difficulty as Difficulty,
     })
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
@@ -213,12 +210,6 @@ export const loadBestScore = (key: string) => loadJSON<number>(`wheredid:best:${
 export const saveBestScore = (key: string, score: number) =>
   saveJSON(`wheredid:best:${key}`, score)
 
-const DIFFICULTY_LABEL: Record<Difficulty, string> = {
-  easy: 'Easy',
-  medium: 'Medium',
-  hard: 'Hard',
-}
-
 const SHARE_SQUARE: Record<'correct' | 'close' | 'wrong', string> = {
   correct: '🟩',
   close: '🟨',
@@ -238,14 +229,13 @@ export function formatShortDate(date: string | null): string {
 
 /**
  * Spoiler-free share text:
- *   WhereDid · Dec 15 · Easy
- *   🟥 🟥 🟩  3/6 · 💡1   (the 💡 part only when hints were used)
+ *   WhereDid · Dec 15
+ *   🟥 🟥 🟩  3/4 · 💡1   (the 💡 part only when hints were used)
  *   🔥 12 day streak
  *   https://wheredid.pages.dev   (when a url is given, so friends can play)
  */
 export function buildShareText(opts: {
   date: string | null
-  difficulty: Difficulty
   trail: ('correct' | 'close' | 'wrong')[]
   maxGuesses: number
   won: boolean
@@ -258,9 +248,7 @@ export function buildShareText(opts: {
   url?: string
 }): string {
   const lines = [
-    ['WhereDid', formatShortDate(opts.date), DIFFICULTY_LABEL[opts.difficulty]]
-      .filter(Boolean)
-      .join(' · '),
+    ['WhereDid', formatShortDate(opts.date)].filter(Boolean).join(' · '),
     `${opts.trail.map((t) => SHARE_SQUARE[t]).join(' ')}  ${opts.won ? opts.trail.length : 'X'}/${opts.maxGuesses}` +
       (opts.hintsUsed ? ` · 💡${opts.hintsUsed}` : ''),
   ]

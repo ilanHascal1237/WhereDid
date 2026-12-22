@@ -11,7 +11,8 @@ import {
 } from '../types'
 import { getClientId } from './clientId' // analytics
 import { resolveApiUrl } from './apiUrl'
-import { CommunityStats, parseCommunityStats } from './communityStats'
+import { CommunityStats, SolvedInStats, parseCommunityStats, parseSolvedIn } from './communityStats'
+import { Standing, parseStanding } from './standing'
 
 // VITE_API_URL (see .env.example) is required in production builds; the
 // build fails without it (vite.config.ts). Dev falls back to the local API.
@@ -42,15 +43,9 @@ export const gameService = {
   /**
    * Get the daily challenge player (today unless a YYYY-MM-DD date is given).
    */
-  getTodaysChallenge: async (
-    difficulty: Difficulty,
-    opts: { date?: string } = {}
-  ): Promise<DailyChallenge> => {
+  getTodaysChallenge: async (opts: { date?: string } = {}): Promise<DailyChallenge> => {
     const response = await api.get('/game/daily-challenge', {
-      params: {
-        difficulty,
-        ...(opts.date ? { date: opts.date } : {}),
-      },
+      params: opts.date ? { date: opts.date } : {},
     })
     return response.data
   },
@@ -61,12 +56,24 @@ export const gameService = {
    * is, so a board on a day the server doesn't serve yet (clock skew around
    * the rollover) gets the server's day back instead of a 400; callers
    * compare `date` with the board's. Null if the response isn't the
-   * expected shape or there's nothing to show yet (the server nulls the
-   * counts below its minimum of 10 players).
+   * expected shape or nobody has played yet. Below 10 players the count
+   * comes without a solve rate.
    */
-  getDailyStats: async (): Promise<CommunityStats | null> => {
+  /** The players-today line and, from the same response, the solved-in-X distributions. */
+  getDailyStats: async (): Promise<{ community: CommunityStats | null; solvedIn: SolvedInStats | null }> => {
     const response = await api.get('/game/daily-stats')
-    return parseCommunityStats(response.data)
+    return { community: parseCommunityStats(response.data), solvedIn: parseSolvedIn(response.data) }
+  },
+
+  /**
+   * How today's finishers' self-reported streaks and win rates spread across
+   * the buckets, for the "Top X%" notes in the Stats tab. Same endpoint and
+   * date rules as getDailyStats. Null below the server's minimum or if the
+   * response isn't the expected shape.
+   */
+  getDailyStanding: async (): Promise<Standing | null> => {
+    const response = await api.get('/game/daily-stats')
+    return parseStanding(response.data)
   },
 
   /**

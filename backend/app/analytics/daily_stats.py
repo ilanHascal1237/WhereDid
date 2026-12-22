@@ -68,3 +68,6 @@ class DailyStatsCache:
 
 
 cache = DailyStatsCache()
+# The self-reported stat buckets ("Top 15%"), cached the same way. Kept apart
+# from `cache` so the counts above stay three small aggregations.
+buckets_cache = DailyStatsCache(lambda day: aggregations.run_daily_buckets(day, get_events_collection()))

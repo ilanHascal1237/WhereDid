@@ -107,17 +107,20 @@ Each document is the trace as the admin API returns it (spans included, about 1-
 
 | Type | Sent by | Fields |
 | --- | --- | --- |
-| `daily_start` | browser, once per daily | date, difficulty, league |
-| `daily_finish` | browser, once per daily | date, won, guesses used, difficulty, league |
+| `daily_start` | browser, once per daily | date, league |
+| `daily_finish` | browser, once per daily | date, won, guesses used, league |
 | `endless_end` | browser, end of each run | score, difficulty, league |
 | `mascot_end` | browser, end of each run | score, difficulty |
-| `guess` | server, in `/game/guess` and `/game/mascot/guess` | mode, correct, the wrong answer (if wrong), difficulty, league, player tier if present |
+| `guess` | server, in `/game/guess` and `/game/mascot/guess` | mode, correct, the wrong answer (if wrong), difficulty (`standard` for the Daily), league, player tier if present |
+| `daily_result` | server, in `/game/guess` when a Daily round ends | date, won, guesses used, difficulty (all from the round token), league |
 
 `/game/guess` serves both Daily and Endless. A guess counts as Daily when the player is one of the last three daily picks.
 
-The Daily `daily_start` and `daily_finish` events also feed the one public use of this data: `GET /game/daily-stats` returns how many distinct players started a date's Daily, how many finished and how many won, plus the solve rate (won ÷ finished), shown in the game as "1,204 players today · 62% solved". Only those counts leave the server, and only from 10 players up (`DAILY_STATS_MIN_PLAYERS`); below that they are null. They're cached for 60 s per date and the aggregation has a 3 s `maxTimeMS`. Browsers that block `/events` aren't counted, so the numbers run a little low.
+The Daily `daily_start` and `daily_finish` events also feed the one public use of this data: `GET /game/daily-stats` returns how many distinct players started a date's Daily, how many finished and how many won, plus the solve rate (won ÷ finished), shown in the game as "1,204 players today · 62% solved". Only those counts leave the server. The player count is always returned; the finished, won and rate fields only from 10 players up (`DAILY_STATS_MIN_PLAYERS`), null below that. They're cached for 60 s per date and the aggregation has a 3 s `maxTimeMS`. Browsers that block `/events` aren't counted, so the numbers run a little low.
 
-Documents use short keys and are about 100-170 bytes each (see `backend/app/analytics/events.py`). `POST /events` accepts only the four browser event types, validates every field, caps the body at 2 KB, and is rate limited to 30 events a minute (burst of 20) per client. It's sent with `fetch(..., { keepalive: true })` as `text/plain`, so there's no CORS preflight and gameplay never waits on it.
+The same response's `results` comes from `daily_result`, which the server writes itself, so it can't be faked from the browser and includes players who block `/events`. It holds `finished`, `solvedIn` (players who solved it in 1, 2, ... guesses, as long as the most guesses anyone used) and `missed`, across every Daily player whatever the round's difficulty, counting only each player's first result of the day, so a replay in another tab adds nothing. It's null below `DAILY_STATS_MIN_PLAYERS` finishers.
+
+Documents use short keys and are about 100-170 bytes each (see `backend/app/analytics/events.py`). `POST /events` accepts only the four browser event types (never `guess` or `daily_result`), validates every field, caps the body at 2 KB, and is rate limited to 30 events a minute (burst of 20) per client. It's sent with `fetch(..., { keepalive: true })` as `text/plain`, so there's no CORS preflight and gameplay never waits on it.
 
 ### Storage on Atlas M0 (512 MB)
 

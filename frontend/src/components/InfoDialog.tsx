@@ -9,6 +9,8 @@ import {
   formatShortDate,
 } from '../services/stats'
 import { cachedServerToday, fetchServerToday } from '../services/serverDate'
+import { gameService } from '../services/gameService'
+import { Standing, standingNotes } from '../services/standing'
 import { ThemePreference } from '../services/theme'
 import { Difficulty, League } from '../types'
 import './InfoDialog.css'
@@ -47,41 +49,14 @@ const HowToPlay: React.FC = () => (
     <p>Name the college an NBA or NFL player went to. Type a school and pick it from the list.</p>
     <h3>Daily</h3>
     <p>
-      One mystery player a day, the same for everyone. A win adds to your streak. A new player
-      arrives at midnight US Eastern.
+      One mystery player a day, the same for everyone, with 4 guesses and 3 hints. A win adds to
+      your streak. A new player arrives at midnight US Eastern.
     </p>
     <p>
       Hints are hidden until you want one. Tap <strong>Show hint</strong> to reveal the next
       clue about the college: its colors, then its conference, then its mascot. Hints don't cost
       anything, but your result shows how many you used.
     </p>
-    <table className="info-table">
-      <caption className="visually-hidden">Daily difficulty</caption>
-      <thead>
-        <tr>
-          <th scope="col">Difficulty</th>
-          <th scope="col">Hints available</th>
-          <th scope="col">Guesses</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row">Easy</th>
-          <td>3</td>
-          <td>6</td>
-        </tr>
-        <tr>
-          <th scope="row">Medium</th>
-          <td>2</td>
-          <td>4</td>
-        </tr>
-        <tr>
-          <th scope="row">Hard</th>
-          <td>1</td>
-          <td>3</td>
-        </tr>
-      </tbody>
-    </table>
     <h3>Endless</h3>
     <p>
       As many players as you can, one guess each. A miss or a skip costs one of 3 lives. Hints
@@ -101,6 +76,18 @@ const HowToPlay: React.FC = () => (
     </ul>
   </div>
 )
+
+/**
+ * "Top 15%" under a stat, as a second <dd> for the same term, so the value's
+ * own <dd> stays just the number. Read as "Top 15% of today's players".
+ */
+const StandingNote: React.FC<{ text: string | null }> = ({ text }) =>
+  text ? (
+    <dd className="stat-standing">
+      {text}
+      <span className="visually-hidden"> of today's players</span>
+    </dd>
+  ) : null
 
 const Stats: React.FC = () => {
   // The streak is judged as of the server's today, which Endless and Mascot
@@ -127,6 +114,29 @@ const Stats: React.FC = () => {
   const current = daily.current
   const maxDist = Math.max(1, ...daily.distribution)
 
+  // How today's players' streaks and win rates spread ("Top 15%"). Only
+  // asked for once there's a Daily on record; the notes show only if this
+  // browser finished the day the server answers for. Nothing waits on it,
+  // and a failure just leaves the notes out.
+  const [standing, setStanding] = useState<Standing | null>(null)
+  const hasPlayed = daily.played > 0
+  useEffect(() => {
+    if (!hasPlayed) return
+    let live = true
+    gameService
+      .getDailyStanding()
+      .then((s) => {
+        if (live) setStanding(s)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [hasPlayed])
+  const finishedThatDay = !!standing && daily.recent.some((r) => r.date === standing.date)
+  const notes = standingNotes(daily, standing, finishedThatDay)
+  const anyNote = !!(notes.winRate || notes.best || (notes.current && !checking))
+
   return (
     <div className="info-body">
       <h3>Daily</h3>
@@ -142,18 +152,27 @@ const Stats: React.FC = () => {
             <div>
               <dt>Won</dt>
               <dd>{daily.winRate}%</dd>
+              <StandingNote text={notes.winRate} />
             </div>
             <div>
               <dt>Streak</dt>
               <dd aria-busy={checking || undefined}>
                 {checking ? <span aria-label="Checking today's date">…</span> : current}
               </dd>
+              {!checking && <StandingNote text={notes.current} />}
             </div>
             <div>
               <dt>Best streak</dt>
               <dd>{daily.best}</dd>
+              <StandingNote text={notes.best} />
             </div>
           </dl>
+          {anyNote && (
+            <p className="stat-standing-help">
+              Top % compares you with today's Daily players, using the streaks and win rates their
+              browsers report.
+            </p>
+          )}
           <h4>Wins by guesses</h4>
           <ol className="dist">
             {daily.distribution.map((n, i) => (

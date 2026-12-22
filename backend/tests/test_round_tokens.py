@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 import main
 from app import config, roundtoken
 from app.roundtoken import DAILY, ENDLESS, LOST, MASCOT, PLAYING, WON, Round, RoundTokenError
+from app.services import DAILY_DIFFICULTY, DAILY_MAX_GUESSES
 
 client = TestClient(main.app)
 
@@ -144,8 +145,8 @@ def db():
         yield
 
 
-def _start(difficulty="hard", **params):
-    resp = client.get("/game/daily-challenge", params={"difficulty": difficulty, **params})
+def _start(**params):
+    resp = client.get("/game/daily-challenge", params=params)
     assert resp.status_code == 200
     return resp.json()
 
@@ -168,7 +169,8 @@ class TestDailyFlow:
         assert "college" not in body["player"]
         assert "Davidson" not in body["roundToken"] and "Davidson" not in json.dumps(_payload(body["roundToken"]))
         r = roundtoken.verify(body["roundToken"])
-        assert (r.mode, r.target, r.max_guesses, r.guesses, r.date) == (DAILY, PID, 3, 0, TODAY)
+        assert (r.mode, r.target, r.max_guesses, r.guesses, r.date) == (DAILY, PID, 4, 0, TODAY)
+        assert r.difficulty == "standard"
         assert body["timeZone"] == "America/New_York"
         assert datetime.fromisoformat(body["nextResetAt"]).tzinfo is not None
 
@@ -187,11 +189,11 @@ class TestDailyFlow:
 
     def test_loss_reveals_in_final_guess_and_via_endpoint(self):
         token = _start()["roundToken"]
-        for i in range(3):
+        for i in range(4):
             body = _guess(token, f"Wrong {i}").json()
             token = body["roundToken"]
             assert body["guessesUsed"] == i + 1
-            if i < 2:
+            if i < 3:
                 assert body["outcome"] == "playing" and body["player"] is None
         assert body["outcome"] == "lost"
         assert body["player"]["college"] == "Davidson"
@@ -199,12 +201,43 @@ class TestDailyFlow:
         assert resp.status_code == 200
         assert resp.json()["college"] == "Davidson"
 
+    @pytest.mark.parametrize("difficulty, max_guesses", [("easy", 6), ("medium", 4), ("hard", 3)])
+    def test_round_started_before_the_standard_daily_still_finishes(self, difficulty, max_guesses):
+        token = roundtoken.issue(roundtoken.new_round(DAILY, PID, difficulty, max_guesses, date=TODAY))
+        for i in range(max_guesses):
+            body = _guess(token, f"Wrong {i}").json()
+            token = body["roundToken"]
+            assert body["outcome"] == ("lost" if i == max_guesses - 1 else "playing")
+
     def test_win_reveals(self):
         token = _start()["roundToken"]
         body = _guess(token, "Davidson College").json()
         assert body["correct"] and body["outcome"] == "won"
         assert body["player"]["college"] == "Davidson"
         assert _reveal(body["roundToken"]).status_code == 200
+
+    def test_daily_result_written_once_when_the_round_ends(self, monkeypatch):
+        from app.analytics import hooks
+        queued = []
+        monkeypatch.setattr(hooks.writer, "enqueue", lambda doc, **kw: queued.append(doc))
+        token = _start()["roundToken"]
+        token = _guess(token, "Wrong 0").json()["roundToken"]
+        assert [d for d in queued if d["t"] == "daily_result"] == []  # still playing
+        _guess(token, "Davidson")
+        results = [d for d in queued if d["t"] == "daily_result"]
+        # From the token: the Daily's standard difficulty, 2 guesses, won.
+        assert results == [{"t": "daily_result", "m": "daily", "d": TODAY, "w": True, "g": 2, "df": DAILY_DIFFICULTY,
+                            "lg": "NBA"}]
+
+    def test_daily_result_on_a_loss(self, monkeypatch):
+        from app.analytics import hooks
+        queued = []
+        monkeypatch.setattr(hooks.writer, "enqueue", lambda doc, **kw: queued.append(doc))
+        token = _start()["roundToken"]
+        for i in range(DAILY_MAX_GUESSES):
+            token = _guess(token, f"Wrong {i}").json()["roundToken"]
+        results = [d for d in queued if d["t"] == "daily_result"]
+        assert [(d["w"], d["g"]) for d in results] == [(False, DAILY_MAX_GUESSES)]
 
     def test_guess_after_round_over_is_409(self):
         token = _guess(_start()["roundToken"], "Davidson").json()["roundToken"]

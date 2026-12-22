@@ -8,7 +8,7 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 // stats endpoint counts distinct anonymous ids. The e2e API runs with
 // TEST_DAILY_STATS_CACHE_SECONDS=0 (e2e/env.ts) instead of the 60 s cache, so
 // a new finish shows up as soon as it's written, and DAILY_STATS_MIN_PLAYERS=1
-// instead of the usual 10, so two players are enough to show the line. The
+// instead of the usual 10, so two players are enough to show the rate. The
 // solve rate is only shown once the player has finished; while playing the
 // line is just the count.
 //
@@ -23,7 +23,7 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 
 const LINE = /^([\d,]+) players? today · (\d{1,3})% solved$/
 const COUNT_ONLY = /^([\d,]+) players? today$/
-const MAX_GUESSES = 4 // Daily defaults to Medium
+const MAX_GUESSES = 4 // the Daily's, for everyone
 
 const headerLine = (page: Page) => page.locator('.community-stats')
 const ticketLine = (page: Page) => resultTicket(page).getByText(LINE)
