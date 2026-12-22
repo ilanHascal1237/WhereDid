@@ -25,7 +25,10 @@ const HowEveryoneDid: React.FC<HowEveryoneDidProps> = ({ dist, won, guesses, max
     <section className="everyone" aria-labelledby="everyone-title">
       {standing && <p className="everyone-standing">{standing}</p>}
       <h3 className="everyone-title" id="everyone-title">
-        How everyone did today
+        How everyone did today{' '}
+        <span className="everyone-count">
+          {dist.finished.toLocaleString('en-US')} {dist.finished === 1 ? 'result' : 'results'}
+        </span>
       </h3>
       <ol className="everyone-dist">
         {rows.map((row) => (

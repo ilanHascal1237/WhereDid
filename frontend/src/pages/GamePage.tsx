@@ -89,7 +89,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const [revealAttempt, setRevealAttempt] = useState(0)
   // From the latest challenge response (newer API only); drive the countdown.
   const [reset, setReset] = useState<{ at?: string; timeZone?: string }>({})
-  // "1,204 players today · 62% solved", for the date on the board.
+  // "1,204 opened · 1,010 finished · 62% solved", for the date on the board.
   const [community, setCommunity] = useState<CommunityStats | null>(null)
   // How today's Daily players did, for the result ticket.
   const [solvedIn, setSolvedIn] = useState<SolvedInStats | null>(null)

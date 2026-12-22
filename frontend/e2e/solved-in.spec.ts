@@ -39,7 +39,7 @@ async function reloadStats(page: Page) {
 }
 
 test.describe('How everyone did today', () => {
-  test('a first-guess win is tied for the best, with your bar marked', async ({ page, request }) => {
+  test('a first-guess win marks your bar and says how many results there are', async ({ page, request }) => {
     await openDaily(page)
     await submitGuess(page, dailyPlayer.college)
     await expect(resultTicket(page)).toBeVisible()
@@ -48,7 +48,8 @@ test.describe('How everyone did today', () => {
 
     const block = everyone(page)
     await expect(block).toBeVisible()
-    await expect(block.getByText(/^(Tied for the best result|Just you so far) today$/)).toBeVisible()
+    await expect(block.getByRole('heading', { name: /^How everyone did today [\d,]+ results?$/ })).toBeVisible()
+    await expect(block.getByText('Tied for the best')).toHaveCount(0)
     // One row per guess count plus Missed; only the first is this player's.
     await expect(block.getByRole('listitem')).toHaveCount(MAX_GUESSES + 1)
     await expect(block.getByText(/^1 guess: \d{1,3}% of players, including you$/)).toBeAttached()

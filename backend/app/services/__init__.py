@@ -316,6 +316,9 @@ class GameService:
         if college:
             hints.append(f"Starts with the letter '{college[0].upper()}'")
             hints.append(f"{len(college.split())} word(s), {len(college.replace(' ', ''))} letters")
+            # A third, so a college with no metadata still fills DAILY_HINTS.
+            last = next((c for c in reversed(college) if c.isalpha()), college[-1])
+            hints.append(f"Ends with the letter '{last.upper()}'")
 
         if difficulty == DAILY_DIFFICULTY:
             return hints[:DAILY_HINTS]

@@ -104,6 +104,15 @@ class TestHintCount:
             "College Colors: Red and Black", "Conference: Atlantic 10", "Mascot: Wildcats",
         ][:count]
 
+    @pytest.mark.parametrize("college", ["Slippery Stone", "Slippery (Stone)"])
+    def test_a_college_with_no_metadata_still_gives_three(self, monkeypatch, college):
+        monkeypatch.setattr("app.services._find_player", lambda _id: {"college": college})
+        assert GameService.get_hints("p1", "standard") == [
+            "Starts with the letter 'S'",
+            f"2 word(s), {len(college) - 1} letters",
+            "Ends with the letter 'E'",
+        ]
+
 
 # ---------------------------------------------------------------------------
 # difficulty_rules

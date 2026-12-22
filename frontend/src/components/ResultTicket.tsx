@@ -23,7 +23,7 @@ interface ResultTicketProps {
   hintsUsed?: number
   hintsTotal?: number
   stats: TicketStats
-  // "1,204 players today · 62% solved"; left out when null.
+  // "1,204 opened · 1,010 finished · 62% solved"; left out when null.
   community?: string | null
   // How today's Daily players did; the block is left out when null.
   distribution?: Distribution | null

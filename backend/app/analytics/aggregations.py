@@ -315,7 +315,7 @@ def run(frm: str, to: str, events, players=None, challenges=None, min_plays: int
 
 
 # --------------------------------------------------------------------------
-# Public Daily stats ("1,204 players today · 62% solved")
+# Public Daily stats ("1,204 opened · 1,010 finished · 62% solved")
 # --------------------------------------------------------------------------
 
 DAILY_PLAYER_TYPES = ["daily_start", "daily_finish"]

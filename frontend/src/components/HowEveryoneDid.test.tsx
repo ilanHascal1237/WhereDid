@@ -20,6 +20,21 @@ describe('HowEveryoneDid', () => {
     expect(html).toContain(' You</b>')
   })
 
+  it('says how many results the bars cover', () => {
+    const html = (finished: number) =>
+      renderToStaticMarkup(
+        <HowEveryoneDid dist={{ finished, solvedIn: [finished], missed: 0 }} won guesses={1} maxGuesses={4} />
+      )
+    expect(html(1204)).toContain('>1,204 results<')
+    expect(html(1)).toContain('>1 result<')
+  })
+
+  it('has no line above the bars when nobody did better', () => {
+    const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won guesses={1} maxGuesses={4} />)
+    expect(html).not.toContain('everyone-standing')
+    expect(html).toContain('1 guess: 14% of players, including you')
+  })
+
   it('marks Missed after a loss', () => {
     const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won={false} guesses={4} maxGuesses={4} />)
     expect(html).toContain('73% of 612 players solved it today')
