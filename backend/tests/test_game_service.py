@@ -8,6 +8,7 @@ import pytest
 
 from app.services import (
     DIFFICULTIES,
+    GameService,
     _answer_forms,
     _normalize,
     difficulty_rules,
@@ -86,6 +87,22 @@ class TestAnswerForms:
     def test_no_college_at_all_yields_empty_set(self):
         player = {"college": None, "college_aliases": []}
         assert _answer_forms(player) == set()
+
+
+# ---------------------------------------------------------------------------
+# get_hints
+# ---------------------------------------------------------------------------
+
+class TestHintCount:
+    PLAYER = {"college": "Davidson", "college_colors": "Red and Black",
+              "college_conference": "Atlantic 10", "college_mascot": "Wildcats"}
+
+    @pytest.mark.parametrize("difficulty, count", [("standard", 3), ("easy", 3), ("medium", 2), ("hard", 1)])
+    def test_the_standard_daily_gives_three(self, monkeypatch, difficulty, count):
+        monkeypatch.setattr("app.services._find_player", lambda _id: self.PLAYER)
+        assert GameService.get_hints("p1", difficulty) == [
+            "College Colors: Red and Black", "Conference: Atlantic 10", "Mascot: Wildcats",
+        ][:count]
 
 
 # ---------------------------------------------------------------------------

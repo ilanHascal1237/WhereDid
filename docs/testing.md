@@ -6,7 +6,7 @@
 | Frontend unit tests | `frontend/src/**/*.test.{ts,tsx}` | `cd frontend && npm test` | every push and PR (`ci.yml`) |
 | End-to-end (browser) | `frontend/e2e/` | `cd frontend && npm run test:e2e` | PRs into `main` and `maxbranch`, pushes to `maxbranch`, and by hand (`e2e.yml`) |
 
-On same-repo PRs into `main`, an AI agent also reviews and fixes the PR, and when code changed an AI test agent writes tests for it. Any tests it writes run through all three suites (`ai-tests.yml`). See [ci-agents.md](ci-agents.md), and [ci.md](ci.md) for diagrams of what runs when.
+On same-repo PRs into `main`, an AI agent also reviews and fixes the PR, and when code changed an AI test agent writes tests for it. Any tests it writes (pytest and Vitest only) run through `ci.yml` again (`ai-tests.yml`). See [ci-agents.md](ci-agents.md), and [ci.md](ci.md) for diagrams of what runs when.
 
 ## End-to-end tests
 
@@ -77,6 +77,16 @@ When you're done, drop the database with `cd backend && DATABASE_NAME=wheredid_e
 It must never be on in production, where anyone could send the header and play tomorrow's Daily. The API refuses to start with it when `APP_ENV=production` or on Render or Railway (even with `APP_ENV` set to something else), the middleware refuses to be installed in production, and `backend/tests/test_testclock.py` checks those guards and that `render.yaml` and the Dockerfile never set it.
 
 The tests read the same JSON file, so they know the Daily answer, every player's college and every mascot's school. Endless and Mascot rounds are random, so a test reads the player or mascot on screen and looks up the answer. To change the data, edit only `seed.json`.
+
+### The "players today" count (test only)
+
+`community-stats.spec.ts` checks the "N players today · X% solved" line end to end: it lets its own page's analytics events reach the API (the guard in `fixtures.ts` answers `/events` locally for every other test), plays the Daily as one player, then clears localStorage to become a second anonymous player, and checks the line on the Daily screen and the result ticket goes up, and that a player who hasn't finished sees the count without the solve rate. The e2e API sets `DAILY_STATS_MIN_PLAYERS=1` so two players are enough to show the line. The API normally caches the count for 60 s per date, so the e2e API runs with `TEST_DAILY_STATS_CACHE_SECONDS=0` (set in `frontend/e2e/env.ts`). Like the game-date flag, the API refuses to start with it in production or on Render or Railway, and `backend/tests/test_daily_stats.py` checks that and that the deploy config never sets it. The desktop and mobile runs share one database, so the test only asserts "at least" counts. Each run posts 4 real events per project and `POST /events` allows a burst of 20 per IP, so `--repeat-each` above 2, or quick reruns against a reused API, get 429s.
+
+`standing.spec.ts` checks the "Top X%" notes in the Stats tab: that the `daily_finish` event the guard captures carries the four stat buckets, and that the notes show (or don't, below the floor) for fixed bucket counts. It swaps only the `buckets` field of the real `/game/daily-stats` response, keeping the API's date, because the real counts depend on whoever else played in the run. That the API accepts and counts the buckets is covered by `backend/tests/test_daily_buckets.py`.
+
+### How everyone did today (solved in X)
+
+`solved-in.spec.ts` plays the Daily, waits until the API counts at least one Daily result, reloads and checks the ticket's "How everyone did today" block: a first-guess win reads "Tied for the best result today" with the 1-guess row marked as yours, and a loss marks Missed and shows the solve rate. The counts come from `daily_result`, which the API writes itself in `POST /game/guess`, so this spec needs no real `/events` and isn't affected by their rate limit. Other specs and the other browser project play the Daily in the same database at the same time, so it never asserts exact percents.
 
 ### Debugging a failure
 

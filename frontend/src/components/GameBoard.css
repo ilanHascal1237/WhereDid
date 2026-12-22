@@ -147,7 +147,6 @@
 .guess-row small {
   font-weight: var(--weight-medium);
   font-size: var(--text-xs);
-  opacity: 0.9;
   text-align: right;
   flex-shrink: 0;
 }
@@ -190,11 +189,11 @@
   border: 1.5px solid var(--empty-slot);
 }
 .slot.wrong {
-  background: var(--state-wrong-bg);
+  background: var(--state-wrong-fill);
   animation: pop var(--duration-slow) var(--ease-spring);
 }
 .slot.correct {
-  background: var(--state-correct-bg);
+  background: var(--state-correct-fill);
   animation: pop var(--duration-slow) var(--ease-spring);
 }
 

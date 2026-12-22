@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { LogEntry, SpanData, TraceDetail, TracesResponse, adminGet } from './adminApi'
 import type { TabProps } from './AdminPage'
 import { fmtDateTime, fmtMs, fmtTime, usePolling } from './hooks'
@@ -136,6 +136,12 @@ const TraceView: React.FC<TracesTabProps & { id: string }> = ({ token, onAuthErr
 const TracesTab: React.FC<TracesTabProps> = (props) => {
   const { token, onAuthError, selected, onSelect } = props
   const [route, setRoute] = useState('')
+  // Debounced, so typing a route sends one request, not one per letter.
+  const [routeQuery, setRouteQuery] = useState('')
+  useEffect(() => {
+    const id = window.setTimeout(() => setRouteQuery(route.trim()), 300)
+    return () => window.clearTimeout(id)
+  }, [route])
   const [errorsOnly, setErrorsOnly] = useState(false)
   const [slowOnly, setSlowOnly] = useState(false)
   const [savedView, setSavedView] = useState(false)
@@ -143,12 +149,12 @@ const TracesTab: React.FC<TracesTabProps> = (props) => {
     () =>
       adminGet<TracesResponse>('/traces', token, {
         limit: 100,
-        route: route.trim(),
+        route: routeQuery,
         errors: errorsOnly || undefined,
         min_ms: slowOnly ? 300 : undefined,
         saved: savedView || undefined,
       }),
-    [token, route, errorsOnly, slowOnly, savedView],
+    [token, routeQuery, errorsOnly, slowOnly, savedView],
     selected ? null : 10000,
     onAuthError
   )

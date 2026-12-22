@@ -57,7 +57,7 @@ test.describe('phone layout', () => {
 
       // Daily: board with hints, then the finished ticket.
       await openDaily(page)
-      await page.getByRole('button', { name: 'Show hint, 2 available' }).click()
+      await page.getByRole('button', { name: 'Show hint, 3 available' }).click()
       await submitGuess(page, wrongColleges(dailyPlayer.college)[0])
       await expectNoHorizontalScroll(page, `Daily board (${theme})`)
       await submitGuess(page, dailyPlayer.college)

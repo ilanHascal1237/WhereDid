@@ -22,7 +22,7 @@ test.describe('API errors', () => {
     guard.allowConsoleError(/status of 503/)
     guard.allowConsoleError(/status code 503/) // the app logs the failed request
     // The real API answers 503 like this when it has no players yet.
-    await page.route(`${API_URL}/game/daily-challenge?*`, (route) =>
+    await page.route(`${API_URL}/game/daily-challenge`, (route) =>
       route.fulfill({
         status: 503,
         headers: { 'Access-Control-Allow-Origin': WEB_URL },
@@ -36,7 +36,7 @@ test.describe('API errors', () => {
     await expect(alert.getByRole('heading', { name: 'Warming up' })).toBeVisible()
     await expect(alert).toContainText('Data is still syncing. Please try again shortly.')
 
-    await page.unroute(`${API_URL}/game/daily-challenge?*`)
+    await page.unroute(`${API_URL}/game/daily-challenge`)
     await alert.getByRole('button', { name: 'Try again' }).click()
     await expect(guessInput(page)).toBeEnabled()
   })

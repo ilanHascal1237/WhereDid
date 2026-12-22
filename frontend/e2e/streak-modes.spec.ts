@@ -77,6 +77,25 @@ test.describe('Endless', () => {
     expectEvent(guard, { type: 'endless_end', score: 0, difficulty: 'medium' })
   })
 
+  test('a second Skip while the first is still out costs one life, not two', async ({ page }) => {
+    await startRun(page)
+    let guesses = 0
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    await page.route(`${API_URL}/game/guess`, async (route) => {
+      guesses++
+      await held
+      await route.continue()
+    })
+    const skip = page.getByRole('button', { name: 'Skip' })
+    await skip.click()
+    await skip.click()
+    release()
+    await expect(page.getByRole('heading', { name: 'Not quite' })).toBeVisible()
+    await expect(lives(page, 2)).toBeVisible()
+    expect(guesses).toBe(1)
+  })
+
   test('a difficulty change applies to the next run, never a stale round', async ({ page }) => {
     // Regression for a race where a round requested with the old settings
     // could still start after they changed. Settings are only on the start

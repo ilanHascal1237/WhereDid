@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Difficulty, GuessOutcome, Player } from '../types'
+import { GuessOutcome, Player } from '../types'
 import { buildShareText } from '../services/stats'
 import Countdown from './Countdown'
+import HowEveryoneDid from './HowEveryoneDid'
+import type { Distribution } from '../services/communityStats'
 import './ResultTicket.css'
 
 export interface TicketStats {
@@ -16,7 +18,6 @@ interface ResultTicketProps {
   // One entry per guess made, in order.
   trail: GuessOutcome[]
   maxGuesses: number
-  difficulty: Difficulty
   date: string | null
   // Hints revealed / available this round. Shown as a note, never a penalty.
   hintsUsed?: number
@@ -24,6 +25,8 @@ interface ResultTicketProps {
   stats: TicketStats
   // "1,204 players today · 62% solved"; left out when null.
   community?: string | null
+  // How today's Daily players did; the block is left out when null.
+  distribution?: Distribution | null
   onNewPuzzle?: () => void
   // Next Daily reset from the API (ISO instant) and its time zone
   resetAt?: string
@@ -52,12 +55,12 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
   player,
   trail,
   maxGuesses,
-  difficulty,
   date,
   hintsUsed = 0,
   hintsTotal = 0,
   stats,
   community = null,
+  distribution = null,
   onNewPuzzle,
   resetAt,
   timeZone,
@@ -72,7 +75,6 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
 
   const shareText = buildShareText({
     date,
-    difficulty,
     trail,
     maxGuesses,
     won,
@@ -169,6 +171,9 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
           </div>
         </dl>
         {community && <p className="community-line">{community}</p>}
+        {distribution && (
+          <HowEveryoneDid dist={distribution} won={won} guesses={used} maxGuesses={maxGuesses} />
+        )}
 
         <Countdown
           label="Next player in"

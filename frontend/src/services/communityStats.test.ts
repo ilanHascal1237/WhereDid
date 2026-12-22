@@ -1,17 +1,37 @@
 import { describe, expect, it } from 'vitest'
-import { formatCommunityStats, parseCommunityStats, solvedPercent } from './communityStats'
+import {
+  distributionRows,
+  formatCommunityStats,
+  formatStanding,
+  parseCommunityStats,
+  parseDistribution,
+  parseSolvedIn,
+  percentOf,
+} from './communityStats'
+
+const API = { date: '2026-12-18', players: 1204, finished: 1010, solved: 626, solvedRate: 62 }
 
 describe('parseCommunityStats', () => {
   it('accepts the API shape', () => {
-    expect(parseCommunityStats({ date: '2026-12-18', players: 1204, solved: 746 })).toEqual({
+    expect(parseCommunityStats(API)).toEqual({ date: '2026-12-18', players: 1204, solvedRate: 62 })
+  })
+
+  it('keeps a null rate (nobody has finished yet)', () => {
+    expect(parseCommunityStats({ ...API, finished: 0, solved: 0, solvedRate: null })).toEqual({
       date: '2026-12-18',
       players: 1204,
-      solved: 746,
+      solvedRate: null,
     })
   })
 
-  it('caps solved at players', () => {
-    expect(parseCommunityStats({ date: '2026-12-18', players: 2, solved: 5 })?.solved).toBe(2)
+  it('keeps a small count, which comes without a rate below the server minimum', () => {
+    expect(
+      parseCommunityStats({ date: '2026-12-18', players: 3, finished: null, solved: null, solvedRate: null })
+    ).toEqual({ date: '2026-12-18', players: 3, solvedRate: null })
+  })
+
+  it('is null before anyone has played', () => {
+    expect(parseCommunityStats({ ...API, players: 0, finished: 0, solved: 0, solvedRate: null })).toBeNull()
   })
 
   it.each([
@@ -19,49 +39,187 @@ describe('parseCommunityStats', () => {
     undefined,
     'nope',
     {},
-    { date: '2026-12-18', players: '3', solved: 1 },
-    { date: '2026-12-18', players: 3, solved: -1 },
-    { date: '2026-12-18', players: 1.5, solved: 1 },
-    { date: '12/18/2026', players: 3, solved: 1 },
-    { players: 3, solved: 1 },
+    { ...API, players: '3' },
+    { ...API, players: 0 },
+    { ...API, players: 1.5 },
+    { ...API, solvedRate: -1 },
+    { ...API, solvedRate: 101 },
+    { ...API, solvedRate: 62.5 },
+    { ...API, solvedRate: undefined },
+    { ...API, date: '12/18/2026' },
+    { players: 3, solvedRate: 10 },
+    // The old response (solved ÷ players, no minimum) isn't shown.
+    { date: '2026-12-18', players: 3, solved: 1 },
   ])('rejects %j', (data) => {
     expect(parseCommunityStats(data)).toBeNull()
   })
 })
 
-describe('solvedPercent', () => {
-  it('rounds to a whole percent', () => {
-    expect(solvedPercent({ players: 1204, solved: 746 })).toBe(62)
-    expect(solvedPercent({ players: 3, solved: 2 })).toBe(67)
+describe('formatCommunityStats', () => {
+  const stats = { date: '2026-12-18', players: 1204, solvedRate: 62 }
+
+  it('shows the count and the rate once the player has played', () => {
+    expect(formatCommunityStats(stats, true)).toBe('1,204 players today · 62% solved')
   })
 
-  it('is 0 with no players', () => {
-    expect(solvedPercent({ players: 0, solved: 0 })).toBe(0)
+  it('hides the rate while the player is still playing', () => {
+    expect(formatCommunityStats(stats, false)).toBe('1,204 players today')
   })
 
-  it("never rounds a solver down to 0% or a miss up to 100%", () => {
-    expect(solvedPercent({ players: 1000, solved: 1 })).toBe(1)
-    expect(solvedPercent({ players: 1000, solved: 999 })).toBe(99)
-    expect(solvedPercent({ players: 4, solved: 4 })).toBe(100)
-    expect(solvedPercent({ players: 4, solved: 0 })).toBe(0)
+  it('shows only the count when nobody has finished yet', () => {
+    expect(formatCommunityStats({ ...stats, solvedRate: null }, true)).toBe('1,204 players today')
+  })
+
+  it('shows a 0% day as is', () => {
+    expect(formatCommunityStats({ ...stats, solvedRate: 0 }, true)).toBe('1,204 players today · 0% solved')
+  })
+
+  it('shows one player without a rate', () => {
+    expect(formatCommunityStats({ date: '2026-12-18', players: 1, solvedRate: null }, true)).toBe('1 player today')
+  })
+
+  it('uses the singular with a rate too (if the server minimum is lowered)', () => {
+    expect(formatCommunityStats({ date: '2026-12-18', players: 1, solvedRate: 100 }, true)).toBe(
+      '1 player today · 100% solved'
+    )
+  })
+
+  it('shows nothing without data', () => {
+    expect(formatCommunityStats(null, true)).toBeNull()
+    expect(formatCommunityStats(null, false)).toBeNull()
   })
 })
 
-describe('formatCommunityStats', () => {
-  it('formats the backlog example', () => {
-    expect(formatCommunityStats({ date: '2026-12-18', players: 1204, solved: 746 })).toBe(
-      '1,204 players today · 62% solved'
+const DIST = { finished: 612, solvedIn: [88, 190, 121, 47], missed: 166 }
+
+describe('parseSolvedIn', () => {
+  it('keeps the day\'s results', () => {
+    expect(parseSolvedIn({ ...API, results: DIST })).toEqual({ date: '2026-12-18', results: DIST })
+  })
+
+  it('is null results below the floor', () => {
+    expect(parseSolvedIn({ ...API, results: null })).toEqual({ date: '2026-12-18', results: null })
+  })
+
+  it('is there even when the players line is hidden', () => {
+    const data = { date: '2026-12-18', players: null, finished: null, solved: null, solvedRate: null, results: DIST }
+    expect(parseCommunityStats(data)).toBeNull()
+    expect(parseSolvedIn(data)?.results).toEqual(DIST)
+  })
+
+  it('is null for an older API or a bad date', () => {
+    expect(parseSolvedIn(API)).toBeNull()
+    expect(parseSolvedIn({ ...API, date: '12/18/2026', results: DIST })).toBeNull()
+    expect(parseSolvedIn(null)).toBeNull()
+  })
+
+  it.each([
+    'x',
+    { ...DIST, finished: 0, solvedIn: [0, 0, 0, 0], missed: 0 },
+    { ...DIST, finished: 611 }, // the counts don't add up
+    { ...DIST, solvedIn: [] },
+    { ...DIST, solvedIn: [88, -1, 121, 47] },
+    { ...DIST, solvedIn: [88, 190.5, 121, 47] },
+    { ...DIST, solvedIn: 'many' },
+    { ...DIST, missed: null },
+  ])('drops bad results %j', (results) => {
+    expect(parseDistribution(results)).toBeNull()
+    expect(parseSolvedIn({ ...API, results })?.results).toBeNull()
+  })
+})
+
+describe('percentOf', () => {
+  it('rounds half up', () => {
+    expect(percentOf(1, 8)).toBe(13) // 12.5
+    expect(percentOf(190, 612)).toBe(31)
+  })
+
+  it('never shows 0 for some or 100 for not all', () => {
+    expect(percentOf(1, 1000)).toBe(1)
+    expect(percentOf(999, 1000)).toBe(99)
+    expect(percentOf(0, 10)).toBe(0)
+    expect(percentOf(10, 10)).toBe(100)
+  })
+})
+
+describe('formatStanding', () => {
+  it('counts the finishers who did strictly worse', () => {
+    // Solved in 2: worse is 121 + 47 in 3 or 4, plus 166 misses = 334 of 612.
+    expect(formatStanding(DIST, true, 2)).toBe('Better than 54% of 612 players today')
+  })
+
+  it('does not count ties as worse', () => {
+    expect(formatStanding({ finished: 10, solvedIn: [0, 5, 0, 0], missed: 5 }, true, 2)).toBe(
+      'Tied for the best result today'
+    )
+    expect(formatStanding({ finished: 10, solvedIn: [2, 6, 0, 0], missed: 2 }, true, 2)).toBe(
+      'Better than 20% of 10 players today'
     )
   })
 
-  it('uses the singular for one player', () => {
-    expect(formatCommunityStats({ date: '2026-12-18', players: 1, solved: 0 })).toBe(
-      '1 player today · 0% solved'
+  it('says tied for the best when nobody did better', () => {
+    expect(formatStanding(DIST, true, 1)).toBe('Tied for the best result today')
+  })
+
+  it('rounds down, and never to 0 when someone did worse', () => {
+    expect(formatStanding({ finished: 1000, solvedIn: [990, 9, 1], missed: 0 }, true, 2)).toBe(
+      'Better than 1% of 1,000 players today'
+    )
+    // 998 of 1,000 did worse: 99.8% is shown as 99%.
+    expect(formatStanding({ finished: 1000, solvedIn: [1, 1, 998], missed: 0 }, true, 2)).toBe(
+      'Better than 99% of 1,000 players today'
     )
   })
 
-  it('shows nothing before anyone has played or without data', () => {
-    expect(formatCommunityStats({ date: '2026-12-18', players: 0, solved: 0 })).toBeNull()
-    expect(formatCommunityStats(null)).toBeNull()
+  it('shows the solve rate after a miss, since a miss beats nobody', () => {
+    expect(formatStanding(DIST, false, 4)).toBe('73% of 612 players solved it today')
+  })
+
+  it('shows the solve rate when solved but nobody did worse', () => {
+    expect(formatStanding({ finished: 12, solvedIn: [2, 0, 10], missed: 0 }, true, 3)).toBe(
+      '100% of 12 players solved it today'
+    )
+  })
+
+  it('says player for one', () => {
+    expect(formatStanding({ finished: 1, solvedIn: [0, 1], missed: 0 }, true, 2)).toBe(
+      'Tied for the best result today'
+    )
+    expect(formatStanding({ finished: 1, solvedIn: [1], missed: 0 }, false, 4)).toBe(
+      '100% of 1 player solved it today'
+    )
+  })
+
+  it('is null for a result that does not fit', () => {
+    expect(formatStanding(DIST, true, 5)).toBeNull()
+    expect(formatStanding(DIST, true, 0)).toBeNull()
+  })
+})
+
+describe('distributionRows', () => {
+  it('has one row per guess count plus Missed, with your row marked', () => {
+    expect(distributionRows(DIST, true, 2, 4)).toEqual([
+      { label: '1', percent: 14, isYou: false, description: '1 guess: 14% of players' },
+      { label: '2', percent: 31, isYou: true, description: '2 guesses: 31% of players, including you' },
+      { label: '3', percent: 20, isYou: false, description: '3 guesses: 20% of players' },
+      { label: '4', percent: 8, isYou: false, description: '4 guesses: 8% of players' },
+      { label: 'Missed', percent: 27, isYou: false, description: 'Missed: 27% of players' },
+    ])
+  })
+
+  it('marks Missed after a loss', () => {
+    const rows = distributionRows(DIST, false, 4, 4)
+    expect(rows.filter((r) => r.isYou).map((r) => r.label)).toEqual(['Missed'])
+  })
+
+  it('pads to the board\'s guesses when nobody reached them yet', () => {
+    const rows = distributionRows({ finished: 10, solvedIn: [4, 6], missed: 0 }, true, 1, 4)
+    expect(rows.map((r) => r.label)).toEqual(['1', '2', '3', '4', 'Missed'])
+    expect(rows[3].percent).toBe(0)
+  })
+
+  it('keeps a longer count someone reached on an older round', () => {
+    const rows = distributionRows({ finished: 10, solvedIn: [4, 5, 0, 0, 0, 1], missed: 0 }, true, 1, 4)
+    expect(rows.map((r) => r.label)).toEqual(['1', '2', '3', '4', '5', '6', 'Missed'])
   })
 })

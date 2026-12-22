@@ -61,7 +61,6 @@ describe('currentStreak', () => {
   it('drops the streak line from the share text after a loss', () => {
     const text = buildShareText({
       date: '2026-12-16',
-      difficulty: 'easy',
       trail: ['wrong', 'wrong', 'wrong'],
       maxGuesses: 3,
       won: false,
@@ -74,7 +73,6 @@ describe('currentStreak', () => {
 describe('buildShareText hint count', () => {
   const base = {
     date: '2026-12-15',
-    difficulty: 'easy' as const,
     trail: ['wrong', 'correct'] as ('wrong' | 'correct')[],
     maxGuesses: 6,
     won: true,
@@ -83,18 +81,18 @@ describe('buildShareText hint count', () => {
 
   it('adds a 💡 count when hints were used', () => {
     expect(buildShareText({ ...base, hintsUsed: 1 })).toBe(
-      'WhereDid · Dec 15 · Easy\n🟥 🟩  2/6 · 💡1'
+      'WhereDid · Dec 15\n🟥 🟩  2/6 · 💡1'
     )
   })
 
   it('leaves it out for a no-hint solve', () => {
-    expect(buildShareText({ ...base, hintsUsed: 0 })).toBe('WhereDid · Dec 15 · Easy\n🟥 🟩  2/6')
+    expect(buildShareText({ ...base, hintsUsed: 0 })).toBe('WhereDid · Dec 15\n🟥 🟩  2/6')
     expect(buildShareText(base)).not.toContain('💡')
   })
 
   it('ends with the game link when a url is given', () => {
     expect(buildShareText({ ...base, streak: 2, url: 'https://wheredid.pages.dev' })).toBe(
-      'WhereDid · Dec 15 · Easy\n🟥 🟩  2/6\n🔥 2 day streak\nhttps://wheredid.pages.dev'
+      'WhereDid · Dec 15\n🟥 🟩  2/6\n🔥 2 day streak\nhttps://wheredid.pages.dev'
     )
   })
 

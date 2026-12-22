@@ -55,7 +55,9 @@ PLAYING, WON, LOST = "playing", "won", "lost"
 
 _MODE_CODES = {DAILY: "d", ENDLESS: "e", MASCOT: "m"}
 _OUTCOME_CODES = {PLAYING: "p", WON: "w", LOST: "l"}
-_DIFFICULTY_CODES = {"easy": "e", "medium": "m", "hard": "h"}
+# "standard" is the Daily. Daily tokens from before it had one difficulty carry
+# easy, medium or hard and stay valid until they expire.
+_DIFFICULTY_CODES = {"easy": "e", "medium": "m", "hard": "h", "standard": "s"}
 
 
 def _invert(mapping: dict) -> dict:
@@ -200,15 +202,15 @@ def verify(token: Optional[str], now: Optional[float] = None) -> Round:
 def daily_expiry(day: str, now: Optional[datetime] = None) -> int:
     """End of `day` in GAME_TZ plus DAILY_GRACE, as unix seconds.
 
-    A past date (archive play) whose window has already closed gets
-    ROUND_TTL from now instead, so it stays playable.
+    A past date (archive play) always gets at least ROUND_TTL from now, so
+    it stays playable even when its grace window is about to close.
     """
     tz = get_settings().tz
     now = now or datetime.now(tz)
     next_day = date_type.fromisoformat(day) + timedelta(days=1)
     end = datetime.combine(next_day, time_type.min, tzinfo=tz) + DAILY_GRACE
-    if end <= now:
-        end = now + ROUND_TTL
+    if next_day <= now.astimezone(tz).date():
+        end = max(end, now + ROUND_TTL)
     return int(end.timestamp())
 
 

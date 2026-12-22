@@ -8,6 +8,7 @@ end in a ``$group`` with a handful of output rows.
 from bson.objectid import ObjectId
 from datetime import date, timedelta
 from typing import Dict, Iterable, List, Optional
+from . import events as events_mod
 
 MODES = ("daily", "endless", "mascot")
 PLAY_TYPES = {"daily_finish": "daily", "endless_end": "endless", "mascot_end": "mascot"}
@@ -330,6 +331,17 @@ def pipeline_daily_players(day: str) -> list:
     ]
 
 
+def pipeline_daily_finishers(day: str) -> list:
+    """Distinct players who finished the Daily on `day` (won or lost). The
+    solve rate is solvers over finishers, so players still mid-round don't
+    pull it down in the morning."""
+    return [
+        {"$match": {"d": day, "t": "daily_finish", "c": {"$exists": True}}},
+        {"$group": {"_id": "$c"}},
+        {"$group": {"_id": None, "n": {"$sum": 1}}},
+    ]
+
+
 def pipeline_daily_solvers(day: str) -> list:
     """Distinct players who won the Daily on `day` at least once."""
     return [
@@ -339,16 +351,146 @@ def pipeline_daily_solvers(day: str) -> list:
     ]
 
 
-def daily_stats(player_rows: Iterable[dict], solver_rows: Iterable[dict]) -> dict:
-    """``{"players", "solved"}`` from the two pipelines above. `solved` never
-    exceeds `players` (a finish without a start still counts as a player)."""
-    players = sum(r.get("n", 0) for r in player_rows)
-    solved = sum(r.get("n", 0) for r in solver_rows)
-    return {"players": players, "solved": min(solved, players)}
+def _count(rows: Iterable[dict]) -> int:
+    return sum(r.get("n", 0) for r in rows)
+
+
+def daily_stats(player_rows: Iterable[dict], finisher_rows: Iterable[dict], solver_rows: Iterable[dict]) -> dict:
+    """``{"players", "finished", "solved"}`` from the three pipelines above,
+    kept consistent: solved <= finished <= players (a finish without a start
+    still counts as a player)."""
+    players = _count(player_rows)
+    finished = min(_count(finisher_rows), players)
+    solved = min(_count(solver_rows), finished)
+    return {"players": players, "finished": finished, "solved": solved}
+
+
+def solved_rate(finished: int, solved: int) -> Optional[int]:
+    """Share of finishers who solved it, as a whole percent, or None when
+    nobody has finished. Never shows 0% when someone solved it, or 100% when
+    someone didn't."""
+    if finished <= 0:
+        return None
+    pct = (solved * 200 + finished) // (2 * finished)  # half up, like Math.round; round() is half-even
+    if solved > 0 and pct == 0:
+        return 1
+    if solved < finished and pct == 100:
+        return 99
+    return pct
+
+
+# --------------------------------------------------------------------------
+# Solved in X ("Better than 64% of today's players")
+# --------------------------------------------------------------------------
+
+# Guesses a daily_result can record (events.MAX_GUESSES). Anything outside
+# 1..this can't be a real round and is left out.
+MAX_RESULT_GUESSES = 10
+
+
+def pipeline_daily_results_by_hash(day: str) -> list:
+    """Server-written Daily results on `day`, one per player: the first
+    result each client hash got (by insertion order), so a replay in another
+    tab adds nothing. Grouped by (won, guesses), so the output is a handful
+    of rows. Every Daily player is compared with every other, whatever the
+    round's difficulty."""
+    return [
+        {"$match": {"d": day, "t": "daily_result", "c": {"$exists": True}}},
+        {"$sort": {"_id": 1}},
+        {"$group": {"_id": "$c", "w": {"$first": "$w"}, "g": {"$first": "$g"}}},
+        {"$group": {"_id": {"w": "$w", "g": "$g"}, "n": {"$sum": 1}}},
+    ]
+
+
+def solved_in_distribution(rows: Iterable[dict]) -> Optional[dict]:
+    """``{"finished", "solvedIn", "missed"}`` for the day, or None when
+    nobody has a result. ``solvedIn[i]`` counts solves in ``i + 1`` guesses,
+    and is as long as the most guesses any result used, so a day's bars
+    cover every guess count somebody reached. Rows that can't be a real
+    result are left out."""
+    solves: Dict[int, int] = {}
+    missed, longest = 0, 0
+    for r in rows:
+        key = r.get("_id") or {}
+        won, g, n = key.get("w"), key.get("g"), r.get("n", 0)
+        if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+            continue
+        if isinstance(g, bool) or not isinstance(g, int) or not 1 <= g <= MAX_RESULT_GUESSES:
+            continue
+        if won is True:
+            solves[g] = solves.get(g, 0) + n
+        elif won is False:
+            missed += n
+        else:
+            continue
+        longest = max(longest, g)
+    if longest == 0:
+        return None
+    solved_in = [solves.get(i + 1, 0) for i in range(longest)]
+    return {"finished": sum(solved_in) + missed, "solvedIn": solved_in, "missed": missed}
+
+
+def public_results(results: Optional[dict], min_players: int) -> Optional[dict]:
+    """The response's ``results``: null below the player floor."""
+    if not results or results["finished"] < min_players:
+        return None
+    return {"finished": results["finished"], "solvedIn": list(results["solvedIn"]), "missed": results["missed"]}
 
 
 def run_daily_stats(day: str, events, timeout_ms: int = 3000) -> dict:
     def agg(pipeline):
         return list(events.aggregate(pipeline, maxTimeMS=timeout_ms))
 
-    return daily_stats(agg(pipeline_daily_players(day)), agg(pipeline_daily_solvers(day)))
+    stats = daily_stats(
+        agg(pipeline_daily_players(day)),
+        agg(pipeline_daily_finishers(day)),
+        agg(pipeline_daily_solvers(day)),
+    )
+    stats["results"] = solved_in_distribution(agg(pipeline_daily_results_by_hash(day)))
+    return stats
+
+
+# --------------------------------------------------------------------------
+# Self-reported streak, win-rate and games-played buckets ("Top 15%")
+# --------------------------------------------------------------------------
+
+BUCKET_FIELDS = {
+    "currentStreak": ("cs", events_mod.STREAK_BUCKETS),
+    "longestStreak": ("ls", events_mod.STREAK_BUCKETS),
+    "winRate": ("wr", events_mod.WIN_RATE_BUCKETS),
+    "played": ("gp", events_mod.PLAYED_BUCKETS),
+}
+
+
+def pipeline_daily_buckets(day: str) -> list:
+    """The stat buckets each player reported with their first Daily finish on
+    `day` that carried them: one row per client hash, so replaying in another
+    tab or at another difficulty doesn't count twice. ``_id`` order is insert
+    order, so ``$first`` after the sort is the earliest finish."""
+    return [
+        {"$match": {"d": day, "t": "daily_finish", "c": {"$exists": True}, "ls": {"$exists": True}}},
+        {"$sort": {"_id": 1}},
+        {"$group": {"_id": "$c", **{key: {"$first": f"${key}"} for key, _ in BUCKET_FIELDS.values()}}},
+    ]
+
+
+def daily_buckets(rows: Iterable[dict]) -> dict:
+    """``{"reported": n, "currentStreak": [...], ...}``: how many of `day`'s
+    finishers reported each bucket. Each list has one count per bucket, in
+    bucket order. Rows with an out-of-range index (not possible through
+    validation) are skipped."""
+    counts = {name: [0] * len(buckets) for name, (_, buckets) in BUCKET_FIELDS.items()}
+    reported = 0
+    for r in rows:
+        idx = {name: r.get(key) for name, (key, _) in BUCKET_FIELDS.items()}
+        if not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(counts[name])
+                   for name, i in idx.items()):
+            continue
+        reported += 1
+        for name, i in idx.items():
+            counts[name][i] += 1
+    return {"reported": reported, **counts}
+
+
+def run_daily_buckets(day: str, events, timeout_ms: int = 3000) -> dict:
+    return daily_buckets(events.aggregate(pipeline_daily_buckets(day), maxTimeMS=timeout_ms))

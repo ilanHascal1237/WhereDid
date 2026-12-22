@@ -11,7 +11,8 @@ import {
 } from '../types'
 import { getClientId } from './clientId' // analytics
 import { resolveApiUrl } from './apiUrl'
-import { CommunityStats, parseCommunityStats } from './communityStats'
+import { CommunityStats, SolvedInStats, parseCommunityStats, parseSolvedIn } from './communityStats'
+import { Standing, parseStanding } from './standing'
 
 // VITE_API_URL (see .env.example) is required in production builds; the
 // build fails without it (vite.config.ts). Dev falls back to the local API.
@@ -31,21 +32,20 @@ api.defaults.headers.post['X-Client-ID'] = getClientId()
 // The full college list is small (~260 schools) and only changes on the
 // weekly ESPN sync, so it's fetched once per session and filtered
 // client-side instead of hitting the backend on every keystroke.
-let allCollegesPromise: Promise<string[]> | null = null
+export interface CollegeList {
+  colleges: string[]
+  aliases: Record<string, string>
+}
+
+let allCollegesPromise: Promise<CollegeList> | null = null
 
 export const gameService = {
   /**
    * Get the daily challenge player (today unless a YYYY-MM-DD date is given).
    */
-  getTodaysChallenge: async (
-    difficulty: Difficulty,
-    opts: { date?: string } = {}
-  ): Promise<DailyChallenge> => {
+  getTodaysChallenge: async (opts: { date?: string } = {}): Promise<DailyChallenge> => {
     const response = await api.get('/game/daily-challenge', {
-      params: {
-        difficulty,
-        ...(opts.date ? { date: opts.date } : {}),
-      },
+      params: opts.date ? { date: opts.date } : {},
     })
     return response.data
   },
@@ -56,11 +56,24 @@ export const gameService = {
    * is, so a board on a day the server doesn't serve yet (clock skew around
    * the rollover) gets the server's day back instead of a 400; callers
    * compare `date` with the board's. Null if the response isn't the
-   * expected shape.
+   * expected shape or nobody has played yet. Below 10 players the count
+   * comes without a solve rate.
    */
-  getDailyStats: async (): Promise<CommunityStats | null> => {
+  /** The players-today line and, from the same response, the solved-in-X distributions. */
+  getDailyStats: async (): Promise<{ community: CommunityStats | null; solvedIn: SolvedInStats | null }> => {
     const response = await api.get('/game/daily-stats')
-    return parseCommunityStats(response.data)
+    return { community: parseCommunityStats(response.data), solvedIn: parseSolvedIn(response.data) }
+  },
+
+  /**
+   * How today's finishers' self-reported streaks and win rates spread across
+   * the buckets, for the "Top X%" notes in the Stats tab. Same endpoint and
+   * date rules as getDailyStats. Null below the server's minimum or if the
+   * response isn't the expected shape.
+   */
+  getDailyStanding: async (): Promise<Standing | null> => {
+    const response = await api.get('/game/daily-stats')
+    return parseStanding(response.data)
   },
 
   /**
@@ -166,43 +179,20 @@ export const gameService = {
   },
 
   /**
-   * Search for players by name (for autocomplete)
-   */
-  searchPlayers: async (query: string): Promise<Player[]> => {
-    const response = await api.get('/players/search', {
-      params: { q: query },
-    })
-    return response.data.players
-  },
-
-  /**
-   * Get player details by ID
-   */
-  getPlayerById: async (playerId: string): Promise<Player> => {
-    const response = await api.get(`/players/${playerId}`)
-    return response.data
-  },
-
-  /**
-   * Get college suggestions for type-ahead. Returns { colleges: string[] }
-   */
-  getColleges: async (query: string): Promise<string[]> => {
-    const response = await api.get('/players/colleges', {
-      params: query ? { q: query } : {},
-    })
-    return response.data.colleges || []
-  },
-
-  /**
    * Full list of colleges, fetched once and cached in memory for the
    * session so type-ahead can filter client-side with no per-keystroke
-   * requests. Retries on next call if the first attempt failed.
+   * requests. `aliases` maps other accepted names to a listed college
+   * ({ Mississippi: 'Ole Miss' }). Retries on next call if the first
+   * attempt failed.
    */
-  getAllColleges: (): Promise<string[]> => {
+  getAllColleges: (): Promise<CollegeList> => {
     if (!allCollegesPromise) {
       allCollegesPromise = api
         .get('/players/colleges')
-        .then((response) => response.data.colleges || [])
+        .then((response) => ({
+          colleges: response.data.colleges || [],
+          aliases: response.data.aliases || {},
+        }))
         .catch((err) => {
           allCollegesPromise = null
           throw err

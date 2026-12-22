@@ -3,6 +3,7 @@ from typing import Optional
 from app.config import get_settings
 from app.db import get_daily_challenges_collection, get_players_collection
 from app.services import popularity
+from app.services.overrides import extra_aliases, fallback_conference
 from app import testclock
 from bson.objectid import ObjectId
 from pymongo.errors import DuplicateKeyError
@@ -79,14 +80,20 @@ def validate_challenge_date(value: Optional[str]) -> str:
 
 # Per-difficulty rules:
 #   hints          - how many college hints are revealed
-#   max_guesses    - attempts allowed in daily mode
 #   min_experience - endless mode only draws players with at least this many
 #                    pro seasons, so easy mode sticks to well-known veterans
 DIFFICULTIES = {
-    "easy": {"hints": 3, "max_guesses": 6, "min_experience": 8},
-    "medium": {"hints": 2, "max_guesses": 4, "min_experience": 4},
-    "hard": {"hints": 1, "max_guesses": 3, "min_experience": 1},
+    "easy": {"hints": 3, "min_experience": 8},
+    "medium": {"hints": 2, "min_experience": 4},
+    "hard": {"hints": 1, "min_experience": 1},
 }
+
+# The Daily has no difficulty choice: everyone gets the same round, so results
+# compare across all of the day's players. This is the value it carries where
+# a difficulty is expected (round token, hints, analytics).
+DAILY_DIFFICULTY = "standard"
+DAILY_HINTS = 3
+DAILY_MAX_GUESSES = 4
 
 # The daily player is drawn from established players only
 DAILY_MIN_EXPERIENCE = 7
@@ -143,7 +150,10 @@ def _normalize(s: str) -> str:
 
 def _answer_forms(player: dict) -> set:
     """All accepted spellings of a player's college."""
-    names = [player.get("college")] + list(player.get("college_aliases") or [])
+    # Overrides apply at check time too, so players stored before the
+    # override was added accept the new name without waiting for a re-sync.
+    names = ([player.get("college")] + list(player.get("college_aliases") or [])
+             + extra_aliases(player.get("college")))
     forms = set()
     for name in names:
         if not name:
@@ -283,13 +293,14 @@ class GameService:
 
     @staticmethod
     def get_hints(player_id: str, difficulty: str):
-        """College hints for a player; difficulty controls how many."""
+        """College hints for a player; difficulty controls how many
+        ("standard" is the Daily's)."""
         player = _find_player(player_id)
         if not player:
             return []
 
         colors = player.get("college_colors")
-        conference = player.get("college_conference")
+        conference = player.get("college_conference") or fallback_conference(player.get("college"))
         mascot = player.get("college_mascot")
         college = player.get("college") or ""
 
@@ -306,6 +317,8 @@ class GameService:
             hints.append(f"Starts with the letter '{college[0].upper()}'")
             hints.append(f"{len(college.split())} word(s), {len(college.replace(' ', ''))} letters")
 
+        if difficulty == DAILY_DIFFICULTY:
+            return hints[:DAILY_HINTS]
         return hints[:difficulty_rules(difficulty)["hints"]]
 
     @staticmethod
@@ -337,9 +350,48 @@ def invalidate_college_cache() -> None:
     Call this after a player sync (e.g. espn.sync_players) completes, since
     that's the only thing that changes the data _college_groups() reflects.
     """
-    global _college_groups_cache
+    global _college_groups_cache, _known_forms_cache
     _college_groups_cache = None
+    _known_forms_cache = None
     popularity.clear_candidate_cache()
+
+
+# Every accepted spelling of every college in the players collection
+# (retired players included, like /players/colleges). Same lifetime as
+# _college_groups_cache.
+_known_forms_cache: set = None
+
+
+def is_known_college(guess: str) -> bool:
+    """Whether a guess names any college we know, by any accepted spelling.
+
+    Used to turn away typos and junk ("zzqx") without costing a guess. If
+    the collection has no colleges yet, every guess is let through rather
+    than rejected.
+    """
+    global _known_forms_cache
+    if _known_forms_cache is None:
+        _known_forms_cache = _load_known_forms()
+    if not _known_forms_cache:
+        return True
+    return _normalize(guess) in _known_forms_cache
+
+
+def _load_known_forms() -> set:
+    forms = set()
+    for doc in get_players_collection().aggregate([
+        {"$match": {"college": {"$ne": None}}},
+        {"$group": {"_id": "$college", "college_aliases": {"$addToSet": "$college_aliases"}}},
+    ]):
+        aliases = [a for group in doc.get("college_aliases") or [] for a in (group or [])]
+        forms |= _answer_forms({"college": doc["_id"], "college_aliases": aliases})
+    return forms
+
+
+def college_aliases_for_suggestions(colleges: list) -> dict:
+    """Extra names to match in type-ahead, as {alias: college}, for the
+    colleges listed (so "Mississippi" suggests "Ole Miss")."""
+    return {alias: c for c in colleges for alias in extra_aliases(c)}
 
 
 def _college_groups(match: dict = None) -> list:
