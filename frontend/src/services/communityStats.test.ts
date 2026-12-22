@@ -218,6 +218,23 @@ describe('withOwnResult', () => {
     expect(one.solvedIn).toEqual([1])
   })
 
+  it('adds you beside someone with the same result when the counts have not moved since you were playing', () => {
+    const other = { finished: 1, solvedIn: [0, 1], missed: 0 }
+    const both = withOwnResult(other, true, 2, other)
+    expect(both).toEqual({ finished: 2, solvedIn: [0, 2], missed: 0 })
+    expect(formatStanding(both, true, 2)).toBe('Tied for the best result today')
+    const missed = { finished: 1, solvedIn: [0, 0, 0, 0], missed: 1 }
+    expect(withOwnResult(missed, false, 4, missed)).toEqual({ ...missed, finished: 2, missed: 2 })
+  })
+
+  it('does not count you twice once the counts include you', () => {
+    const before = { finished: 1, solvedIn: [0, 1], missed: 0 }
+    const after = { finished: 2, solvedIn: [0, 2], missed: 0 }
+    expect(withOwnResult(after, true, 2, before)).toBe(after)
+    const first = { finished: 1, solvedIn: [1], missed: 0 }
+    expect(withOwnResult(first, true, 1, null)).toBe(first)
+  })
+
   it('leaves the counts alone when the result can already be in them', () => {
     expect(withOwnResult(DIST, true, 2)).toBe(DIST)
     expect(withOwnResult(DIST, false, 4)).toBe(DIST)

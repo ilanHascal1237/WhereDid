@@ -92,13 +92,23 @@ export function percentOf(n: number, total: number): number {
 /**
  * The distribution with this player's own result in it. The server's counts
  * are up to a minute old, so right after finishing they can miss it; on a
- * small day that would hide the block or mark a 0% bar as theirs. When nobody
- * is counted at this player's result, they can't be in yet, so add them.
+ * small day that would hide the block or mark a 0% bar as theirs.
+ *
+ * `before` is the distribution fetched while they were still playing (null
+ * when nobody had finished): unless the count at their result has gone up
+ * since, they aren't in yet, so add them. Without it (a board that was
+ * already finished when the page loaded), add them only when nobody is
+ * counted at their result.
  */
-export function withOwnResult(dist: Distribution | null, won: boolean, guesses: number): Distribution {
+export function withOwnResult(
+  dist: Distribution | null,
+  won: boolean,
+  guesses: number,
+  before?: Distribution | null
+): Distribution {
   const { finished, solvedIn, missed } = dist ?? { finished: 0, solvedIn: [], missed: 0 }
-  const counted = won ? (solvedIn[guesses - 1] ?? 0) : missed
-  if (dist && counted > 0) return dist
+  const countAt = (d: Distribution | null | undefined) => (won ? d?.solvedIn[guesses - 1] : d?.missed) ?? 0
+  if (dist && countAt(dist) > countAt(before)) return dist
   const padded = Array.from({ length: Math.max(solvedIn.length, guesses) }, (_, i) => solvedIn[i] ?? 0)
   if (won) padded[guesses - 1] += 1
   return { finished: finished + 1, solvedIn: padded, missed: won ? missed : missed + 1 }

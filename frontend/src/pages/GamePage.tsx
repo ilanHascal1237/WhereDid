@@ -93,6 +93,8 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   const [community, setCommunity] = useState<CommunityStats | null>(null)
   // How today's Daily players did, for the result ticket.
   const [solvedIn, setSolvedIn] = useState<SolvedInStats | null>(null)
+  // The same, as last fetched while still playing: it can't include this player.
+  const [solvedInBefore, setSolvedInBefore] = useState<SolvedInStats | null>(null)
   const rolloverTimer = useRef<number | undefined>(undefined)
   // Id of the latest challenge load. Only that one may update the board, so
   // a slower, older load (e.g. the first load still running when the
@@ -334,6 +336,7 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
         if (cancelled) return
         setCommunity(stats.community)
         setSolvedIn(stats.solvedIn)
+        if (!finished) setSolvedInBefore(stats.solvedIn)
       })
       .catch(() => {})
     return () => {
@@ -347,7 +350,12 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   // How all of today's Daily players did, this one included, for the ticket.
   const distribution =
     finished && solvedIn && solvedIn.date === gameState.date
-      ? withOwnResult(solvedIn.results, gameState.gameStatus === 'won', gameState.guesses.length)
+      ? withOwnResult(
+          solvedIn.results,
+          gameState.gameStatus === 'won',
+          gameState.guesses.length,
+          solvedInBefore?.date === gameState.date ? solvedInBefore.results : undefined
+        )
       : null
   // Cheap (one localStorage scan) and only needed once the game is over.
   const dailyStats = finished ? computeDailyStats(gameState.date) : null
