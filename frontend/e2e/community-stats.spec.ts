@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGuess, wrongColleges } from './fixtures'
 
-// The "1,204 players today · 62% solved" line on the Daily screen and the
+// The "1,204 opened · 1,010 finished · 62% solved" line on the Daily screen and the
 // result ticket, from GET /game/daily-stats. The count comes from the real
 // analytics pipeline: the browser posts daily_start/daily_finish to /events,
 // the API's writer batches them into Mongo every couple of seconds, and the
@@ -20,7 +20,7 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 // --repeat-each above 2, or reruns within a minute against a reused API
 // (E2E_REUSE_SERVERS), get 429s and fail here.
 
-const LINE = /^([\d,]+) players? today · (\d{1,3})% solved$/
+const LINE = /^([\d,]+) opened · [\d,]+ finished · (\d{1,3})% solved$/
 const COUNT_ONLY = /^([\d,]+) players? today$/
 const MAX_GUESSES = 4 // the Daily's, for everyone
 

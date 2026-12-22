@@ -6,8 +6,16 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-22 · #82 · Player comparison from the first player
+## 2026-12-22 · #85 · Clearer numbers on the result ticket, always 3 Daily hints
 Merge commit: `TBD`
+
+- Game: the result ticket says who its numbers cover: "29 opened · 8 finished · 100% solved", and how many results the "How everyone did today" bars are based on. "Tied for the best result today" is gone. (#83)
+- Game/API: a player whose college has no colors, conference or mascot on record now gets a third Daily hint, the college's last letter. (#84)
+
+**Revert notes:** Nothing stored changes, and a revert fully undoes it.
+
+## 2026-12-22 · #82 · Player comparison from the first player
+Merge commit: `c53eb1c`
 
 - Game/API: the solve rate, "How everyone did today" and "Top X%" show from the first player instead of waiting for 10 (`DAILY_STATS_MIN_PLAYERS` now defaults to 1). Your own result is included right after you finish, and the ticket says "Just you so far today" when nobody else has. (#81)
 - Tests: a race in the Stats tab's e2e test is fixed. (#81)

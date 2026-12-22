@@ -137,7 +137,7 @@
   color: var(--text-soft);
 }
 
-/* "How everyone did today": today's players at this difficulty. */
+/* "How everyone did today": all of today's Daily players. */
 .everyone {
   display: flex;
   flex-direction: column;
@@ -150,6 +150,10 @@
   font-weight: var(--weight-semibold);
 }
 .everyone-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -157,6 +161,11 @@
   letter-spacing: var(--tracking-widest);
   text-transform: uppercase;
   color: var(--text-soft);
+}
+.everyone-count {
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
 }
 .everyone-dist {
   list-style: none;

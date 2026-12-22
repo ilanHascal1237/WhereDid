@@ -1,4 +1,4 @@
-// "1,204 players today · 62% solved" for the Daily, from GET /game/daily-stats.
+// "1,204 opened · 1,010 finished · 62% solved" for the Daily, from GET /game/daily-stats.
 // The counts come from anonymous analytics, so they run a little low
 // (browsers that block /events aren't counted).
 //
@@ -23,7 +23,10 @@ export interface Distribution {
 
 export interface CommunityStats {
   date: string
+  /** Everyone who opened the Daily, whether or not they guessed. */
   players: number
+  /** How many of them finished, or null when the server doesn't say. */
+  finished: number | null
   /** Whole percent of finishers who solved it, or null when nobody has finished. */
   solvedRate: number | null
 }
@@ -47,12 +50,13 @@ const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isI
  */
 export function parseCommunityStats(data: unknown): CommunityStats | null {
   if (!data || typeof data !== 'object') return null
-  const { date, players, solvedRate } = data as Record<string, unknown>
+  const { date, players, finished, solvedRate } = data as Record<string, unknown>
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
   if (!isCount(players) || players <= 0) return null
-  if (solvedRate === null) return { date, players, solvedRate: null }
+  const stats = { date, players, finished: isCount(finished) ? finished : null }
+  if (solvedRate === null) return { ...stats, solvedRate: null }
   if (!isCount(solvedRate) || solvedRate > 100) return null
-  return { date, players, solvedRate }
+  return { ...stats, solvedRate }
 }
 
 /** The day's results, or null if they aren't a consistent distribution. */
@@ -121,7 +125,7 @@ export function withOwnResult(
  * worse: more guesses, or a miss. A miss is worse than any solve.
  *
  * - Nobody else has finished: "Just you so far today".
- * - Nobody did better: "Tied for the best result today".
+ * - Nobody did better: null, so no line (the bars already show it).
  * - Solved, but nobody did worse, or missed: today's solve rate instead of
  *   a 0%.
  * - Null when the result doesn't fit the distribution.
@@ -134,7 +138,7 @@ export function formatStanding(dist: Distribution, won: boolean, guesses: number
   if (!won) return rateLine
   if (!Number.isInteger(guesses) || guesses < 1 || guesses > dist.solvedIn.length) return null
   const better = dist.solvedIn.slice(0, guesses - 1).reduce((a, b) => a + b, 0)
-  if (better === 0) return 'Tied for the best result today'
+  if (better === 0) return null
   const worse = dist.solvedIn.slice(guesses).reduce((a, b) => a + b, 0) + dist.missed
   if (worse === 0) return rateLine
   // Floor, not round: "better than" should never overstate.
@@ -182,14 +186,16 @@ export function distributionRows(
 }
 
 /**
- * The display line, or null when there's nothing to show. The solve rate is
- * added only once the player has finished (`played`) and someone has a
- * result to count.
+ * The display line, or null when there's nothing to show: "1,204 players
+ * today" while playing, then "1,204 opened · 1,010 finished · 62% solved" once
+ * the player has finished (`played`) and someone has a result to count. The
+ * rate is a share of finishers, so their number goes beside it.
  */
 export function formatCommunityStats(stats: CommunityStats | null, played: boolean): string | null {
   if (!stats || stats.players <= 0) return null
   const players = stats.players.toLocaleString('en-US')
-  const noun = stats.players === 1 ? 'player' : 'players'
-  const line = `${players} ${noun} today`
-  return played && stats.solvedRate !== null ? `${line} · ${stats.solvedRate}% solved` : line
+  if (played && stats.solvedRate !== null && stats.finished) {
+    return `${players} opened · ${stats.finished.toLocaleString('en-US')} finished · ${stats.solvedRate}% solved`
+  }
+  return `${players} ${stats.players === 1 ? 'player' : 'players'} today`
 }
