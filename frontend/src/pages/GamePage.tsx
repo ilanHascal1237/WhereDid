@@ -18,7 +18,7 @@ import {
   Streak,
 } from '../services/stats'
 import { deviceGameDay, rememberServerToday } from '../services/serverDate'
-import { CommunityStats, SolvedInStats, formatCommunityStats } from '../services/communityStats'
+import { CommunityStats, SolvedInStats, formatCommunityStats, withOwnResult } from '../services/communityStats'
 import { selfReportedBuckets } from '../services/standing'
 import './GamePage.css'
 import { trackDailyStart, trackDailyFinish } from '../services/analytics' // analytics
@@ -344,8 +344,11 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
   // how hard the day is before the player has played.
   const communityLine =
     community && community.date === gameState.date ? formatCommunityStats(community, finished) : null
-  // How all of today's Daily players did, for the ticket.
-  const distribution = solvedIn && solvedIn.date === gameState.date ? solvedIn.results : null
+  // How all of today's Daily players did, this one included, for the ticket.
+  const distribution =
+    finished && solvedIn && solvedIn.date === gameState.date
+      ? withOwnResult(solvedIn.results, gameState.gameStatus === 'won', gameState.guesses.length)
+      : null
   // Cheap (one localStorage scan) and only needed once the game is over.
   const dailyStats = finished ? computeDailyStats(gameState.date) : null
 

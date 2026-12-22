@@ -75,11 +75,10 @@ class Settings:
     # end-to-end test can see the count go up. None keeps the default.
     # Refused in production.
     test_daily_stats_cache_seconds: Optional[float] = None
-    # GET /game/daily-stats leaves out the solve rate (finished, solved and
-    # solvedRate are null) below this many players, so a near-empty day
-    # doesn't read as one person's result. The player count always shows.
-    # End-to-end tests lower it.
-    daily_stats_min_players: int = 10
+    # GET /game/daily-stats leaves out everything but the player count below
+    # this many players. 1 shows the comparison from the first player; raise
+    # it to hold a near-empty day back.
+    daily_stats_min_players: int = 1
 
     @property
     def tz(self) -> ZoneInfo:

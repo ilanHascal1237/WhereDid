@@ -7,6 +7,7 @@ import {
   parseDistribution,
   parseSolvedIn,
   percentOf,
+  withOwnResult,
 } from './communityStats'
 
 const API = { date: '2026-12-18', players: 1204, finished: 1010, solved: 626, solvedRate: 62 }
@@ -24,7 +25,7 @@ describe('parseCommunityStats', () => {
     })
   })
 
-  it('keeps a small count, which comes without a rate below the server minimum', () => {
+  it('keeps a small count without a rate', () => {
     expect(
       parseCommunityStats({ date: '2026-12-18', players: 3, finished: null, solved: null, solvedRate: null })
     ).toEqual({ date: '2026-12-18', players: 3, solvedRate: null })
@@ -78,7 +79,7 @@ describe('formatCommunityStats', () => {
     expect(formatCommunityStats({ date: '2026-12-18', players: 1, solvedRate: null }, true)).toBe('1 player today')
   })
 
-  it('uses the singular with a rate too (if the server minimum is lowered)', () => {
+  it('uses the singular with a rate too', () => {
     expect(formatCommunityStats({ date: '2026-12-18', players: 1, solvedRate: 100 }, true)).toBe(
       '1 player today · 100% solved'
     )
@@ -97,7 +98,7 @@ describe('parseSolvedIn', () => {
     expect(parseSolvedIn({ ...API, results: DIST })).toEqual({ date: '2026-12-18', results: DIST })
   })
 
-  it('is null results below the floor', () => {
+  it('is null results before anyone finishes', () => {
     expect(parseSolvedIn({ ...API, results: null })).toEqual({ date: '2026-12-18', results: null })
   })
 
@@ -181,18 +182,45 @@ describe('formatStanding', () => {
     )
   })
 
-  it('says player for one', () => {
-    expect(formatStanding({ finished: 1, solvedIn: [0, 1], missed: 0 }, true, 2)).toBe(
-      'Tied for the best result today'
+  it('says so when nobody else has finished, instead of comparing you with yourself', () => {
+    expect(formatStanding({ finished: 1, solvedIn: [0, 1], missed: 0 }, true, 2)).toBe('Just you so far today')
+    expect(formatStanding({ finished: 1, solvedIn: [0, 0, 0, 0], missed: 1 }, false, 4)).toBe(
+      'Just you so far today'
     )
-    expect(formatStanding({ finished: 1, solvedIn: [1], missed: 0 }, false, 4)).toBe(
-      '100% of 1 player solved it today'
+  })
+
+  it('compares from the second player', () => {
+    expect(formatStanding({ finished: 2, solvedIn: [1], missed: 1 }, true, 1)).toBe('Tied for the best result today')
+    expect(formatStanding({ finished: 3, solvedIn: [1, 1], missed: 1 }, true, 2)).toBe(
+      'Better than 33% of 3 players today'
+    )
+    expect(formatStanding({ finished: 2, solvedIn: [1], missed: 1 }, false, 4)).toBe(
+      '50% of 2 players solved it today'
     )
   })
 
   it('is null for a result that does not fit', () => {
     expect(formatStanding(DIST, true, 5)).toBeNull()
     expect(formatStanding(DIST, true, 0)).toBeNull()
+  })
+})
+
+describe('withOwnResult', () => {
+  it('starts the day when nobody is counted yet', () => {
+    expect(withOwnResult(null, true, 2)).toEqual({ finished: 1, solvedIn: [0, 1], missed: 0 })
+    expect(withOwnResult(null, false, 4)).toEqual({ finished: 1, solvedIn: [0, 0, 0, 0], missed: 1 })
+  })
+
+  it('adds a result the counts miss', () => {
+    const one = { finished: 1, solvedIn: [1], missed: 0 }
+    expect(withOwnResult(one, true, 3)).toEqual({ finished: 2, solvedIn: [1, 0, 1], missed: 0 })
+    expect(withOwnResult(one, false, 4)).toEqual({ finished: 2, solvedIn: [1, 0, 0, 0], missed: 1 })
+    expect(one.solvedIn).toEqual([1])
+  })
+
+  it('leaves the counts alone when the result can already be in them', () => {
+    expect(withOwnResult(DIST, true, 2)).toBe(DIST)
+    expect(withOwnResult(DIST, false, 4)).toBe(DIST)
   })
 })
 

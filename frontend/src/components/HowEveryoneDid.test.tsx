@@ -48,7 +48,7 @@ describe('ResultTicket with a distribution', () => {
     expect(html).toContain('2 guesses: 31% of players, including you')
   })
 
-  it('leaves it out without one (below the floor, or the request failed)', () => {
+  it('leaves it out without one (the request failed)', () => {
     const html = renderToStaticMarkup(<ResultTicket {...props} trail={[...props.trail]} />)
     expect(html).not.toContain('How everyone did today')
   })
