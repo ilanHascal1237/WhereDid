@@ -73,7 +73,7 @@ const isCounts = (v: unknown, length: number): v is number[] =>
 
 /**
  * The `buckets` part of the daily-stats response, or null when there's
- * nothing to show (below the server's minimum, an older API, or not the
+ * nothing to show (no reports yet, an older API, or not the
  * expected shape).
  */
 export function parseStanding(data: unknown): Standing | null {
@@ -105,14 +105,16 @@ export function parseStanding(data: unknown): Standing | null {
  * "Top X%": the share of today's reporters in your bucket or a higher one,
  * rounded up, so you're never shown as better than you are. Buckets hide
  * where you sit inside yours, so everyone in it counts as level with you.
- * Never below 1% (your own report may not be counted yet).
+ * Your own report may not be counted yet (the server's counts are up to a
+ * minute old): when your bucket is empty, you're added to it.
  */
 export function topPercent(counts: number[], index: number | null): number | null {
   if (index === null || index < 0 || index >= counts.length) return null
-  const total = counts.reduce((a, b) => a + b, 0)
-  if (total <= 0) return null
-  const atOrAbove = counts.slice(index).reduce((a, b) => a + b, 0)
-  return Math.min(100, Math.max(1, Math.ceil((atOrAbove * 100) / total)))
+  const reported = counts.reduce((a, b) => a + b, 0)
+  if (reported <= 0) return null
+  const you = counts[index] === 0 ? 1 : 0
+  const atOrAbove = counts.slice(index).reduce((a, b) => a + b, 0) + you
+  return Math.ceil((atOrAbove * 100) / (reported + you))
 }
 
 // Above this, "Top 80%" reads as a put-down rather than news, so no note.

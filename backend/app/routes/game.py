@@ -107,7 +107,7 @@ def get_daily_stats(date: Optional[str] = None):
     `players` started or finished it, `finished` finished it, `solved` won
     it, at any difficulty. `solvedRate` is solved / finished as a whole
     percent (null until someone finishes), so players still mid-round don't
-    pull it down. Below DAILY_STATS_MIN_PLAYERS (default 10) `players` is
+    pull it down. Below DAILY_STATS_MIN_PLAYERS (default 1) `players` is
     still returned but `finished`, `solved` and `solvedRate` are null, so the
     game shows the count without a rate. Browsers that block analytics aren't
     counted, so the numbers run a little low. Cached on the server for about
@@ -138,8 +138,7 @@ def get_daily_stats(date: Optional[str] = None):
     # Its own floor, independent of the counts above (see the docstring).
     results = aggregations.public_results(stats.get("results"), min_players)
     if stats["players"] < min_players:
-        # The count always shows; the rate and buckets wait, so a near-empty
-        # day can't be read as one person's result.
+        # The count always shows; the rate and buckets wait for the minimum.
         return {"date": day, "players": stats["players"], "finished": None, "solved": None,
                 "solvedRate": None, "buckets": None, "results": results}
     buckets = daily_stats.buckets_cache.get(day)

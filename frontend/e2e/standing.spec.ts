@@ -65,9 +65,13 @@ test.describe('Stats vs today’s players', () => {
     await submitGuess(page, dailyPlayer.college)
     await expect(resultTicket(page)).toBeVisible()
 
-    const stats = page.waitForResponse((r) => r.url().startsWith(`${API_URL}/game/daily-stats`))
+    // The Stats tab's own request: a response could be the one the finished
+    // board asked for just before. Then let every withBuckets handler finish,
+    // since one still running when the test ends fails it.
+    const stats = page.waitForRequest((r) => r.url().startsWith(`${API_URL}/game/daily-stats`))
     await page.getByRole('button', { name: 'Stats' }).click()
-    await stats
+    await (await stats).response()
+    await page.unrouteAll({ behavior: 'wait' })
     await expect(statCell(page, 'Won').getByRole('definition')).toHaveText(['100%'])
     await expect(page.getByText(/Top \d+%/)).toHaveCount(0)
   })

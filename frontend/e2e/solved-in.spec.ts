@@ -5,8 +5,8 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 // distribution from GET /game/daily-stats. The counts come from daily_result
 // events that the API writes itself when a round ends in POST /game/guess, so
 // unlike the players-today line this needs no /events from the browser. The
-// e2e API runs with DAILY_STATS_MIN_PLAYERS=1 and no stats cache (e2e/env.ts),
-// so one finished round is enough to show it. Every Daily player is compared
+// e2e API runs with no stats cache (e2e/env.ts), and one finished round is
+// enough to show it. Every Daily player is compared
 // with every other, so this doesn't depend on the board's difficulty.
 //
 // Other specs, and the other browser project, play the Daily against the same
@@ -48,7 +48,7 @@ test.describe('How everyone did today', () => {
 
     const block = everyone(page)
     await expect(block).toBeVisible()
-    await expect(block.getByText('Tied for the best result today')).toBeVisible()
+    await expect(block.getByText(/^(Tied for the best result|Just you so far) today$/)).toBeVisible()
     // One row per guess count plus Missed; only the first is this player's.
     await expect(block.getByRole('listitem')).toHaveCount(MAX_GUESSES + 1)
     await expect(block.getByText(/^1 guess: \d{1,3}% of players, including you$/)).toBeAttached()
@@ -65,7 +65,7 @@ test.describe('How everyone did today', () => {
     await reloadStats(page)
 
     const block = everyone(page)
-    await expect(block.getByText(/^\d{1,3}% of [\d,]+ players? solved it today$/)).toBeVisible()
+    await expect(block.getByText(/^(\d{1,3}% of [\d,]+ players solved it|Just you so far) today$/)).toBeVisible()
     await expect(block.getByText(/^Missed: \d{1,3}% of players, including you$/)).toBeAttached()
     await expect(block.getByText(/including you/)).toHaveCount(1)
   })

@@ -6,8 +6,16 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-21 · #74 · One standard Daily, how you compare with today's players, players-today count, Ole Miss and junk guesses, contrast and review fixes
+## 2026-12-22 · #82 · Player comparison from the first player
 Merge commit: `TBD`
+
+- Game/API: the solve rate, "How everyone did today" and "Top X%" show from the first player instead of waiting for 10 (`DAILY_STATS_MIN_PLAYERS` now defaults to 1). Your own result is included right after you finish, and the ticket says "Just you so far today" when nobody else has. (#81)
+- Tests: a race in the Stats tab's e2e test is fixed. (#81)
+
+**Revert notes:** No env vars or data migrations. A revert brings the 10-player minimum back. To bring it back without a revert, set `DAILY_STATS_MIN_PLAYERS=10` on Render.
+
+## 2026-12-21 · #74 · One standard Daily, how you compare with today's players, players-today count, Ole Miss and junk guesses, contrast and review fixes
+Merge commit: `85ce787`
 
 - Game/API: the Daily is one standard mode: 3 hints and 4 guesses for everyone, with no Easy, Medium or Hard. `/game/daily-challenge` ignores `difficulty` and returns `standard`; `/game/hints/{id}?difficulty=standard` gives 3 hints (`DAILY_HINTS`, `DAILY_MAX_GUESSES`). A round started at an old difficulty can still be finished. Endless and Mascot keep their difficulties. (#78)
 - Game/API: after a Daily, the result ticket shows "How everyone did today": a standing line ("Better than 54% of 612 players today") and a bar per guess count plus Missed. The API writes a `daily_result` event itself when a Daily round ends (from the round token; `POST /events` refuses that type), and `GET /game/daily-stats` gains `results: {finished, solvedIn, missed}`, null below 10 finishers. (#77)

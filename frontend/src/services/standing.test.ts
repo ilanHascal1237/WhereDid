@@ -114,7 +114,7 @@ describe('parseStanding', () => {
     null,
     'nope',
     {},
-    { ...API, buckets: null }, // below the server minimum
+    { ...API, buckets: null }, // nobody has reported yet
     { date: API.date, players: 300 }, // an older API
     { ...API, date: '21/12/2026' },
     { ...API, buckets: { ...API.buckets, reported: 0 } },
@@ -138,8 +138,13 @@ describe('topPercent', () => {
     expect(topPercent([2, 1], 1)).toBe(34)
   })
 
-  it('is at least 1% even before your own report is counted', () => {
+  it('adds you when your own report is not counted yet', () => {
     expect(topPercent([1000, 0], 1)).toBe(1)
+    expect(topPercent([1, 0], 1)).toBe(50) // two players, not "Top 1%"
+  })
+
+  it('is 100% (so no note shows) when you are the only one', () => {
+    expect(topPercent([0, 1, 0], 1)).toBe(100)
   })
 
   it('is null with no reports or no bucket', () => {
