@@ -41,7 +41,7 @@ Endless and Mascot have Easy, Medium and Hard. The Daily doesn't: it's one stand
 | Endless | Stars only, 3 hints | Stars + starters, 2 hints | Anyone but deep reserves, 1 hint |
 | Mascot | Big programs, conference + colors | 5+ pros, conference | Any school, mascot only |
 
-Player hints are about the college: colors, then conference, then mascot.
+Player hints are about the college: colors, then conference, then mascot. If ESPN is missing one, a spelling hint (such as the first letter) takes its place.
 
 ### Planned Enhancements
 
@@ -160,7 +160,7 @@ Interactive docs are at `/docs` in development (turned off in production).
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /game/daily-challenge?date=` | Today's player (the same for everyone all day, with 4 guesses), plus a signed `roundToken`, `timeZone` and `nextResetAt` |
-| `GET /game/daily-stats?date=` | `{date, players, finished, solved, solvedRate, buckets, results}` for one Daily (today by default): distinct anonymous players who started it, finished it and solved it, and `solvedRate` = solved ÷ finished as a whole percent (null until someone finishes). Shown from the first player; raising `DAILY_STATS_MIN_PLAYERS` (default 1) nulls everything but `players` below that many. `results` is `{finished, solvedIn, missed}` across every Daily player (`solvedIn[i]` = solved in `i + 1` guesses, first result per player), or null until someone finishes. Cached for a minute; only today and past dates |
+| `GET /game/daily-stats?date=` | `{date, players, finished, solved, solvedRate, buckets, results}` for one Daily (today by default): distinct anonymous players who started it, finished it and solved it, and `solvedRate` = solved ÷ finished as a whole percent (null until someone finishes). Shown from the first player; raising `DAILY_STATS_MIN_PLAYERS` (default 1) nulls everything but `players` below that many. `buckets` counts how many finishers reported each streak, win-rate and games-played bucket, for "Top X%" in Stats. `results` is `{finished, solvedIn, missed}` across every Daily player (`solvedIn[i]` = solved in `i + 1` guesses, first result per player), or null until someone finishes. Cached for a minute; only today and past dates |
 | `GET /game/hints/{player_id}?difficulty=` | College hints for a player (`standard` is the Daily's 3) |
 | `POST /game/guess` | Check a college guess. Send the `round_token`; the reply carries the updated token, the outcome, and the answer once the round is over |
 | `GET /game/reveal/{player_id}?round_token=` | The answer, only for a finished round (403 otherwise) |
@@ -195,13 +195,14 @@ WhereDid/
 │   │   ├── services/     # API client, localStorage, stats and share text, analytics, theme
 │   │   └── types/
 │   ├── e2e/              # Playwright end-to-end tests and seed data
+│   ├── smoke/            # read-only smoke test of production (npm run test:smoke)
 │   ├── screenshots/      # Playwright script that regenerates images/ (npm run screenshots)
 │   └── public/_headers   # security headers (CSP) for Cloudflare Pages
 ├── backend/
 │   ├── app/
 │   │   ├── routes/       # game, players, events (analytics), admin
 │   │   ├── services/     # game logic; espn.py = ESPN sync; popularity.py = fame score and tiers;
-│   │   │                 # colors.py = college color hint names
+│   │   │                 # colors.py = college color hint names; overrides.py = fixes for ESPN gaps
 │   │   ├── analytics/    # batched event writer, aggregations for the admin view, "players today" count
 │   │   ├── observability/  # request logs, metrics and traces (in memory, optional OTLP)
 │   │   ├── roundtoken.py # signed round tokens
@@ -277,4 +278,4 @@ _To be updated_
 
 ---
 
-_Last updated: December 18, 2026_
+_Last updated: December 21, 2026_

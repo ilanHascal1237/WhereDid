@@ -104,8 +104,10 @@ The backend changes are done (backend items below); the rest is configuration.
 | `HEAVY_RATE_LIMIT_PER_MINUTE` | `60` | Tighter per-client limit on the routes that do the most database work (daily challenge, daily stats, endless, mascot, search, colleges, `/ready`). `0` disables |
 | `MAX_REQUEST_BODY_BYTES` | `16384` | Larger request bodies get 413 |
 | `ALLOW_TEST_GAME_DATE` | `false` | End-to-end tests only: lets a request set the game date with `X-Test-Game-Date`. The API refuses to start with it in production or on Render or Railway. See [testing.md](testing.md#moving-the-apis-game-date-test-only) |
+| `DAILY_STATS_MIN_PLAYERS` | `1` | Fewest players before `GET /game/daily-stats` gives more than the player count. The finish count and solve rate need this many players, the stat buckets this many reporters, and the solved-in-X results this many finishers. `1` shows them from the first one |
+| `TEST_DAILY_STATS_CACHE_SECONDS` | unset (60 s cache) | End-to-end tests only: how long `/game/daily-stats` caches each date. Refused in production and on Render or Railway, like the flag above. See [testing.md](testing.md#the-players-today-count-test-only) |
 
-`render.yaml` sets `GUESS_RATE_LIMIT_PER_MINUTE=60` in production. Analytics (`ANALYTICS_*`), the extra access log (`ACCESS_LOG_JSON`), OpenTelemetry export (`OTEL_*`) and the commit shown in the admin view (`GIT_SHA`; Render sets `RENDER_GIT_COMMIT` itself) are listed in [observability.md](observability.md#environment-variables).
+`render.yaml` sets `GUESS_RATE_LIMIT_PER_MINUTE=60` in production. Analytics (`ANALYTICS_*`), saved traces (`TRACE_PERSIST_*`), the extra access log (`ACCESS_LOG_JSON`), OpenTelemetry export (`OTEL_*`) and the commit shown in the admin view (`GIT_SHA`; Render sets `RENDER_GIT_COMMIT` itself) are listed in [observability.md](observability.md#environment-variables) (`TRACE_PERSIST_*` under [Saved traces](observability.md#saved-traces)).
 
 ## Deployment checklist
 

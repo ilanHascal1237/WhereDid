@@ -43,7 +43,7 @@ flowchart LR
 
     Pushmain --> Render["Render deploy<br/>after all checks pass"]
     Render -. "Render reports<br/>the deploy" .-> RenderDone
-    PagesGate -- "required checks passed:<br/>deploy hook" --> Pages["Cloudflare Pages<br/>production deploy"]
+    PagesGate -- "every check passed:<br/>deploy hook" --> Pages["Cloudflare Pages<br/>production deploy"]
 ```
 
 | Event | CI | E2E | CodeQL | Docker image | AI review | Pages deploy | Smoke test |
@@ -53,7 +53,7 @@ flowchart LR
 | PR into `main` | ✓ | ✓ | ✓ | ✓ | once, when opened, reopened or marked ready | | |
 | `ai-review` label added to a PR into `main` | | | | | ✓ | | |
 | Push to `main` | ✓ | | ✓ | ✓ | | | |
-| CI, CodeQL or Docker image finishes on a push to `main` | | | | | | ✓ (deploys once all required checks passed) | |
+| CI, CodeQL or Docker image finishes on a push to `main` | | | | | | ✓ (deploys once every check passed) | |
 | Render finishes deploying `main` | | | | | | | ✓ (waits for Pages to serve the same commit) |
 | Daily (13:37 UTC) | | | | | | | ✓ |
 | Weekly (Monday 06:17 UTC) | | | ✓ | | | | |
@@ -104,7 +104,7 @@ flowchart TB
 | `Audit (pip-audit)` and `Audit (npm)` | `ci.yml` | no | Known-vulnerable dependencies. Optional, so a new upstream advisory doesn't block every merge. |
 | `Claude review`, `AI tests / ...` | `ai-review.yml` | no | AI review, fixes and tests on PRs into `main` (section 3) |
 | `Cloudflare Pages` | Cloudflare | no | Preview build of the branch |
-| `Deploy site (Cloudflare Pages)` | `pages-deploy.yml` | no | Calls the Pages deploy hook once the required checks on a `main` commit pass (section 6). Not a PR check: its runs belong to the `maxbranch` head, so Render doesn't wait for them |
+| `Deploy site (Cloudflare Pages)` | `pages-deploy.yml` | no | Calls the Pages deploy hook once every check on a `main` commit passes (section 6). Not a PR check: its runs belong to the `maxbranch` head, so Render doesn't wait for them |
 | `Smoke test (production)`, `Alert` | `smoke.yml` | no | Read-only checks of the live site and API after each deploy and daily (section 5). Not a PR check: it runs on `main` only |
 
 After a release merges into `main`, the same checks run on the `main` commit, except Playwright. Render deploys the API only once they've all passed, so it never builds an image that failed `Docker image (build)` (`autoDeployTrigger: checksPass`). `pages-deploy.yml` holds back the site the same way (section 6).

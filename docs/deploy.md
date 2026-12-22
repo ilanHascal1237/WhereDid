@@ -17,11 +17,12 @@ Steps marked **[YOU]** need a person signed in to a provider dashboard, or a dec
 | `backend/Dockerfile` | API image: Python 3.15, a **single** uvicorn worker on `$PORT` (see hosting.md, "Run one worker") |
 | `.github/workflows/ci.yml` | On push and PR to `main` / `maxbranch`: backend `pytest` (Python 3.15, no live Mongo), frontend `npm ci`, `npm run lint`, `npm test` (vitest), `npm run build` (Node 20), plus `pip-audit` and `npm audit` jobs |
 | `.github/workflows/e2e.yml` | Playwright e2e against a MongoDB service container: on PRs into `main` and `maxbranch`, on every push to `maxbranch`, and by hand |
-| `.github/workflows/ai-review.yml`, `ai-tests.yml` | On same-repo PRs into `main`, once or again with the `ai-review` label: a Claude agent reviews the diff and open review threads and fixes them on an `ai-fix/...` branch, then, when code changed, a test agent writes tests, which run through `ci.yml` and `e2e.yml` (called as reusable workflows). Needs the `ANTHROPIC_API_KEY` secret; see [ci-agents.md](ci-agents.md) |
+| `.github/workflows/ai-review.yml`, `ai-tests.yml` | On same-repo PRs into `main`, once or again with the `ai-review` label: a Claude agent reviews the diff and open review threads and fixes them on an `ai-fix/...` branch, then, when code changed, a test agent writes tests, which run through `ci.yml` (called as a reusable workflow). Needs the `ANTHROPIC_API_KEY` secret; see [ci-agents.md](ci-agents.md) |
 | `.github/dependabot.yml` | Weekly pip, npm and Docker base-image update PRs, monthly GitHub Actions updates, all targeting `maxbranch` |
 | `.github/workflows/docker.yml` | On push and PR to `main` / `maxbranch`: builds `backend/Dockerfile`, starts it like Render does and checks `/health` (required), and scans it with Trivy (report only) |
 | `.github/workflows/codeql.yml` | CodeQL security analysis (Python, JavaScript/TypeScript) on push, PR and weekly. CI also runs `pip-audit` and `npm audit` |
-| `.github/workflows/pages-deploy.yml` | After CI, CodeQL and Docker image finish on a push to `main`: calls the Cloudflare Pages deploy hook once all the required checks on that commit have passed (section 4, "Gated production deploys"). Needs the `PAGES_DEPLOY_HOOK_URL` secret; without it, it only prints a notice |
+| `.github/workflows/pages-deploy.yml` | After CI, CodeQL and Docker image finish on a push to `main`: calls the Cloudflare Pages deploy hook once every check on that commit has passed (section 4, "Gated production deploys"). Needs the `PAGES_DEPLOY_HOOK_URL` secret; without it, it only prints a notice |
+| `.github/workflows/smoke.yml` | After each production deploy and daily: a read-only smoke test of the live site and API, which opens an issue while it fails (see [ci.md](ci.md#5-post-deploy-smoke-test)) |
 | `frontend/public/_headers` | Security headers for Cloudflare Pages, including the Content-Security-Policy (see [security.md](security.md#frontend-headers)) |
 | `frontend/.env.example` | Documents `VITE_API_URL`, the only frontend build variable |
 
@@ -45,7 +46,7 @@ API=https://wheredid-api.onrender.com
 
 - [ ] **[YOU]** Make sure CI is green on `main` (the Actions tab on GitHub). Render and Cloudflare both deploy from `main`.
 - [ ] **[YOU]** Choose the daily-puzzle time zone. `render.yaml` sets `GAME_TZ=America/New_York`. To change it, edit `render.yaml` and push.
-- [ ] **[YOU]** Optional: in GitHub, Settings > Branches, add a protection rule on `main` that requires the `Backend (pytest)`, `Frontend (lint + build)` and `Playwright (Chromium)` checks to pass (see backlog.md).
+- [ ] **[YOU]** Optional: in GitHub, Settings > Branches, add a protection rule on `main` that requires the six required checks in [ci.md](ci.md#2-jobs-and-required-checks) to pass. Done for this repo, on `main` and `maxbranch`.
 
 ## 1. MongoDB Atlas (M0, free)
 
@@ -174,9 +175,9 @@ Pages is configured in the dashboard, not from a file in the repo.
 
 ### Gated production deploys
 
-Pages has no "wait for checks" setting like Render's `checksPass`. Instead, automatic production deploys are turned off, and `.github/workflows/pages-deploy.yml` calls a Pages **deploy hook** once the required checks on the `main` commit have passed: `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Docker image (build)`. (`Playwright (Chromium)` doesn't run on `main`; it already passed on the release PR.) The hook makes Cloudflare build the head of `main` with the project's own build settings and variables, so nothing about the build moves into GitHub. Preview deploys of other branches stay automatic.
+Pages has no "wait for checks" setting like Render's `checksPass`. Instead, automatic production deploys are turned off, and `.github/workflows/pages-deploy.yml` calls a Pages **deploy hook** once every GitHub Actions check on the `main` commit has passed, the audits included. `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)` and `Docker image (build)` must be among them. (`Playwright (Chromium)` doesn't run on `main`; it already passed on the release PR.) The hook makes Cloudflare build the head of `main` with the project's own build settings and variables, so nothing about the build moves into GitHub. Preview deploys of other branches stay automatic.
 
-- **One deploy per commit.** The workflow runs each time CI, CodeQL or Docker image finishes on `main`. Only the run started by the workflow that owns the last required check to finish calls the hook.
+- **One deploy per commit.** The workflow runs each time CI, CodeQL or Docker image finishes on `main`. Only the run started by the workflow that owns the last check to finish calls the hook.
 - **Only main's head.** The hook always builds the newest `main` commit, so the workflow calls it only if the commit it checked is still `main`'s head. If another release merged meanwhile, that one deploys once its own checks pass.
 - **A failed check** means no call: the site keeps the previous version, like the API. Re-running the failed check starts the workflow again.
 - **A failed hook call** (Cloudflare down, say) fails the `Deploy site (Cloudflare Pages)` job. Re-run it, or use **Actions > Pages deploy > Run workflow**, which deploys `main`'s head if its checks have passed.
