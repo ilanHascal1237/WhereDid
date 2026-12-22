@@ -6,6 +6,13 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
+## 2026-12-22 · #85 · Clearer numbers on the result ticket
+Merge commit: `TBD`
+
+- Game: the result ticket says who its numbers cover: "29 opened · 8 finished · 100% solved", and how many results the "How everyone did today" bars are based on. "Tied for the best result today" is gone. (#83)
+
+**Revert notes:** Frontend wording only. Nothing stored changes, and a revert fully undoes it.
+
 ## 2026-12-22 · #82 · Player comparison from the first player
 Merge commit: `c53eb1c`
 
