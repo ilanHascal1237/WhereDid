@@ -2,11 +2,9 @@
 // The counts come from anonymous analytics, so they run a little low
 // (browsers that block /events aren't counted).
 //
-// The count shows from the first player. The server decides when the solve
-// rate (solved ÷ finished) is worth showing: it's null below 10 players, so a
-// near-empty day can't be read as one person's result, and until someone
-// finishes. The rate is only shown once this player has
-// played, so it can't hint at how hard the day is beforehand.
+// The count shows from the first player. The solve rate (solved ÷ finished) is
+// null until someone finishes, and only shown once this player has played, so
+// it can't hint at how hard the day is beforehand.
 //
 // results is how all of today's Daily players did ("solved in X"). The server sends the counts and the browser works out this player's
 // standing itself, so looking at it never sends their result anywhere. It's
@@ -37,7 +35,7 @@ export interface CommunityStats {
  */
 export interface SolvedInStats {
   date: string
-  /** Null below the server's player floor. */
+  /** Null until someone finishes. */
   results: Distribution | null
 }
 
@@ -72,7 +70,7 @@ export function parseDistribution(data: unknown): Distribution | null {
 
 /**
  * `results` from the same response, or null when there's none (an older
- * API) or the date isn't usable. A bad entry is null, like one below the floor.
+ * API) or the date isn't usable. A bad entry is null, like a day with no results.
  */
 export function parseSolvedIn(data: unknown): SolvedInStats | null {
   if (!data || typeof data !== 'object') return null
@@ -92,21 +90,47 @@ export function percentOf(n: number, total: number): number {
 }
 
 /**
+ * The distribution with this player's own result in it. The server's counts
+ * are up to a minute old, so right after finishing they can miss it; on a
+ * small day that would hide the block or mark a 0% bar as theirs.
+ *
+ * `before` is the distribution fetched while they were still playing (null
+ * when nobody had finished): unless the count at their result has gone up
+ * since, they aren't in yet, so add them. Without it (a board that was
+ * already finished when the page loaded), add them only when nobody is
+ * counted at their result.
+ */
+export function withOwnResult(
+  dist: Distribution | null,
+  won: boolean,
+  guesses: number,
+  before?: Distribution | null
+): Distribution {
+  const { finished, solvedIn, missed } = dist ?? { finished: 0, solvedIn: [], missed: 0 }
+  const countAt = (d: Distribution | null | undefined) => (won ? d?.solvedIn[guesses - 1] : d?.missed) ?? 0
+  if (dist && countAt(dist) > countAt(before)) return dist
+  const padded = Array.from({ length: Math.max(solvedIn.length, guesses) }, (_, i) => solvedIn[i] ?? 0)
+  if (won) padded[guesses - 1] += 1
+  return { finished: finished + 1, solvedIn: padded, missed: won ? missed : missed + 1 }
+}
+
+/**
  * "Better than 64% of 612 players today", for this player's result
  * (`guesses` used, `won` or not) against everyone who finished today's
  * Daily. "Better than" counts the finishers whose result was strictly
  * worse: more guesses, or a miss. A miss is worse than any solve.
  *
+ * - Nobody else has finished: "Just you so far today".
  * - Nobody did better: "Tied for the best result today".
  * - Solved, but nobody did worse, or missed: today's solve rate instead of
  *   a 0%.
  * - Null when the result doesn't fit the distribution.
  */
 export function formatStanding(dist: Distribution, won: boolean, guesses: number): string | null {
+  if (dist.finished === 1) return 'Just you so far today'
   const finished = dist.finished.toLocaleString('en-US')
-  const noun = dist.finished === 1 ? 'player' : 'players'
   const solved = dist.finished - dist.missed
-  const rateLine = `${percentOf(solved, dist.finished)}% of ${finished} ${noun} solved it today`
+  const rateLine = `${percentOf(solved, dist.finished)}% of ${finished} players solved it today`
   if (!won) return rateLine
   if (!Number.isInteger(guesses) || guesses < 1 || guesses > dist.solvedIn.length) return null
   const better = dist.solvedIn.slice(0, guesses - 1).reduce((a, b) => a + b, 0)
@@ -115,7 +139,7 @@ export function formatStanding(dist: Distribution, won: boolean, guesses: number
   if (worse === 0) return rateLine
   // Floor, not round: "better than" should never overstate.
   const pct = Math.max(1, Math.min(99, Math.floor((worse * 100) / dist.finished)))
-  return `Better than ${pct}% of ${finished} ${noun} today`
+  return `Better than ${pct}% of ${finished} players today`
 }
 
 export interface DistributionRow {

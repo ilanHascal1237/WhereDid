@@ -7,8 +7,7 @@ import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGues
 // the API's writer batches them into Mongo every couple of seconds, and the
 // stats endpoint counts distinct anonymous ids. The e2e API runs with
 // TEST_DAILY_STATS_CACHE_SECONDS=0 (e2e/env.ts) instead of the 60 s cache, so
-// a new finish shows up as soon as it's written, and DAILY_STATS_MIN_PLAYERS=1
-// instead of the usual 10, so two players are enough to show the rate. The
+// a new finish shows up as soon as it's written. The
 // solve rate is only shown once the player has finished; while playing the
 // line is just the count.
 //

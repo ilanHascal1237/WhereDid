@@ -51,6 +51,17 @@ def _fresh_cache():
     daily_stats.buckets_cache.clear()
 
 
+@pytest.fixture
+def min_players(monkeypatch):
+    """Set DAILY_STATS_MIN_PLAYERS for one test."""
+    def set_to(n):
+        monkeypatch.setenv("DAILY_STATS_MIN_PLAYERS", str(n))
+        config.reset_settings()
+    yield set_to
+    monkeypatch.undo()
+    config.reset_settings()
+
+
 class TestAggregation:
     def test_empty_day(self):
         assert stats_for([]) == {"players": 0, "finished": 0, "solved": 0}
@@ -197,33 +208,29 @@ class TestEndpoint:
         assert body["finished"] == 0
         assert body["solvedRate"] is None
 
-    def test_below_the_minimum_only_the_rate_is_hidden(self, monkeypatch):
+    def test_below_the_minimum_only_the_rate_is_hidden(self, monkeypatch, min_players):
+        min_players(10)
         self._events(monkeypatch, self._day("2026-01-05", started=2, won=7))
         resp = client.get("/game/daily-stats", params={"date": "2026-01-05"})
         assert resp.status_code == 200
         assert resp.json() == {"date": "2026-01-05", "players": 9, "finished": None, "solved": None,
                                "solvedRate": None, "buckets": None, "results": None}
 
-    def test_one_player_is_counted(self, monkeypatch):
+    def test_one_player_is_enough_by_default(self, monkeypatch):
         self._events(monkeypatch, self._day("2026-01-05", won=1))
         body = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
         assert body["players"] == 1
-        assert body["solvedRate"] is None
+        assert body["solvedRate"] == 100
 
     def test_empty_day_is_zero(self, monkeypatch):
         self._events(monkeypatch, [])
         body = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
         assert body["players"] == 0
 
-    def test_minimum_is_configurable(self, monkeypatch):
+    def test_minimum_is_configurable(self, monkeypatch, min_players):
+        min_players(2)
         self._events(monkeypatch, self._day("2026-01-05", won=2))
-        monkeypatch.setenv("DAILY_STATS_MIN_PLAYERS", "2")
-        config.reset_settings()
-        try:
-            body = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
-        finally:
-            monkeypatch.delenv("DAILY_STATS_MIN_PLAYERS")
-            config.reset_settings()
+        body = client.get("/game/daily-stats", params={"date": "2026-01-05"}).json()
         assert body["players"] == 2
         assert body["solvedRate"] == 100
 
@@ -352,12 +359,20 @@ class TestResultsEndpoint:
         body = client.get("/game/daily-stats", params={"date": d}).json()
         assert body["results"] == {"finished": 10, "solvedIn": [3, 3, 3], "missed": 1}
 
-    def test_null_below_the_floor(self, monkeypatch):
+    def test_one_finisher_is_enough_by_default(self, monkeypatch):
+        d = "2026-01-05"
+        self._events(monkeypatch, [result("a", g=2, d=d)])
+        body = client.get("/game/daily-stats", params={"date": d}).json()
+        assert body["results"] == {"finished": 1, "solvedIn": [0, 1], "missed": 0}
+
+    def test_null_below_the_floor(self, monkeypatch, min_players):
+        min_players(10)
         d = "2026-01-05"
         self._events(monkeypatch, self._players(12, d) + [result(f"m{i}", d=d) for i in range(9)])
         assert client.get("/game/daily-stats", params={"date": d}).json()["results"] is None
 
-    def test_has_its_own_floor_when_the_player_rate_is_null(self, monkeypatch):
+    def test_has_its_own_floor_when_the_player_rate_is_null(self, monkeypatch, min_players):
+        min_players(10)
         # daily_result is written by the server, so players who block the
         # browser's analytics are in it even when daily_start isn't.
         d = "2026-01-05"
@@ -439,12 +454,12 @@ class TestTestCacheOverride:
 
 
 class TestMinPlayersSetting:
-    def test_defaults_to_10(self):
-        assert load_settings({}).daily_stats_min_players == 10
-        assert load_settings(PROD).daily_stats_min_players == 10
+    def test_defaults_to_showing_from_the_first_player(self):
+        assert load_settings({}).daily_stats_min_players == 1
+        assert load_settings(PROD).daily_stats_min_players == 1
 
-    def test_can_be_lowered(self):
-        assert load_settings({"DAILY_STATS_MIN_PLAYERS": "1"}).daily_stats_min_players == 1
+    def test_can_be_raised(self):
+        assert load_settings({"DAILY_STATS_MIN_PLAYERS": "10"}).daily_stats_min_players == 10
 
     @pytest.mark.parametrize("value", ["0", "-3", "ten"])
     def test_rejects_bad_values(self, value):

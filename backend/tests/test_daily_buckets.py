@@ -120,6 +120,17 @@ class TestValidation:
         assert len(queued) == 1
 
 
+@pytest.fixture
+def min_players(monkeypatch):
+    """Set DAILY_STATS_MIN_PLAYERS for one test."""
+    def set_to(n):
+        monkeypatch.setenv("DAILY_STATS_MIN_PLAYERS", str(n))
+        config.reset_settings()
+    yield set_to
+    monkeypatch.undo()
+    config.reset_settings()
+
+
 class TestAggregation:
     def run(self, docs):
         return agg.run_daily_buckets(DAY, FakeCollection(docs))
@@ -184,7 +195,12 @@ class TestEndpoint:
             "played": [0, 10, 0, 0, 0, 0],
         }
 
-    def test_null_below_the_minimum_reporters(self, monkeypatch):
+    def test_one_reporter_is_enough_by_default(self, monkeypatch):
+        self._events(monkeypatch, [ev("a", 1)])
+        assert client.get("/game/daily-stats", params={"date": DAY}).json()["buckets"]["reported"] == 1
+
+    def test_null_below_the_minimum_reporters(self, monkeypatch, min_players):
+        min_players(10)
         # 12 players, but only 9 browsers sent buckets
         docs = [ev(f"p{i}", i) for i in range(9)]
         docs += [{"_id": 100 + i, "t": "daily_finish", "m": "daily", "d": DAY, "c": f"q{i}", "w": False, "g": 4}
@@ -194,18 +210,14 @@ class TestEndpoint:
         assert body["players"] == 12
         assert body["buckets"] is None
 
-    def test_minimum_applies_to_reporters_and_is_configurable(self, monkeypatch):
+    def test_minimum_applies_to_reporters_and_is_configurable(self, monkeypatch, min_players):
+        min_players(2)
         self._events(monkeypatch, [ev("a", 1), ev("b", 2)])
-        monkeypatch.setenv("DAILY_STATS_MIN_PLAYERS", "2")
-        config.reset_settings()
-        try:
-            body = client.get("/game/daily-stats", params={"date": DAY}).json()
-        finally:
-            monkeypatch.delenv("DAILY_STATS_MIN_PLAYERS")
-            config.reset_settings()
+        body = client.get("/game/daily-stats", params={"date": DAY}).json()
         assert body["buckets"]["reported"] == 2
 
-    def test_not_computed_below_the_player_minimum(self, monkeypatch):
+    def test_not_computed_below_the_player_minimum(self, monkeypatch, min_players):
+        min_players(10)
         coll = self._events(monkeypatch, [ev("a", 1)])
         body = client.get("/game/daily-stats", params={"date": DAY}).json()
         assert body["buckets"] is None
