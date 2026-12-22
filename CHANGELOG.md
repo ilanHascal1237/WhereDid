@@ -7,7 +7,7 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 New releases add their entry here in the release PR itself.
 
 ## 2026-12-21 · #74 · One standard Daily, how you compare with today's players, players-today count, Ole Miss and junk guesses, contrast and review fixes
-Merge commit: `TBD`
+Merge commit: `85ce787`
 
 - Game/API: the Daily is one standard mode: 3 hints and 4 guesses for everyone, with no Easy, Medium or Hard. `/game/daily-challenge` ignores `difficulty` and returns `standard`; `/game/hints/{id}?difficulty=standard` gives 3 hints (`DAILY_HINTS`, `DAILY_MAX_GUESSES`). A round started at an old difficulty can still be finished. Endless and Mascot keep their difficulties. (#78)
 - Game/API: after a Daily, the result ticket shows "How everyone did today": a standing line ("Better than 54% of 612 players today") and a bar per guess count plus Missed. The API writes a `daily_result` event itself when a Daily round ends (from the round token; `POST /events` refuses that type), and `GET /game/daily-stats` gains `results: {finished, solvedIn, missed}`, null below 10 finishers. (#77)
