@@ -32,7 +32,7 @@
 .daily-status .streak b {
   color: inherit;
 }
-/* "1,204 players today · 62% solved": its own row under the date. */
+/* "1,204 opened · 1,010 finished · 62% solved": its own row under the date. */
 .daily-status .community-stats {
   flex-basis: 100%;
   text-transform: none;
