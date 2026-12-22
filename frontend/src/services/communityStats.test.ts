@@ -259,6 +259,26 @@ describe('distributionRows', () => {
     expect(rows.filter((r) => r.isYou).map((r) => r.label)).toEqual(['Missed'])
   })
 
+  it('uses the singular "1 guess" label and description for your own one-guess row', () => {
+    const rows = distributionRows(DIST, true, 1, 4)
+    expect(rows[0]).toEqual({
+      label: '1 guess',
+      percent: 14,
+      isYou: true,
+      description: '1 guess: 14% of players, including you',
+    })
+  })
+
+  it('says "including you" in the Missed description after a loss', () => {
+    const rows = distributionRows(DIST, false, 4, 4)
+    expect(rows[rows.length - 1]).toEqual({
+      label: 'Missed',
+      percent: 27,
+      isYou: true,
+      description: 'Missed: 27% of players, including you',
+    })
+  })
+
   it('pads to the board\'s guesses when nobody reached them yet', () => {
     const rows = distributionRows({ finished: 10, solvedIn: [4, 6], missed: 0 }, true, 1, 4)
     expect(rows.map((r) => r.label)).toEqual(['1 guess', '2 guesses', '3 guesses', '4 guesses', 'Missed'])
