@@ -147,7 +147,7 @@ export function formatStanding(dist: Distribution, won: boolean, guesses: number
 }
 
 export interface DistributionRow {
-  /** "1".."n" guesses, or "Missed". */
+  /** "1 guess", "2 guesses" and so on, or "Missed". */
   label: string
   /** Screen-reader text: "2 guesses: 31% of players, including you". */
   description: string
@@ -168,19 +168,18 @@ export function distributionRows(
 ): DistributionRow[] {
   const length = Math.max(dist.solvedIn.length, maxGuesses)
   const rows = Array.from({ length }, (_, i) => ({
-    label: String(i + 1),
+    label: `${i + 1} ${i === 0 ? 'guess' : 'guesses'}`,
     n: dist.solvedIn[i] ?? 0,
     isYou: won && guesses === i + 1,
   }))
   rows.push({ label: 'Missed', n: dist.missed, isYou: !won })
   return rows.map(({ label, n, isYou }) => {
     const percent = n === 0 ? 0 : percentOf(n, dist.finished)
-    const what = label === 'Missed' ? 'Missed' : `${label} guess${label === '1' ? '' : 'es'}`
     return {
       label,
       percent,
       isYou,
-      description: `${what}: ${percent}% of players${isYou ? ', including you' : ''}`,
+      description: `${label}: ${percent}% of players${isYou ? ', including you' : ''}`,
     }
   })
 }

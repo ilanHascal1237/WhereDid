@@ -246,10 +246,10 @@ describe('withOwnResult', () => {
 describe('distributionRows', () => {
   it('has one row per guess count plus Missed, with your row marked', () => {
     expect(distributionRows(DIST, true, 2, 4)).toEqual([
-      { label: '1', percent: 14, isYou: false, description: '1 guess: 14% of players' },
-      { label: '2', percent: 31, isYou: true, description: '2 guesses: 31% of players, including you' },
-      { label: '3', percent: 20, isYou: false, description: '3 guesses: 20% of players' },
-      { label: '4', percent: 8, isYou: false, description: '4 guesses: 8% of players' },
+      { label: '1 guess', percent: 14, isYou: false, description: '1 guess: 14% of players' },
+      { label: '2 guesses', percent: 31, isYou: true, description: '2 guesses: 31% of players, including you' },
+      { label: '3 guesses', percent: 20, isYou: false, description: '3 guesses: 20% of players' },
+      { label: '4 guesses', percent: 8, isYou: false, description: '4 guesses: 8% of players' },
       { label: 'Missed', percent: 27, isYou: false, description: 'Missed: 27% of players' },
     ])
   })
@@ -261,12 +261,14 @@ describe('distributionRows', () => {
 
   it('pads to the board\'s guesses when nobody reached them yet', () => {
     const rows = distributionRows({ finished: 10, solvedIn: [4, 6], missed: 0 }, true, 1, 4)
-    expect(rows.map((r) => r.label)).toEqual(['1', '2', '3', '4', 'Missed'])
+    expect(rows.map((r) => r.label)).toEqual(['1 guess', '2 guesses', '3 guesses', '4 guesses', 'Missed'])
     expect(rows[3].percent).toBe(0)
   })
 
   it('keeps a longer count someone reached on an older round', () => {
     const rows = distributionRows({ finished: 10, solvedIn: [4, 5, 0, 0, 0, 1], missed: 0 }, true, 1, 4)
-    expect(rows.map((r) => r.label)).toEqual(['1', '2', '3', '4', '5', '6', 'Missed'])
+    expect(rows.map((r) => r.label)).toEqual([
+      '1 guess', '2 guesses', '3 guesses', '4 guesses', '5 guesses', '6 guesses', 'Missed',
+    ])
   })
 })
