@@ -7,7 +7,7 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 New releases add their entry here in the release PR itself.
 
 ## 2026-12-23 · #94 · A clearer result ticket
-Merge commit: `TBD`
+Merge commit: `945b770`
 
 - Game: the Daily result ticket opens with a headline for how you did ("You beat 63% of players", "Everyone solved it today", "You're not the only one"), then the same bars, then a "Your record" box with your streak, best streak and Dailies solved. The repeated counts are gone from the ticket. (#93)
 - Docs: brought back in step with the code. (#86)
