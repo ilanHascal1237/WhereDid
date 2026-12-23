@@ -93,13 +93,24 @@
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
+.trail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.trail-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-soft);
+}
 .trail {
   display: flex;
   gap: var(--space-2);
-  justify-content: center;
   flex-wrap: wrap;
 }
 .trail i {
@@ -121,51 +132,22 @@
   border: 1.5px dashed var(--empty-slot);
 }
 
-.hints-used {
-  margin: calc(-1 * var(--space-1)) 0 0;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-soft);
-}
-
-.community-line {
-  margin: 0;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-soft);
-}
-
 /* "How everyone did today": all of today's Daily players. */
 .everyone {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-}
-.everyone-standing {
-  margin: 0;
-  text-align: center;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  gap: var(--space-3);
 }
 .everyone-title {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-2);
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-widest);
-  text-transform: uppercase;
-  color: var(--text-soft);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-black);
 }
-.everyone-count {
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: nowrap;
+.everyone-detail {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-soft);
 }
 .everyone-dist {
   list-style: none;
@@ -213,17 +195,33 @@
   font-weight: var(--weight-bold);
 }
 
-.mini-stats {
+/* The player's own numbers, boxed off from everyone's above. */
+.record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.record-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-soft);
+}
+.record-stats {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  text-align: center;
+  gap: var(--space-2);
 }
-.mini-stats div {
+.record-stats div {
   display: flex;
   flex-direction: column-reverse;
+  justify-content: flex-end;
 }
-.mini-stats dd {
+.record-stats dd {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-xl);
@@ -231,10 +229,8 @@
   font-variant-numeric: tabular-nums;
   line-height: var(--leading-tight);
 }
-.mini-stats dt {
+.record-stats dt {
   font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wider);
   color: var(--text-soft);
 }
 
@@ -268,7 +264,7 @@
 
 .toast:empty {
   min-height: 0;
-  margin-top: calc(-1 * var(--space-3));
+  margin-top: calc(-1 * var(--space-4));
 }
 
 .share-fallback {
@@ -288,11 +284,10 @@
   gap: var(--space-2);
   flex-wrap: wrap;
   justify-content: center;
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--border);
 }
 .ticket-actions button {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  padding-inline: var(--space-2);
 }
 
 @media (max-width: 400px) {

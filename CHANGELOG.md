@@ -6,8 +6,8 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-22 · #88 · Clearer labels on the result bars
-Merge commit: `TBD`
+## 2026-12-23 · #88 · Clearer labels on the result bars
+Merge commit: `0b99185`
 
 - Game: the "How everyone did today" rows say "1 guess", "2 guesses" and so on instead of just the number. (#87)
 

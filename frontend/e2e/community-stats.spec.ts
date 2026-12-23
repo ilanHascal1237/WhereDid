@@ -1,9 +1,8 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { test, expect, API_URL, dailyPlayer, openDaily, resultTicket, submitGuess, wrongColleges } from './fixtures'
 
-// The "1,204 opened · 1,010 finished · 62% solved" line on the Daily screen and the
-// result ticket, from GET /game/daily-stats. The count comes from the real
-// analytics pipeline: the browser posts daily_start/daily_finish to /events,
+// The "1,204 opened · 1,010 finished · 62% solved" line on the Daily screen, from
+// GET /game/daily-stats. The count comes from the real analytics pipeline: the browser posts daily_start/daily_finish to /events,
 // the API's writer batches them into Mongo every couple of seconds, and the
 // stats endpoint counts distinct anonymous ids. The e2e API runs with
 // TEST_DAILY_STATS_CACHE_SECONDS=0 (e2e/env.ts) instead of the 60 s cache, so
@@ -25,7 +24,6 @@ const COUNT_ONLY = /^([\d,]+) players? today$/
 const MAX_GUESSES = 4 // the Daily's, for everyone
 
 const headerLine = (page: Page) => page.locator('.community-stats')
-const ticketLine = (page: Page) => resultTicket(page).getByText(LINE)
 
 function countIn(text: string): number {
   const match = LINE.exec(text.trim())
@@ -80,15 +78,13 @@ test.describe('Players today', () => {
     await page.route(`${API_URL}/events`, (route) => route.continue())
 
     // First player: win. Once their events are written, the line shows on
-    // the Daily screen and on the result ticket.
+    // the Daily screen.
     await openDaily(page)
     await submitGuess(page, dailyPlayer.college)
     await expect(resultTicket(page)).toBeVisible()
     const afterFirst = await apiPlayersAtLeast(request, 1)
     const shownFirst = await reloadAndReadLine(page)
     expect(shownFirst).toBeGreaterThanOrEqual(afterFirst)
-    await expect(ticketLine(page)).toBeVisible()
-    expect(countIn(await ticketLine(page).innerText())).toBe(shownFirst)
 
     // Second player in the same browser, with a new anonymous id: a fresh
     // board. They lose, so the count goes up without depending on a win.
@@ -106,6 +102,5 @@ test.describe('Players today', () => {
     const shownSecond = await reloadAndReadLine(page)
     expect(shownSecond).toBeGreaterThanOrEqual(afterSecond)
     expect(shownSecond).toBeGreaterThan(shownFirst)
-    expect(countIn(await ticketLine(page).innerText())).toBe(shownSecond)
   })
 })

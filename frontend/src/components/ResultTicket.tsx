@@ -8,8 +8,9 @@ import './ResultTicket.css'
 
 export interface TicketStats {
   streak: number
+  best: number
+  won: number
   played: number
-  winRate: number
 }
 
 interface ResultTicketProps {
@@ -23,8 +24,6 @@ interface ResultTicketProps {
   hintsUsed?: number
   hintsTotal?: number
   stats: TicketStats
-  // "1,204 opened · 1,010 finished · 62% solved"; left out when null.
-  community?: string | null
   // How today's Daily players did; the block is left out when null.
   distribution?: Distribution | null
   onNewPuzzle?: () => void
@@ -47,8 +46,8 @@ const TRAIL_LABEL: Record<GuessOutcome, string> = {
 
 /**
  * End-of-game "ticket stub" for Daily (design board option A): stamp,
- * answer and player on top; tear line; guess trail, stats, countdown and
- * copy-result below.
+ * answer and player on top; tear line; guess trail, how today went, the
+ * player's own record, copy-result and countdown below.
  */
 const ResultTicket: React.FC<ResultTicketProps> = ({
   won,
@@ -59,7 +58,6 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
   hintsUsed = 0,
   hintsTotal = 0,
   stats,
-  community = null,
   distribution = null,
   onNewPuzzle,
   resetAt,
@@ -120,6 +118,13 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
     i < used ? TRAIL_LABEL[trail[i]] : 'unused'
   ).join(', ')
 
+  const trailNote = [
+    `${used} ${used === 1 ? 'guess' : 'guesses'}`,
+    hintsTotal > 0 && (hintsUsed > 0 ? `${hintsUsed} ${hintsUsed === 1 ? 'hint' : 'hints'}` : 'no hints'),
+  ]
+    .filter(Boolean)
+    .join(', ')
+
   return (
     <article
       ref={ticketRef}
@@ -145,42 +150,40 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
       <div className="perf" aria-hidden="true" />
 
       <div className="ticket-bottom">
-        <div className="trail" role="img" aria-label={`Your guesses: ${trailSummary}`}>
-          {Array.from({ length: maxGuesses }, (_, i) => (
-            <i key={i} className={i < used ? trail[i] : 'empty'} />
-          ))}
+        <div className="trail-row">
+          <div className="trail" role="img" aria-label={`Your guesses: ${trailSummary}`}>
+            {Array.from({ length: maxGuesses }, (_, i) => (
+              <i key={i} className={i < used ? trail[i] : 'empty'} />
+            ))}
+          </div>
+          <p className="trail-note">{trailNote}</p>
         </div>
-        {hintsTotal > 0 && (
-          <p className="hints-used">
-            Hints used: {hintsUsed}/{hintsTotal}
-          </p>
-        )}
 
-        <dl className="mini-stats">
-          <div>
-            <dt>Streak</dt>
-            <dd>{stats.streak}</dd>
-          </div>
-          <div>
-            <dt>Played</dt>
-            <dd>{stats.played}</dd>
-          </div>
-          <div>
-            <dt>Won</dt>
-            <dd>{stats.winRate}%</dd>
-          </div>
-        </dl>
-        {community && <p className="community-line">{community}</p>}
         {distribution && (
           <HowEveryoneDid dist={distribution} won={won} guesses={used} maxGuesses={maxGuesses} />
         )}
 
-        <Countdown
-          label="Next player in"
-          resetAt={resetAt}
-          timeZone={timeZone}
-          onComplete={onNewPuzzle}
-        />
+        <section className="record" aria-labelledby="record-title">
+          <h3 className="record-title" id="record-title">
+            Your record
+          </h3>
+          <dl className="record-stats">
+            <div>
+              <dt>Streak</dt>
+              <dd>{stats.streak}</dd>
+            </div>
+            <div>
+              <dt>Best streak</dt>
+              <dd>{stats.best}</dd>
+            </div>
+            <div>
+              <dt>Solved</dt>
+              <dd>
+                {stats.won} of {stats.played}
+              </dd>
+            </div>
+          </dl>
+        </section>
 
         <button type="button" className="copy-button" onClick={copy}>
           Copy result
@@ -199,6 +202,13 @@ const ResultTicket: React.FC<ResultTicketProps> = ({
           />
         )}
         {actions && <div className="ticket-actions">{actions}</div>}
+
+        <Countdown
+          label="Next player in"
+          resetAt={resetAt}
+          timeZone={timeZone}
+          onComplete={onNewPuzzle}
+        />
       </div>
     </article>
   )
