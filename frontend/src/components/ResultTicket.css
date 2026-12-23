@@ -177,13 +177,14 @@
 }
 .everyone-dist li {
   display: grid;
-  grid-template-columns: var(--space-7) minmax(0, 1fr) var(--space-8);
+  grid-template-columns: var(--space-8) minmax(0, 1fr) var(--space-8);
   align-items: center;
   gap: var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
 .everyone-label {
+  white-space: nowrap;
   color: var(--text-soft);
 }
 .everyone-track {
