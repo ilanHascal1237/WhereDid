@@ -175,8 +175,7 @@ test.describe('Daily streak persistence', () => {
     const ticket = resultTicket(page)
     await expect(ticket.getByText('Solved in 1', { exact: true })).toBeVisible()
     await expect(statValue(ticket, 'Streak')).toHaveText('2')
-    await expect(statValue(ticket, 'Played')).toHaveText('2')
-    await expect(statValue(ticket, 'Won')).toHaveText('100%')
+    await expect(statValue(ticket, 'Solved')).toHaveText('2 of 2')
     await expect(streakBadge(page)).toHaveAccessibleName('2 day streak')
 
     const share = await copiedResult(page, ticket)
@@ -199,7 +198,7 @@ test.describe('Daily streak persistence', () => {
       await expect(ticket.getByText('Solved in 2', { exact: true })).toBeVisible()
       await expect(ticket.getByRole('heading', { name: dailyPlayer.college })).toBeVisible()
       await expect(statValue(ticket, 'Streak')).toHaveText('2')
-      await expect(statValue(ticket, 'Played')).toHaveText('2')
+      await expect(statValue(ticket, 'Solved')).toHaveText('2 of 2')
       await expect(streakBadge(p)).toHaveAccessibleName('2 day streak')
       await expect(guessInput(p)).toHaveCount(0)
     }
@@ -405,10 +404,9 @@ test.describe('Daily streak persistence', () => {
     // No guessOutcomes: every guess but a final win counts as wrong.
     await expect(ticket.getByRole('img', { name: 'Your guesses: wrong, correct, unused, unused' })).toBeVisible()
     // No hintsRevealed: none shown.
-    await expect(ticket.getByText('Hints used: 0/2')).toBeVisible()
+    await expect(ticket.getByText('2 guesses, no hints')).toBeVisible()
     await expect(statValue(ticket, 'Streak')).toHaveText('2')
-    await expect(statValue(ticket, 'Played')).toHaveText('2')
-    await expect(statValue(ticket, 'Won')).toHaveText('100%')
+    await expect(statValue(ticket, 'Solved')).toHaveText('2 of 2')
     await expect(streakBadge(page)).toHaveAccessibleName('2 day streak')
     const share = await copiedResult(page, ticket)
     expect(share).toContain('🟥 🟩  2/4')

@@ -52,7 +52,7 @@ flowchart TB
 Notes:
 
 - Configuration comes from environment variables, parsed and validated in [backend/app/config.py](../backend/app/config.py). See [hosting.md](hosting.md#environment-variables) for the list.
-- `GET /health` is liveness only; `GET /ready` checks Mongo and that player data exists. The game also reads `gameDate` from `/ready` (at most once a day per tab, and only when Daily hasn't already given it today's date) so the stats dialog can judge the streak from any mode ([frontend/src/services/serverDate.ts](../frontend/src/services/serverDate.ts)). Indexes are created by `ensure_indexes_once()` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py), called at the start of each pass of the background sync loop (retried until it succeeds), so startup never blocks on Mongo.
+- `GET /health` is liveness only; `GET /ready` checks Mongo and that player data exists. The game also reads `gameDate` from `/ready` (at most once per game day for each page load, and only when Daily hasn't already given it today's date and there's a streak to check) so the stats dialog can judge the streak from any mode ([frontend/src/services/serverDate.ts](../frontend/src/services/serverDate.ts)). Indexes are created by `ensure_indexes_once()` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py), called at the start of each pass of the background sync loop (retried until it succeeds), so startup never blocks on Mongo.
 - The daily puzzle date is "today" in `GAME_TZ` (default America/New_York), not the server's clock. For end-to-end tests only, `ALLOW_TEST_GAME_DATE=true` lets a request set it with an `X-Test-Game-Date` header ([backend/app/testclock.py](../backend/app/testclock.py)); the API refuses to start with it in production or on Render or Railway. See [testing.md](testing.md#moving-the-apis-game-date-test-only).
 - Rate limits are in memory and per process, which assumes a single instance. Every route except `/health` gets a per-client limit (`RATE_LIMIT_PER_MINUTE`, default 300), and the heavy routes (daily challenge, daily stats, endless/mascot next, player search, colleges, `/ready`) a tighter one (`HEAVY_RATE_LIMIT_PER_MINUTE`, default 60), in [backend/app/security.py](../backend/app/security.py). `POST /game/guess` and `POST /game/mascot/guess` also have their own limit (`GUESS_RATE_LIMIT_PER_MINUTE`, default 30) in [backend/app/ratelimit.py](../backend/app/ratelimit.py), `POST /events` has its own limit, and repeated failed admin logins are locked out. Clients are keyed by IPv4 address or IPv6 /64.
 - Each round (Daily, Endless, Mascot) hands the client an HMAC-signed round token holding the round's state; guesses send it back and the answer is only revealed once the round is over. Nothing is stored server-side. See [round-tokens.md](round-tokens.md).
@@ -64,13 +64,13 @@ Notes:
 
 ```mermaid
 flowchart LR
-    main["main.py<br/>app, middleware, /health, /ready,<br/>lifespan starts sync thread"]
+    main["backend/main.py<br/>app, middleware, /health, /ready,<br/>lifespan starts sync thread"]
 
     subgraph routes["app/routes"]
         game_r["game.py<br/>/game/daily-challenge<br/>/game/daily-stats<br/>/game/hints/{id}<br/>/game/guess<br/>/game/endless/next<br/>/game/mascot/next<br/>/game/mascot/guess<br/>/game/reveal/{id}"]
         players_r["players.py<br/>/players/search<br/>/players/colleges<br/>/players/{id}"]
         events_r["events.py<br/>POST /events"]
-        admin_r["admin.py<br/>/admin/overview, metrics,<br/>logs, traces, analytics"]
+        admin_r["admin.py<br/>/admin/overview, metrics,<br/>logs, traces, traces/{id},<br/>analytics"]
     end
 
     subgraph core["app (top level)"]
@@ -84,7 +84,8 @@ flowchart LR
     subgraph services["app/services"]
         game_s["GameService<br/>daily pick, random pick,<br/>hints, guess checking"]
         mascot_s["MascotService<br/>mascot round + guess checking"]
-        helpers["public_player / public_college<br/>difficulty_rules, game_today,<br/>validate_challenge_date<br/>(answer normalization)"]
+        helpers["public_player / public_college<br/>difficulty_rules, game_today,<br/>next_reset_at, validate_challenge_date,<br/>is_known_college"]
+        over_s["overrides.py<br/>extra college names,<br/>fallback conferences"]
         pop_s["popularity.py<br/>tier scoring, weighted picks,<br/>candidate cache"]
         espn_s["espn.py<br/>sync_players / needs_sync<br/>sync_loop (locked)"]
         colors_s["colors.py<br/>college color hint names<br/>(overrides, OKLab)"]
@@ -95,11 +96,13 @@ flowchart LR
         evts["events.py<br/>event validation,<br/>guess_doc"]
         store["store.py<br/>EventWriter queue + thread"]
         dstats["daily_stats.py<br/>Daily player counts and<br/>solved-in-X, 60 s cache per date"]
+        a_limit["ratelimit.py<br/>token-bucket limiter"]
         aggr["aggregations.py<br/>admin reports,<br/>Daily player counts"]
     end
 
     subgraph obs["app/observability"]
         obs_m["middleware, metrics,<br/>logs, tracing (ring buffers),<br/>otel (optional)"]
+        persist["persist.py<br/>saved traces: queue + thread"]
     end
 
     subgraph db["app/db"]
@@ -115,6 +118,7 @@ flowchart LR
     main --> espn_s
     main --> mongo
     main --> testclock
+    main --> ratelimit
     main -- "mounts" --> game_r
     main -- "mounts" --> players_r
     obs_m -- "mounts" --> admin_r
@@ -126,27 +130,39 @@ flowchart LR
     game_r --> ratelimit
     game_r --> hooks
     game_r --> dstats
+    game_r --> aggr
     players_r --> mongo
     players_r --> helpers
     events_r --> evts
     events_r --> store
+    events_r --> a_limit
+    events_r --> ratelimit
     admin_r --> obs_m
     admin_r --> aggr
+    admin_r --> a_limit
+    admin_r --> ratelimit
+    obs_m --> persist
+    obs_m --> ratelimit
+    persist --> mongo
     admin_r -- "passes collections" --> mongo
     hooks --> evts
     hooks --> store
-    hooks --> mongo
+    evts -- "game date override" --> testclock
     dstats --> aggr
     dstats -- "events collection" --> store
     store --> mongo
+    store --> ratelimit
     game_s --> pop_s
     game_s --> mongo
+    game_s --> over_s
     game_s -- "game date override" --> testclock
     mascot_s --> mongo
     espn_s --> pop_s
     espn_s --> colors_s
+    espn_s --> over_s
     espn_s --> mongo
     espn_s -- "invalidate_college_cache" --> game_s
     security --> ratelimit
+    security --> a_limit
     game_r -.-> pyd
 ```

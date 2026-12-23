@@ -158,7 +158,7 @@ test.describe('Daily hints', () => {
 
     await submitGuess(page, dailyPlayer.college)
     const ticket = resultTicket(page)
-    await expect(ticket.getByText('Hints used: 3/3')).toBeVisible()
+    await expect(ticket.getByText('1 guess, 3 hints')).toBeVisible()
     const share = await copiedResult(page, ticket)
     expect(share).toContain('🟩  1/4 · 💡3')
     expect(share).not.toContain(dailyPlayer.college)
@@ -169,7 +169,7 @@ test.describe('Daily hints', () => {
     await submitGuess(page, WRONG[0])
     await submitGuess(page, dailyPlayer.college)
     const ticket = resultTicket(page)
-    await expect(ticket.getByText('Hints used: 0/3')).toBeVisible()
+    await expect(ticket.getByText('2 guesses, no hints')).toBeVisible()
     const share = await copiedResult(page, ticket)
     expect(share).toMatch(/^WhereDid · \w{3} \d{1,2}\n🟥 🟩 {2}2\/4\n🔥 1 day streak\nhttps?:\/\/\S+$/)
     // The last line links to the game, using the site's own address.

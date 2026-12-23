@@ -57,9 +57,11 @@ fetched directly. The per-IP guess rate limit still caps brute-forcing. The
 Daily result and streak live in the browser, so a player who replays from
 another browser isn't detected either.
 
-`/game/hints/{player_id}?difficulty=` is not token-gated. Asking for an
-easier difficulty returns more hints (up to the mascot and first letter),
-but never the college itself.
+`/game/hints/{player_id}?difficulty=` is not token-gated. `standard`
+(the Daily) and `easy` return three hints, `medium` two and `hard` one. They
+are the colors, conference and mascot. When some of those are missing, spelling
+hints fill in: the first letter, the word and letter counts, then the last
+letter. The college itself is never sent.
 
 ## Removed compatibility paths
 

@@ -6,8 +6,16 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-22 · #88 · Clearer labels on the result bars
+## 2026-12-23 · #94 · A clearer result ticket
 Merge commit: `TBD`
+
+- Game: the Daily result ticket opens with a headline for how you did ("You beat 63% of players", "Everyone solved it today", "You're not the only one"), then the same bars, then a "Your record" box with your streak, best streak and Dailies solved. The repeated counts are gone from the ticket. (#93)
+- Docs: brought back in step with the code. (#86)
+
+**Revert notes:** Frontend and docs only. A revert fully undoes it.
+
+## 2026-12-23 · #88 · Clearer labels on the result bars
+Merge commit: `0b99185`
 
 - Game: the "How everyone did today" rows say "1 guess", "2 guesses" and so on instead of just the number. (#87)
 

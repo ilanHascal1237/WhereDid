@@ -6,9 +6,10 @@ import ResultTicket from './ResultTicket'
 const DIST = { finished: 612, solvedIn: [88, 190, 121, 47], missed: 166 }
 
 describe('HowEveryoneDid', () => {
-  it('shows the standing and a bar per guess count plus Missed', () => {
+  it('shows the headline and a bar per guess count plus Missed', () => {
     const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won guesses={2} maxGuesses={4} />)
-    expect(html).toContain('Better than 54% of 612 players today')
+    expect(html).toContain('You beat 54% of players')
+    expect(html).toContain('612 players have finished today')
     expect(html).toContain('How everyone did today')
     expect(html.match(/<li/g)).toHaveLength(5)
     expect(html).toContain('2 guesses: 31% of players, including you')
@@ -20,24 +21,17 @@ describe('HowEveryoneDid', () => {
     expect(html).toContain(' You</b>')
   })
 
-  it('says how many results the bars cover', () => {
-    const html = (finished: number) =>
-      renderToStaticMarkup(
-        <HowEveryoneDid dist={{ finished, solvedIn: [finished], missed: 0 }} won guesses={1} maxGuesses={4} />
-      )
-    expect(html(1204)).toContain('>1,204 results<')
-    expect(html(1)).toContain('>1 result<')
-  })
-
-  it('has no line above the bars when nobody did better', () => {
-    const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won guesses={1} maxGuesses={4} />)
-    expect(html).not.toContain('everyone-standing')
-    expect(html).toContain('1 guess: 14% of players, including you')
+  it('has no bars for the first player to finish', () => {
+    const html = renderToStaticMarkup(
+      <HowEveryoneDid dist={{ finished: 1, solvedIn: [0, 1], missed: 0 }} won guesses={2} maxGuesses={4} />
+    )
+    expect(html).toContain('You&#x27;re the first to finish')
+    expect(html).not.toContain('<li')
   })
 
   it('marks Missed after a loss', () => {
     const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won={false} guesses={4} maxGuesses={4} />)
-    expect(html).toContain('73% of 612 players solved it today')
+    expect(html).toContain('166 of 612 players missed it today')
     expect(html).toContain('Missed: 27% of players, including you')
   })
 })
@@ -52,9 +46,8 @@ describe('ResultTicket with a distribution', () => {
     player: null,
     trail: ['wrong', 'correct'] as const,
     maxGuesses: 4,
-    difficulty: 'medium' as const,
     date: '2026-12-21',
-    stats: { streak: 1, played: 1, winRate: 100 },
+    stats: { streak: 1, best: 6, won: 18, played: 21 },
   }
 
   it('shows the block for the guesses used', () => {
@@ -66,5 +59,25 @@ describe('ResultTicket with a distribution', () => {
   it('leaves it out without one (the request failed)', () => {
     const html = renderToStaticMarkup(<ResultTicket {...props} trail={[...props.trail]} />)
     expect(html).not.toContain('How everyone did today')
+    expect(html).toContain('Your record')
+  })
+
+  it("shows the player's own record", () => {
+    const html = renderToStaticMarkup(<ResultTicket {...props} trail={[...props.trail]} />)
+    expect(html).toContain('<dt>Streak</dt><dd>1</dd>')
+    expect(html).toContain('<dt>Best streak</dt><dd>6</dd>')
+    expect(html).toContain('<dt>Solved</dt><dd>18 of 21</dd>')
+  })
+
+  it.each([
+    [0, 3, '2 guesses, no hints'],
+    [1, 3, '2 guesses, 1 hint'],
+    [3, 3, '2 guesses, 3 hints'],
+    [0, 0, '2 guesses'],
+  ])('sums up the round (%i of %i hints)', (hintsUsed, hintsTotal, note) => {
+    const html = renderToStaticMarkup(
+      <ResultTicket {...props} trail={[...props.trail]} hintsUsed={hintsUsed} hintsTotal={hintsTotal} />
+    )
+    expect(html).toContain(`>${note}</p>`)
   })
 })

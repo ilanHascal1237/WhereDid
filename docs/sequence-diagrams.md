@@ -56,6 +56,7 @@ sequenceDiagram
     U->>FE: submit guess "Duke"
     FE->>API: POST /game/guess {player_id, guessed_college, difficulty, round_token}
     API->>API: verify round token (HMAC, expiry, player, not over)
+    API->>API: is it a college we know? (cached list)<br/>if not: 422, and the guess isn't counted
     API->>Svc: check_guess(player_id, guess)
     Svc->>DB: find player (college + aliases)
     DB-->>Svc: player
@@ -64,7 +65,7 @@ sequenceDiagram
     API->>API: record guess for analytics, update token<br/>(round over: also record daily_result)
     API-->>FE: 200 {correct: true, roundToken, outcome: "won",<br/>guessesUsed, maxGuesses, player (college + logo)}
     FE->>FE: save GameState, dailyResults + streak to localStorage
-    FE-)API: POST /events {type: daily_finish} (fire and forget)
+    FE-)API: POST /events {type: daily_finish, won, guesses,<br/>streak and win-rate buckets} (fire and forget)
     FE->>API: GET /game/daily-stats (again, now the game is over)
     API-->>FE: 200 {date, players, solved, ..., results}
     FE-->>U: result ticket + college logo + player count +<br/>"How everyone did today" + countdown
@@ -75,7 +76,7 @@ Notes:
 - The response only includes `player` (with the college) once the round is over, won or lost. A wrong guess that leaves guesses remaining returns `outcome: "playing"` and the updated token.
 - If a finished game has no answer (a reload before the final response arrived), `GET /game/reveal/{id}?round_token=...` fetches it; it only works for a finished round's token.
 - `daily_start` and `daily_finish` are sent at most once per date (tracked in `localStorage`).
-- `GET /game/daily-stats` is fetched when the day loads and again when the game ends. The server caches each date's count for 60 s, so a player's own finish shows up once that cache turns over. The line is decorative: it's hidden when the request fails, before anyone has played, or when the server's date differs from the board's. The count shows from the first player. While the board is being played it shows only the count; the solve rate (solved ÷ finished, so players mid-round don't pull it down) appears once the board is finished, on the ticket and the Daily screen. The ticket also shows "How everyone did today" from `results`, against everyone who finished today's Daily: a standing line ("Better than 54% of 612 players today", "Just you so far today" when nobody else has finished, the solve rate after a miss, or no line when nobody did better), then "How everyone did today" with "612 results" beside it and a bar per guess count plus Missed. The cached counts can miss a result that just came in, so the browser adds the player's own when the count at that result hasn't gone up since they were playing (or, on a board already finished when the page loaded, when nobody is counted at it). It's left out when the request fails.
+- `GET /game/daily-stats` is fetched when the day loads and again when the game ends. The server caches each date's count for 60 s, so a player's own finish shows up once that cache turns over. The line is decorative: it's hidden when the request fails, before anyone has played, or when the server's date differs from the board's. The count shows from the first player. While the board is being played it shows only the count; the solve rate (solved ÷ finished, so players mid-round don't pull it down) appears once the board is finished, on the Daily screen. The ticket also shows "How everyone did today" from `results`, against everyone who finished today's Daily: a headline and a smaller line that depend on the result ("You beat 54% of players", "Everyone solved it today", "You're not the only one" or "You're the first to finish"; the full list is in [design-system.md](design-system.md)), then a bar per guess count plus Missed. The first player to finish gets no bars. The cached counts can miss a result that just came in, so the browser adds the player's own when the count at that result hasn't gone up since they were playing (or, on a board already finished when the page loaded, when nobody is counted at it). It's left out when the request fails.
 
 ## Endless / Mascot: one round of the streak loop
 
@@ -113,7 +114,7 @@ sequenceDiagram
     U->>SG: submit guess (or Skip, sent as an empty guess)
     SG->>Page: checkGuess(round, guess)
     Page->>API: POST /game/guess {..., round_token} (or /game/mascot/guess)
-    API->>API: verify round token
+    API->>API: verify round token, then 422 if the guess<br/>names no known college (an empty guess is a skip)
     API->>Svc: check_guess(...)
     Svc->>DB: find player / grouped college, compare normalized forms
     DB-->>Svc: match result
@@ -198,7 +199,7 @@ sequenceDiagram
 
 Notes:
 
-- Indexes (`ensure_indexes` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py)): `players` on `espn_id` (unique, sparse), `league + experience`, `college_espn_id`, `college_mascot`, `source + updated_at`, and `daily_challenges` on `kind + date` (unique). The analytics writer adds its own TTL index on `events`.
+- Indexes (`ensure_indexes` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py)): `players` on `espn_id` (unique, sparse), `league + experience`, `college_espn_id`, `college_mascot`, `source + updated_at`, and `daily_challenges` on `kind + date` (unique). The analytics writer adds its own on `events` (a TTL index on `exp`, and `d + t`), and the trace writer on `traces` (a TTL index on `exp`, and `start`).
 - With `AUTO_SYNC=false` (local dev, tests, e2e), the thread only ensures the indexes, then exits. No ESPN sync runs.
 - Inactive players are kept, not deleted, so past daily challenges still resolve, but they are never picked again.
 - A sync lock means only one sync runs at a time; a second request while one runs is skipped.

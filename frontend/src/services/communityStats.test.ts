@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  describeStanding,
   distributionRows,
   formatCommunityStats,
-  formatStanding,
   parseCommunityStats,
   parseDistribution,
   parseSolvedIn,
@@ -148,63 +148,79 @@ describe('percentOf', () => {
   })
 })
 
-describe('formatStanding', () => {
+describe('describeStanding', () => {
+  const title = (...args: Parameters<typeof describeStanding>) => describeStanding(...args)?.title
+  const detail = (...args: Parameters<typeof describeStanding>) => describeStanding(...args)?.detail
+
   it('counts the finishers who did strictly worse', () => {
     // Solved in 2: worse is 121 + 47 in 3 or 4, plus 166 misses = 334 of 612.
-    expect(formatStanding(DIST, true, 2)).toBe('Better than 54% of 612 players today')
+    expect(describeStanding(DIST, true, 2)).toEqual({
+      title: 'You beat 54% of players',
+      detail: '612 players have finished today',
+    })
   })
 
-  it('does not count ties as worse', () => {
-    expect(formatStanding({ finished: 10, solvedIn: [0, 5, 0, 0], missed: 5 }, true, 2)).toBeNull()
-    expect(formatStanding({ finished: 10, solvedIn: [2, 6, 0, 0], missed: 2 }, true, 2)).toBe(
-      'Better than 20% of 10 players today'
-    )
+  it('says it for the best result too', () => {
+    expect(title(DIST, true, 1)).toBe('You beat 85% of players')
   })
 
-  it('has no line when nobody did better', () => {
-    expect(formatStanding(DIST, true, 1)).toBeNull()
+  it('does not count ties as beaten', () => {
+    expect(title({ finished: 10, solvedIn: [2, 6, 0, 0], missed: 2 }, true, 2)).toBe('You beat 20% of players')
   })
 
-  it('rounds down, and never to 0 when someone did worse', () => {
-    expect(formatStanding({ finished: 1000, solvedIn: [990, 9, 1], missed: 0 }, true, 2)).toBe(
-      'Better than 1% of 1,000 players today'
-    )
+  it('rounds down, and never to 0 or 100', () => {
+    expect(title({ finished: 1000, solvedIn: [990, 9, 1], missed: 0 }, true, 2)).toBe('You beat 1% of players')
     // 998 of 1,000 did worse: 99.8% is shown as 99%.
-    expect(formatStanding({ finished: 1000, solvedIn: [1, 1, 998], missed: 0 }, true, 2)).toBe(
-      'Better than 99% of 1,000 players today'
+    expect(describeStanding({ finished: 1000, solvedIn: [1, 1, 998], missed: 0 }, true, 2)).toEqual({
+      title: 'You beat 99% of players',
+      detail: '1,000 players have finished today',
+    })
+  })
+
+  it('never says 0% when solved but nobody did worse', () => {
+    expect(describeStanding({ finished: 9, solvedIn: [8, 0, 0, 1], missed: 0 }, true, 4)).toEqual({
+      title: 'Everyone solved it today',
+      detail: '8 of 9 players got it in 1 guess',
+    })
+  })
+
+  it('names the commonest result, the fewest guesses on a tie', () => {
+    expect(detail({ finished: 9, solvedIn: [2, 6, 0, 1], missed: 0 }, true, 4)).toBe(
+      '6 of 9 players got it in 2 guesses'
+    )
+    expect(detail({ finished: 5, solvedIn: [0, 2, 2, 1], missed: 0 }, true, 4)).toBe(
+      '2 of 5 players got it in 2 guesses'
     )
   })
 
-  it('shows the solve rate after a miss, since a miss beats nobody', () => {
-    expect(formatStanding(DIST, false, 4)).toBe('73% of 612 players solved it today')
+  it('reads right when everyone tied', () => {
+    expect(detail({ finished: 9, solvedIn: [9], missed: 0 }, true, 1)).toBe('All 9 players got it in 1 guess')
+    expect(detail({ finished: 2, solvedIn: [0, 2], missed: 0 }, true, 2)).toBe('Both players got it in 2 guesses')
   })
 
-  it('shows the solve rate when solved but nobody did worse', () => {
-    expect(formatStanding({ finished: 12, solvedIn: [2, 0, 10], missed: 0 }, true, 3)).toBe(
-      '100% of 12 players solved it today'
-    )
+  it('says how many others missed after a miss', () => {
+    expect(describeStanding(DIST, false, 4)).toEqual({
+      title: "You're not the only one",
+      detail: '166 of 612 players missed it today',
+    })
+  })
+
+  it('does not say "not the only one" to the only one', () => {
+    expect(describeStanding({ finished: 9, solvedIn: [5, 3], missed: 1 }, false, 4)).toEqual({
+      title: 'You missed this one',
+      detail: '8 of 9 players solved it today',
+    })
   })
 
   it('says so when nobody else has finished, instead of comparing you with yourself', () => {
-    expect(formatStanding({ finished: 1, solvedIn: [0, 1], missed: 0 }, true, 2)).toBe('Just you so far today')
-    expect(formatStanding({ finished: 1, solvedIn: [0, 0, 0, 0], missed: 1 }, false, 4)).toBe(
-      'Just you so far today'
-    )
-  })
-
-  it('compares from the second player', () => {
-    expect(formatStanding({ finished: 2, solvedIn: [1], missed: 1 }, true, 1)).toBeNull()
-    expect(formatStanding({ finished: 3, solvedIn: [1, 1], missed: 1 }, true, 2)).toBe(
-      'Better than 33% of 3 players today'
-    )
-    expect(formatStanding({ finished: 2, solvedIn: [1], missed: 1 }, false, 4)).toBe(
-      '50% of 2 players solved it today'
-    )
+    const first = { title: "You're the first to finish", detail: 'Come back later to see how others did' }
+    expect(describeStanding({ finished: 1, solvedIn: [0, 1], missed: 0 }, true, 2)).toEqual(first)
+    expect(describeStanding({ finished: 1, solvedIn: [0, 0, 0, 0], missed: 1 }, false, 4)).toEqual(first)
   })
 
   it('is null for a result that does not fit', () => {
-    expect(formatStanding(DIST, true, 5)).toBeNull()
-    expect(formatStanding(DIST, true, 0)).toBeNull()
+    expect(describeStanding(DIST, true, 5)).toBeNull()
+    expect(describeStanding(DIST, true, 0)).toBeNull()
   })
 })
 
