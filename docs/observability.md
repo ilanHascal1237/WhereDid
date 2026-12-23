@@ -108,17 +108,19 @@ Each document is the trace as the admin API returns it (spans included, about 1-
 | Type | Sent by | Fields |
 | --- | --- | --- |
 | `daily_start` | browser, once per daily | date, league |
-| `daily_finish` | browser, once per daily | date, won, guesses used, league |
+| `daily_finish` | browser, once per daily | date, won, guesses used, league, and four stat buckets (current streak, longest streak, win rate, games played) as bucket indexes, never exact numbers |
 | `endless_end` | browser, end of each run | score, difficulty, league |
 | `mascot_end` | browser, end of each run | score, difficulty |
 | `guess` | server, in `/game/guess` and `/game/mascot/guess` | mode, correct, the wrong answer (if wrong), difficulty (`standard` for the Daily), league, player tier if present |
 | `daily_result` | server, in `/game/guess` when a Daily round ends | date, won, guesses used, difficulty (all from the round token), league |
 
-`/game/guess` serves both Daily and Endless. A guess counts as Daily when the player is one of the last three daily picks.
+`/game/guess` serves both Daily and Endless. The mode, date and difficulty come from the verified round token (`backend/app/analytics/hooks.py`), so an Endless guess on a recent daily player still counts as Endless.
 
 The Daily `daily_start` and `daily_finish` events also feed the one public use of this data: `GET /game/daily-stats` returns how many distinct players started a date's Daily, how many finished and how many won, plus the solve rate (won ÷ finished), shown in the game as "1,204 opened · 1,010 finished · 62% solved". Only those counts leave the server. They're returned from the first player; `DAILY_STATS_MIN_PLAYERS` (default 1) can be raised to null everything but the player count below a minimum. They're cached for 60 s per date and the aggregation has a 3 s `maxTimeMS`. Browsers that block `/events` aren't counted, so the numbers run a little low.
 
 The same response's `results` comes from `daily_result`, which the server writes itself, so it can't be faked from the browser and includes players who block `/events`. It holds `finished`, `solvedIn` (players who solved it in 1, 2, ... guesses, as long as the most guesses anyone used) and `missed`, across every Daily player whatever the round's difficulty, counting only each player's first result of the day, so a replay in another tab adds nothing. It's null below `DAILY_STATS_MIN_PLAYERS` finishers (default 1, so only until someone finishes).
+
+Its `buckets` field counts how many of the day's finishers reported each stat bucket on `daily_finish`, one entry per player, and is null below `DAILY_STATS_MIN_PLAYERS` reporters. It has its own 60 s cache. The Stats tab works out "Top X%" from it in the browser.
 
 Documents use short keys and are about 100-170 bytes each (see `backend/app/analytics/events.py`). `POST /events` accepts only the four browser event types (never `guess` or `daily_result`), validates every field, caps the body at 2 KB, and is rate limited to 30 events a minute (burst of 20) per client. It's sent with `fetch(..., { keepalive: true })` as `text/plain`, so there's no CORS preflight and gameplay never waits on it.
 
@@ -152,7 +154,7 @@ All are optional except `ADMIN_TOKEN`, which is needed to turn on the admin view
 | `ANALYTICS_MAX_EVENTS_PER_CLIENT_PER_DAY` | `500` | Per-client (IPv4 address or IPv6 /64) daily cap, so one client can't use up the daily cap. |
 | `ANALYTICS_MAX_STORED_EVENTS` | `1000000` | When the `events` collection holds this many documents (checked every 10 minutes), new events are dropped until the TTL frees space. Keeps a flood from filling Atlas M0. |
 | `ACCESS_LOG_JSON` | `false` | `true` adds a second JSON access line on stdout (the app already logs one line per request with `client_ip`). Records always go to the admin log buffer. |
-| `GAME_TZ` | `America/New_York` | Time zone for event dates and the daily rollover. The API's config defaults to `America/New_York` (`backend/app/config.py`); the analytics code alone falls back to server local time if it's unset (`backend/app/analytics/events.py`). Production sets it in `render.yaml`. |
+| `GAME_TZ` | `America/New_York` | Time zone for event dates and the daily rollover. Analytics uses the same setting as the game (`backend/app/config.py`). Production sets it in `render.yaml`. |
 | `GIT_SHA` / `RAILWAY_GIT_COMMIT_SHA` / `RENDER_GIT_COMMIT` | unset | Commit shown on the Overview tab. Render and Railway set theirs automatically. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Turns on OpenTelemetry export. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | unset | Auth header for the OTLP endpoint. |
@@ -199,4 +201,4 @@ UptimeRobot's free plan includes 50 monitors at 5-minute intervals. Production u
 - **Add a span:** `from app.observability import span`, then `with span("thing", key=value): ...`. Outside a request it's a no-op unless you pass `root=True`.
 - **Add a server-side event:** build a doc with `app.analytics.events.guess_doc` (or a new builder in that file), then call `app.analytics.store.writer.enqueue(doc, client_id=..., ip=..., user_agent=...)`. Use `app.observability.current_client()` for the identity fields.
 - **Add a client-side event type:** add it to `CLIENT_EVENT_TYPES` and `validate_client_event` in `events.py`, then add a helper in `frontend/src/services/analytics.ts`.
-- **Tests:** `backend/tests/test_observability.py`, `test_admin.py`, `test_analytics.py` and `test_saved_traces.py`. They use an in-memory fake collection with a tiny aggregation evaluator (`tests/obs_helpers.py`), so no Mongo or network is needed.
+- **Tests:** `backend/tests/test_observability.py`, `test_admin.py`, `test_analytics.py`, `test_daily_stats.py`, `test_daily_buckets.py` and `test_saved_traces.py`. They use an in-memory fake collection with a tiny aggregation evaluator (`tests/obs_helpers.py`), so no Mongo or network is needed.

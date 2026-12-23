@@ -56,6 +56,7 @@ sequenceDiagram
     U->>FE: submit guess "Duke"
     FE->>API: POST /game/guess {player_id, guessed_college, difficulty, round_token}
     API->>API: verify round token (HMAC, expiry, player, not over)
+    API->>API: is it a college we know? (cached list)<br/>if not: 422, and the guess isn't counted
     API->>Svc: check_guess(player_id, guess)
     Svc->>DB: find player (college + aliases)
     DB-->>Svc: player
@@ -64,7 +65,7 @@ sequenceDiagram
     API->>API: record guess for analytics, update token<br/>(round over: also record daily_result)
     API-->>FE: 200 {correct: true, roundToken, outcome: "won",<br/>guessesUsed, maxGuesses, player (college + logo)}
     FE->>FE: save GameState, dailyResults + streak to localStorage
-    FE-)API: POST /events {type: daily_finish} (fire and forget)
+    FE-)API: POST /events {type: daily_finish, won, guesses,<br/>streak and win-rate buckets} (fire and forget)
     FE->>API: GET /game/daily-stats (again, now the game is over)
     API-->>FE: 200 {date, players, solved, ..., results}
     FE-->>U: result ticket + college logo + player count +<br/>"How everyone did today" + countdown
@@ -113,7 +114,7 @@ sequenceDiagram
     U->>SG: submit guess (or Skip, sent as an empty guess)
     SG->>Page: checkGuess(round, guess)
     Page->>API: POST /game/guess {..., round_token} (or /game/mascot/guess)
-    API->>API: verify round token
+    API->>API: verify round token, then 422 if the guess<br/>names no known college (an empty guess is a skip)
     API->>Svc: check_guess(...)
     Svc->>DB: find player / grouped college, compare normalized forms
     DB-->>Svc: match result
@@ -198,7 +199,7 @@ sequenceDiagram
 
 Notes:
 
-- Indexes (`ensure_indexes` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py)): `players` on `espn_id` (unique, sparse), `league + experience`, `college_espn_id`, `college_mascot`, `source + updated_at`, and `daily_challenges` on `kind + date` (unique). The analytics writer adds its own TTL index on `events`.
+- Indexes (`ensure_indexes` in [backend/app/db/\_\_init\_\_.py](../backend/app/db/__init__.py)): `players` on `espn_id` (unique, sparse), `league + experience`, `college_espn_id`, `college_mascot`, `source + updated_at`, and `daily_challenges` on `kind + date` (unique). The analytics writer adds its own on `events` (a TTL index on `exp`, and `d + t`), and the trace writer on `traces` (a TTL index on `exp`, and `start`).
 - With `AUTO_SYNC=false` (local dev, tests, e2e), the thread only ensures the indexes, then exits. No ESPN sync runs.
 - Inactive players are kept, not deleted, so past daily challenges still resolve, but they are never picked again.
 - A sync lock means only one sync runs at a time; a second request while one runs is skipped.

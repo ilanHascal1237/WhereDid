@@ -12,14 +12,14 @@ On same-repo PRs into `main`, an AI agent also reviews and fixes the PR, and whe
 
 Playwright drives Chromium against the real app: the built frontend (`vite preview`), the real FastAPI backend and a real MongoDB database, `wheredid_e2e`, loaded with a small fixed dataset. Each test runs twice, in a desktop browser and in a 360×740 phone-sized one with touch emulation.
 
-The suite covers Daily (winning with keyboard autocomplete, losing, repeated guesses, hints, reload and resume, stats, share text), streaks kept in `localStorage` (seeded earlier days, reload and a second tab, a missed day (also with Stats opened from Endless or Mascot before Daily loads), a loss, the midnight rollover (with `page.clock` for the browser and a test-only game date for the API, then guessing on the new day), old save formats, blocked storage), round-token protection of the answer, Endless and Mascot, the offline and "data syncing" error states, the theme toggle, horizontal scroll at 360px, the admin view, the build's `version.json`, and axe accessibility checks.
+The suite covers Daily (winning with keyboard autocomplete, losing, repeated guesses, hints, reload and resume, stats, share text), streaks kept in `localStorage` (seeded earlier days, reload and a second tab, a missed day (also with Stats opened from Endless or Mascot before Daily loads), a loss, the midnight rollover (with `page.clock` for the browser and a test-only game date for the API, then guessing on the new day), old save formats, blocked storage), round-token protection of the answer, Endless and Mascot, the offline and "data syncing" error states, the theme toggle, horizontal scroll at 360px, the admin view, the build's `version.json`, the players-today line, the "Top X%" notes, the solved-in-X block, and axe accessibility checks.
 
 Every test also fails on:
 
 - an uncaught page error or a console error (a test can allow a specific, expected one, like the 403 it provokes on purpose)
 - any request that isn't to the app or the e2e API. Google Fonts is answered locally with an empty stylesheet, and nothing reaches ESPN.
 
-Browser analytics (`POST /events`) are recorded by the test harness instead of being sent. The API rate limits `/events` per IP, and the whole suite shares one IP. Tests can assert on the recorded events.
+Browser analytics (`POST /events`) are recorded by the test harness instead of being sent, except in `community-stats.spec.ts`, which lets its own page's events reach the API. The API rate limits `/events` per IP, and the whole suite shares one IP. Tests can assert on the recorded events.
 
 ### Running locally
 
@@ -35,7 +35,7 @@ npm run test:e2e
 `npm run test:e2e` does the following:
 
 1. Builds the frontend into `frontend/dist-e2e/` with `VITE_API_URL=http://127.0.0.1:8200`. This is a separate folder, so it never overwrites `dist/`.
-2. Starts the API on port 8200 (`AUTO_SYNC=false`, a fixed `ADMIN_TOKEN` and `ROUND_TOKEN_SECRET`, `APP_ENV=development`, guess rate limit off, app-wide rate limits raised to 100,000 a minute) and `vite preview` on port 4273.
+2. Starts the API on port 8200 (`AUTO_SYNC=false`, a fixed `ADMIN_TOKEN` and `ROUND_TOKEN_SECRET`, `APP_ENV=development`, guess rate limit off, app-wide rate limits raised to 100,000 a minute, every trace saved, and the test-only `ALLOW_TEST_GAME_DATE=true` and `TEST_DAILY_STATS_CACHE_SECONDS=0`; the full list is in `frontend/e2e/env.ts`) and `vite preview` on port 4273.
 3. Seeds the database (see below), runs the tests, then stops both servers.
 
 The defaults suit CI. Locally you can override them with these environment variables:
@@ -70,13 +70,13 @@ When you're done, drop the database with `cd backend && DATABASE_NAME=wheredid_e
 
 [`backend/scripts/seed_e2e.py`](../backend/scripts/seed_e2e.py) drops the e2e database, inserts those players, and stores the fixture's `dailyPlayerId` as the Daily pick for yesterday, today and tomorrow in `GAME_TZ`. A run that crosses midnight still knows the answer. Then it creates the indexes. It refuses any database whose name doesn't end in `_e2e`. Playwright's global setup runs it before the tests, and CI also runs it as its own step.
 
+The tests read the same JSON file, so they know the Daily answer, every player's college and every mascot's school. Endless and Mascot rounds are random, so a test reads the player or mascot on screen and looks up the answer. To change the data, edit only `seed.json`.
+
 ### Moving the API's game date (test only)
 
 `page.clock` only moves the browser's clock; the API decides which Daily is today from its own. The e2e API runs with `ALLOW_TEST_GAME_DATE=true` (set in `frontend/e2e/env.ts`), which lets a request send `X-Test-Game-Date: YYYY-MM-DD` and be served as if that were today in `GAME_TZ`: that day's Daily, a round token for it, and `nextResetAt` at the next midnight (see [`backend/app/testclock.py`](../backend/app/testclock.py)). It's per request, so the other tests running in parallel against the same API still see the real date. The rollover test in `streak-persistence.spec.ts` adds the header to its own page's API requests once the browser clock passes midnight.
 
 It must never be on in production, where anyone could send the header and play tomorrow's Daily. The API refuses to start with it when `APP_ENV=production` or on Render or Railway (even with `APP_ENV` set to something else), the middleware refuses to be installed in production, and `backend/tests/test_testclock.py` checks those guards and that `render.yaml` and the Dockerfile never set it.
-
-The tests read the same JSON file, so they know the Daily answer, every player's college and every mascot's school. Endless and Mascot rounds are random, so a test reads the player or mascot on screen and looks up the answer. To change the data, edit only `seed.json`.
 
 ### The "players today" count (test only)
 
