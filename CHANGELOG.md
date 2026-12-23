@@ -6,8 +6,15 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-22 · #85 · Clearer numbers on the result ticket, always 3 Daily hints
+## 2026-12-22 · #88 · Clearer labels on the result bars
 Merge commit: `TBD`
+
+- Game: the "How everyone did today" rows say "1 guess", "2 guesses" and so on instead of just the number. (#87)
+
+**Revert notes:** Frontend wording only. A revert fully undoes it.
+
+## 2026-12-22 · #85 · Clearer numbers on the result ticket, always 3 Daily hints
+Merge commit: `98f2999`
 
 - Game: the result ticket says who its numbers cover: "29 opened · 8 finished · 100% solved", and how many results the "How everyone did today" bars are based on. "Tied for the best result today" is gone. (#83)
 - Game/API: a player whose college has no colors, conference or mascot on record now gets a third Daily hint, the college's last letter. (#84)
