@@ -404,12 +404,12 @@ const GamePage: React.FC<GamePageProps> = ({ onSwitchMode }) => {
           date={gameState.date}
           hintsUsed={hintsRevealedOf(gameState)}
           hintsTotal={gameState.hints.length}
-          community={communityLine}
           distribution={distribution}
           stats={{
             streak: dailyStats.current,
+            best: dailyStats.best,
+            won: dailyStats.won,
             played: dailyStats.played,
-            winRate: dailyStats.winRate,
           }}
           focusOnMount={justFinished}
           resetAt={reset.at}

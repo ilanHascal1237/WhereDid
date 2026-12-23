@@ -6,9 +6,10 @@
 // null until someone finishes, and only shown once this player has played, so
 // it can't hint at how hard the day is beforehand.
 //
-// results is how all of today's Daily players did ("solved in X"). The server sends the counts and the browser works out this player's
-// standing itself, so looking at it never sends their result anywhere. It's
-// only shown on the result ticket, once the player has finished.
+// results is how all of today's Daily players did ("solved in X"). The server sends the counts
+// and the browser works out this player's standing itself, so looking at it
+// never sends their result anywhere. It's only shown on the result ticket,
+// once the player has finished.
 
 /**
  * How today's Daily players did, from the server's own record of each
@@ -118,32 +119,57 @@ export function withOwnResult(
   return { finished: finished + 1, solvedIn: padded, missed: won ? missed : missed + 1 }
 }
 
+/** The result ticket's headline and the smaller line under it. */
+export interface Standing {
+  title: string
+  detail: string
+}
+
+const guessCount = (n: number) => `${n} ${n === 1 ? 'guess' : 'guesses'}`
+
 /**
- * "Better than 64% of 612 players today", for this player's result
- * (`guesses` used, `won` or not) against everyone who finished today's
- * Daily. "Better than" counts the finishers whose result was strictly
- * worse: more guesses, or a miss. A miss is worse than any solve.
+ * How this player's result (`guesses` used, `won` or not) sits among
+ * everyone who finished today's Daily.
  *
- * - Nobody else has finished: "Just you so far today".
- * - Nobody did better: null, so no line (the bars already show it).
- * - Solved, but nobody did worse, or missed: today's solve rate instead of
- *   a 0%.
+ * - Nobody else has finished: "You're the first to finish".
+ * - Solved, and someone did strictly worse (more guesses, or a miss):
+ *   "You beat 63% of players".
+ * - Solved, but nobody did worse: a 0% would be a put-down, and it means
+ *   nobody missed, so "Everyone solved it today" with the commonest result.
+ * - Missed: how many others did too, or how many solved it.
  * - Null when the result doesn't fit the distribution.
  */
-export function formatStanding(dist: Distribution, won: boolean, guesses: number): string | null {
-  if (dist.finished === 1) return 'Just you so far today'
+export function describeStanding(dist: Distribution, won: boolean, guesses: number): Standing | null {
+  if (dist.finished === 1) {
+    return { title: "You're the first to finish", detail: 'Come back later to see how others did' }
+  }
   const finished = dist.finished.toLocaleString('en-US')
-  const solved = dist.finished - dist.missed
-  const rateLine = `${percentOf(solved, dist.finished)}% of ${finished} players solved it today`
-  if (!won) return rateLine
+  if (!won) {
+    if (dist.missed > 1) {
+      return {
+        title: "You're not the only one",
+        detail: `${dist.missed.toLocaleString('en-US')} of ${finished} players missed it today`,
+      }
+    }
+    const solved = (dist.finished - dist.missed).toLocaleString('en-US')
+    return { title: 'You missed this one', detail: `${solved} of ${finished} players solved it today` }
+  }
   if (!Number.isInteger(guesses) || guesses < 1 || guesses > dist.solvedIn.length) return null
-  const better = dist.solvedIn.slice(0, guesses - 1).reduce((a, b) => a + b, 0)
-  if (better === 0) return null
   const worse = dist.solvedIn.slice(guesses).reduce((a, b) => a + b, 0) + dist.missed
-  if (worse === 0) return rateLine
-  // Floor, not round: "better than" should never overstate.
-  const pct = Math.max(1, Math.min(99, Math.floor((worse * 100) / dist.finished)))
-  return `Better than ${pct}% of ${finished} players today`
+  if (worse > 0) {
+    // Floor, not round: "You beat" should never overstate.
+    const pct = Math.max(1, Math.min(99, Math.floor((worse * 100) / dist.finished)))
+    return { title: `You beat ${pct}% of players`, detail: `${finished} players have finished today` }
+  }
+  const most = Math.max(...dist.solvedIn)
+  const inGuesses = guessCount(dist.solvedIn.indexOf(most) + 1)
+  const who =
+    most < dist.finished
+      ? `${most.toLocaleString('en-US')} of ${finished} players`
+      : dist.finished === 2
+        ? 'Both players'
+        : `All ${finished} players`
+  return { title: 'Everyone solved it today', detail: `${who} got it in ${inGuesses}` }
 }
 
 export interface DistributionRow {
@@ -168,7 +194,7 @@ export function distributionRows(
 ): DistributionRow[] {
   const length = Math.max(dist.solvedIn.length, maxGuesses)
   const rows = Array.from({ length }, (_, i) => ({
-    label: `${i + 1} ${i === 0 ? 'guess' : 'guesses'}`,
+    label: guessCount(i + 1),
     n: dist.solvedIn[i] ?? 0,
     isYou: won && guesses === i + 1,
   }))
