@@ -63,17 +63,22 @@
   font-size: var(--text-3xl);
   letter-spacing: var(--tracking-tight);
   text-shadow: var(--shadow-title);
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
-.app-header h1::after {
-  content: '';
-  display: block;
-  width: var(--space-8);
-  height: var(--space-1);
-  margin: var(--space-3) auto 0;
-  background: var(--accent);
-  border-radius: var(--radius-pill);
+.logo-mark {
+  flex: none;
+  width: var(--logo-mark-size);
+  height: var(--logo-mark-size);
+}
+.logo-mark-pin {
+  fill: currentColor;
+}
+.logo-mark-cap {
+  fill: var(--accent);
 }
 
 .header-actions {
@@ -233,10 +238,6 @@
     font-size: var(--text-2xl);
   }
 
-  .app-header h1::after {
-    margin-top: var(--space-2);
-  }
-
   .icon-button {
     width: var(--control-sm);
     height: var(--control-sm);
@@ -265,6 +266,8 @@
     gap: var(--space-2);
   }
   .app-header h1 {
+    --logo-mark-size: 1em;
+    gap: var(--space-1);
     font-size: var(--text-2xl-sm);
   }
   .icon-button {

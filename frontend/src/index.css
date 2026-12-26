@@ -196,6 +196,7 @@
   --dialog-width: 520px;
   --dialog-max-h: 760px;
   --logo-size: 72px;
+  --logo-mark-size: 1.2em; /* scales with the wordmark */
   --trail-size: 30px;
   --notch-size: 20px;
   --notch-color: var(--field);

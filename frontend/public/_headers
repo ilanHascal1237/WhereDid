@@ -13,9 +13,9 @@
 # - style-src / font-src: Google Fonts (stylesheet from fonts.googleapis.com,
 #   font files from fonts.gstatic.com).
 # - img-src: ESPN's CDN for headshots and college logos (a.espncdn.com, the
-#   only host in the synced data) and data: for the inline SVG favicon.
+#   only host in the synced data). The favicon is a file, so no data: here.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-Y3a9DWCkhKhjVC/1OeV6gFQtCCF0BPSS4GYlLr/mcmg='; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://a.espncdn.com; connect-src 'self' https://wheredid-api.onrender.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-Y3a9DWCkhKhjVC/1OeV6gFQtCCF0BPSS4GYlLr/mcmg='; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://a.espncdn.com; connect-src 'self' https://wheredid-api.onrender.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
