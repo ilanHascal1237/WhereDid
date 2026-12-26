@@ -258,6 +258,7 @@ This assumes a domain such as `wheredid.app` that you add to Cloudflare as a zon
 4. **[YOU]** Update the configuration:
    - In `render.yaml`, add `https://wheredid.app` to `FRONTEND_URL` (keeping the existing origins) and push.
    - In `frontend/public/_headers`, add `https://api.wheredid.app` to `connect-src` and push.
+   - In `frontend/index.html`, change the `og:url` and `og:image` addresses to `https://wheredid.app` and push, so shared links preview from the new domain.
    - In Cloudflare Pages, set `VITE_API_URL` to `https://api.wheredid.app`, then **Retry deployment** so the new value gets built in.
 5. Run the smoke test again (step 8) against the custom domain.
 

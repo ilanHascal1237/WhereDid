@@ -50,7 +50,7 @@ _Last updated: 2026-12-21._
 - [ ] **Cover what e2e can't reach yet:**
   - the copy-result fallback textarea (when the clipboard is blocked)
   - a real 503 from an empty database (currently mocked)
-- [ ] **Retake the README screenshots.** The Daily ones in `images/` still show the difficulty picker it no longer has (`npm run screenshots`, which needs ESPN).
+- [ ] **Retake the README screenshots.** The Daily ones in `images/` still show the difficulty picker it no longer has, and all of them show the header before the logo (`npm run screenshots`, which needs ESPN).
 - [ ] **Native share sheet on phones.** The Daily share text now ends with the site link. On touch devices, "Copy result" could call `navigator.share` to open the phone's share sheet (Messages, WhatsApp…), keeping the clipboard copy on desktop and as the fallback.
 - [ ] **"Close" guesses.** Return `close: true` from `/game/guess` when the wrong school is in the right conference. The UI already shows it in gold and in the share text.
 - [ ] **Consider making `Claude review` a required check** (not the `AI tests / ...` checks, which only run when code changed). It has run on release PRs #38, #40, #49, #55 and #60 without false alarms. The cost review is done (2026-12-18): about $0.15–0.25 per release, far under the caps; the test agent runs on Haiku 5.5 since release #60, and the review stays on Sonnet (see `docs/ci-agents.md`, "Cost").
