@@ -57,7 +57,11 @@ flowchart LR
 
 ### Admin tabs
 
-- **Overview:** health (DB ping, uptime, version and commit, memory, players per league, last ESPN sync), current traffic, sparklines, and pipeline status.
+- **Overview:** opens with one line that says everything is working, or lists what to look at: the database is down, more than 1% of requests failed in the last hour, errors in the logs, a failed or overdue (over 8 days old) ESPN sync, lost analytics events or full analytics storage, or an OpenTelemetry export error. Below that:
+  - today's active players, finished Dailies, and Endless and Mascot runs, each next to the average of the 7 days before
+  - active players over 14 days, and today's Daily results by number of guesses
+  - requests and average response time over the last hour or 24 hours. These start over with the server, so the time before a restart is left blank and the restart is marked.
+  - **Server details** (closed by default): version and commit, memory, players per league, analytics and OpenTelemetry status, and buffer sizes.
 - **Players & games:** daily active players, games per mode, daily win rate, guess distribution, hardest dailies (with the most common wrong answers), most common wrong guesses, Endless and Mascot score distributions, and player tier mix when players have a `tier` field.
 - **Requests:** a per-route table with request count, requests per minute, 5xx/4xx counts, p50/p95/p99, and when the route was last hit.
 - **Logs:** a live tail that polls every 3 s, with a level filter and search. Click a line for its details and a link to its trace.
@@ -87,7 +91,7 @@ Every finished trace still goes to the in-memory buffer. A trace is also saved t
 - **slow:** `duration_ms` at or above `TRACE_PERSIST_SLOW_MS` (default 500)
 - **job:** a background job such as the ESPN sync
 
-Normal fast requests are not saved. Saving works like the event writer: requests only add to a bounded queue (500), and a thread inserts batches every 5 seconds. A full queue, the hourly cap, the storage cap or a Mongo outage drops traces (counted on the Overview tab as `saved_traces`) and never slows or fails a request. The writer's own inserts are not traced.
+Normal fast requests are not saved. Saving works like the event writer: requests only add to a bounded queue (500), and a thread inserts batches every 5 seconds. A full queue, the hourly cap, the storage cap or a Mongo outage drops traces (counted as `saved_traces` in `/admin/overview`) and never slows or fails a request. The writer's own inserts are not traced.
 
 Each document is the trace as the admin API returns it (spans included, about 1-2 KB), with `_id` = `trace_id`, `reason`, `is_error` and `exp`. A TTL index on `exp` deletes it after `TRACE_PERSIST_TTL_DAYS`. The caps keep this to roughly 40 MB of Atlas M0's 512 MB.
 

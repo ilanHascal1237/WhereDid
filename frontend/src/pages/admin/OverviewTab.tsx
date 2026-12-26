@@ -1,44 +1,9 @@
 import React, { useState } from 'react'
-import { Analytics, Overview, SeriesPoint, adminGet } from './adminApi'
+import { Analytics, DayRow, Overview, adminGet } from './adminApi'
 import type { TabProps } from './AdminPage'
 import { BarChart, HBarList, LineChart } from './charts'
-import { fmtAgo, fmtDuration, fmtMs, fmtNum, fmtPct, fmtTime, usePolling } from './hooks'
-
-const DAY_S = 86400
-// The server re-syncs rosters once they're 7 days old and checks every 6 h
-// (SYNC_MAX_AGE in backend/app/services/espn.py), so 8 days means it's stuck.
-const SYNC_EVERY_S = 7 * DAY_S
-const SYNC_OVERDUE_S = 8 * DAY_S
-
-const hhmm = (t: number) => fmtTime(t).slice(0, 5)
-const fmtAvg = (v: number) => (v < 10 ? String(Math.round(v * 10) / 10) : fmtNum(Math.round(v)))
-const plural = (n: number, one: string) => `${fmtNum(n)} ${one}${n === 1 ? '' : 's'}`
-
-const findProblems = (o: Overview, syncAge: number | null) => {
-  const out: string[] = []
-  if (!o.db.ok) out.push(`Database: ${o.db.error ?? 'not answering'}`)
-  if (o.requests.last_1h.error_rate > 0.01) out.push(`${fmtPct(o.requests.last_1h.error_rate)} of requests failed in the last hour`)
-  if (o.recent_errors) out.push(`${plural(o.recent_errors, 'error')} in the logs`)
-  if (o.espn.last_run && !o.espn.last_run.ok) out.push('The last ESPN roster sync failed')
-  else if (syncAge !== null && syncAge > SYNC_OVERDUE_S) out.push('The weekly ESPN roster sync is overdue')
-  if (o.analytics.failed || o.analytics.dropped)
-    out.push(`${plural(o.analytics.failed + o.analytics.dropped, 'analytics event')} lost, so player numbers may be low`)
-  if (o.otel.error) out.push(`OpenTelemetry export: ${o.otel.error}`)
-  return out
-}
-
-/** Buckets from before the server started hold no data, which isn't the same as zero. */
-const sinceStart = (points: SeriesPoint[], startedAt: number) => {
-  const step = points.length > 1 ? points[1].t - points[0].t : 60
-  const first = points.findIndex((p) => p.t + step > startedAt)
-  const pick = (get: (p: SeriesPoint) => number | null) => points.map((p, i) => (first < 0 || i < first ? null : get(p)))
-  return {
-    labels: points.map((p) => hhmm(p.t)),
-    requests: pick((p) => p.requests),
-    latency: pick((p) => p.avg_ms),
-    marker: first > 0 ? { index: first, label: `Restarted ${hhmm(startedAt)}` } : undefined,
-  }
-}
+import { fmtAgo, fmtDuration, fmtMs, fmtNum, fmtPct, usePolling } from './hooks'
+import { findProblems, fmtAvg, hhmm, plural, rosterSync, sinceStart, weekAverage } from './overviewData'
 
 const Tile: React.FC<{ label: string; value: string; note?: string }> = ({ label, value, note }) => (
   <div className="admin-stat">
@@ -58,16 +23,16 @@ const OverviewTab: React.FC<TabProps> = ({ token, onAuthError, openTrace, openLo
   if (ov.error && !ov.data) return <p className="admin-error">{ov.error}</p>
   const o = ov.data as Overview
 
-  const synced = o.espn.last_synced_at ? Date.parse(o.espn.last_synced_at) / 1000 : null
-  const syncAge = synced === null ? null : o.now - synced
-  const problems = findProblems(o, syncAge)
+  const sync = rosterSync(o)
+  const problems = findProblems(o)
   const lastRun = o.espn.last_run
 
   const days = an.data?.days ?? []
   const today = days[days.length - 1]
-  const week = days.slice(-8, -1)
-  const weekAvg = (get: (d: (typeof days)[number]) => number) =>
-    week.length ? `7-day average ${fmtAvg(week.reduce((s, d) => s + get(d), 0) / week.length)}` : undefined
+  const weekNote = (get: (d: DayRow) => number) => {
+    const avg = weekAverage(days, get)
+    return avg === null ? undefined : `7-day average ${fmtAvg(avg)}`
+  }
 
   const dist = Object.entries(td.data?.guess_distribution ?? {})
   const distTotal = dist.reduce((s, [, n]) => s + n, 0)
@@ -129,16 +94,14 @@ const OverviewTab: React.FC<TabProps> = ({ token, onAuthError, openTrace, openLo
           <div>
             <dt>ESPN rosters</dt>
             <dd>
-              {synced === null ? '—' : `Synced ${fmtAgo(synced)}`}
+              {sync.at === null ? '—' : `Synced ${fmtAgo(sync.at)}`}
               <small>
                 {lastRun ? (
                   <button type="button" className="admin-link" onClick={() => openTrace(lastRun.trace_id)}>
                     {lastRun.ok ? 'last run ok' : 'last run failed'}
                   </button>
-                ) : syncAge !== null && syncAge < SYNC_EVERY_S ? (
-                  `weekly, next in ${plural(Math.ceil((SYNC_EVERY_S - syncAge) / DAY_S), 'day')}`
                 ) : (
-                  'weekly, due now'
+                  sync.next
                 )}
               </small>
             </dd>
@@ -150,10 +113,10 @@ const OverviewTab: React.FC<TabProps> = ({ token, onAuthError, openTrace, openLo
         <h2>Today so far</h2>
         {an.error && <p className="admin-error">{an.error}</p>}
         <div className="admin-stats ov-today">
-          <Tile label="Active players" value={fmtNum(today?.active)} note={weekAvg((d) => d.active)} />
-          <Tile label="Dailies finished" value={fmtNum(today?.daily_finishes)} note={weekAvg((d) => d.daily_finishes)} />
-          <Tile label="Endless runs" value={fmtNum(today?.plays.endless)} note={weekAvg((d) => d.plays.endless)} />
-          <Tile label="Mascot runs" value={fmtNum(today?.plays.mascot)} note={weekAvg((d) => d.plays.mascot)} />
+          <Tile label="Active players" value={fmtNum(today?.active)} note={weekNote((d) => d.active)} />
+          <Tile label="Dailies finished" value={fmtNum(today?.daily_finishes)} note={weekNote((d) => d.daily_finishes)} />
+          <Tile label="Endless runs" value={fmtNum(today?.plays.endless)} note={weekNote((d) => d.plays.endless)} />
+          <Tile label="Mascot runs" value={fmtNum(today?.plays.mascot)} note={weekNote((d) => d.plays.mascot)} />
         </div>
         <div className="admin-grid-2 ov-charts">
           <div>

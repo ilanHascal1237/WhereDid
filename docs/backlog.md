@@ -31,7 +31,6 @@ _Last updated: 2026-12-26._
   - Endless and Mascot work, and so does a phone
 
   Record the results here.
-- [ ] **Watch the first weekly ESPN sync** in the admin view (around Monday 2026-12-22). (The first daily rollover worked: the API served the Dec 17 Daily after midnight Eastern, checked 2026-12-17.)
 
 ## P1: soon (security hardening and reliability)
 

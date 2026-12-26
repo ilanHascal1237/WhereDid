@@ -137,7 +137,7 @@ All testing was local: a separate API on port 8100 with `APP_ENV=production` set
   - A per-client daily cap (500 events).
   - A lower global cap (50,000 a day).
   - A stored-events ceiling (1,000,000 documents, checked every 10 minutes). Above it, new events are dropped until the TTL frees space.
-  - The admin Overview shows `storage_full` and the drop counts.
+  - The admin Overview warns when storage is full or events were dropped, and lists the drop count under Server details.
 - *Tests:* `TestAnalyticsFloodGuards`.
 
 **M3. No app-wide rate limit; expensive routes were unbounded.**
@@ -292,9 +292,9 @@ Rotate a secret right away if it was ever pasted into a chat, an issue, a log or
 Open `https://wheredid.pages.dev/#admin`:
 
 - **Overview:**
-  - Request rate and error sparklines jump.
-  - `memory_rss_mb` climbs toward 512.
-  - Under analytics, `dropped` is growing or `storage_full` is true (someone is flooding events).
+  - The status line at the top lists failed requests or log errors, or the requests chart jumps.
+  - Under Server details, memory climbs toward 512 MB.
+  - The status line says analytics events were lost or storage is full (someone is flooding events).
 - **Requests:** a route's `4xx` count rising fast. Rate-limit rejections are 429s, so a jump on `/game/endless/next`, `/game/guess` or `/events` is a client being throttled. Admin routes aren't counted here.
 - **Logs:** search for `/admin` to see admin attempts. A run of `401`s followed by `429`s is someone guessing the token. Search for `429`, `413` or `408` for floods. Each `wheredid` request line carries `client_ip`, so a single address or /64 dominating is a bot. The same lines are in Render > **Logs**.
 - **Elsewhere:**

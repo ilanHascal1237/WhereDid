@@ -138,7 +138,7 @@ export interface Overview {
   requests: { last_5m: Totals; last_1h: Totals; series_60m: SeriesPoint[]; series_24h: SeriesPoint[] }
   buffers: Record<string, { size: number; capacity: number }>
   recent_errors: number
-  analytics: { written: number; dropped: number; failed: number; pending: number; enabled: boolean; last_error: string | null }
+  analytics: { written: number; dropped: number; failed: number; pending: number; enabled: boolean; last_error: string | null; storage_full: boolean }
   otel: { configured: boolean; enabled: boolean; error: string | null; exported: number }
 }
 
