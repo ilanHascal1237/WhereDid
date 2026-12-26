@@ -1,16 +1,12 @@
-import React from 'react'
-import { Analytics, Overview, adminGet } from './adminApi'
+import React, { useState } from 'react'
+import { Analytics, DayRow, Overview, adminGet } from './adminApi'
 import type { TabProps } from './AdminPage'
-import { Sparkline } from './charts'
-import { fmtAgo, fmtDuration, fmtMs, fmtNum, fmtPct, fmtTime, usePolling } from './hooks'
+import { BarChart, HBarList, LineChart } from './charts'
+import { fmtAgo, fmtDuration, fmtMs, fmtNum, fmtPct, usePolling } from './hooks'
+import { findProblems, fmtAvg, hhmm, plural, rosterSync, sinceStart, weekAverage } from './overviewData'
 
-const Stat: React.FC<{ label: string; value: React.ReactNode; note?: React.ReactNode; tone?: 'good' | 'bad' }> = ({
-  label,
-  value,
-  note,
-  tone,
-}) => (
-  <div className={`admin-stat ${tone ? `tone-${tone}` : ''}`}>
+const Tile: React.FC<{ label: string; value: string; note?: string }> = ({ label, value, note }) => (
+  <div className="admin-stat">
     <span className="admin-stat-label">{label}</span>
     <span className="admin-stat-value">{value}</span>
     {note && <span className="admin-stat-note">{note}</span>}
@@ -18,137 +14,207 @@ const Stat: React.FC<{ label: string; value: React.ReactNode; note?: React.React
 )
 
 const OverviewTab: React.FC<TabProps> = ({ token, onAuthError, openTrace, openLogs }) => {
+  const [span, setSpan] = useState<'1h' | '24h'>('1h')
   const ov = usePolling(() => adminGet<Overview>('/overview', token), [token], 15000, onAuthError)
-  const an = usePolling(() => adminGet<Analytics>('/analytics', token), [token], 120000, onAuthError)
+  const an = usePolling(() => adminGet<Analytics>('/analytics', token, { days: 14 }), [token], 120000, onAuthError)
+  const td = usePolling(() => adminGet<Analytics>('/analytics', token, { days: 1 }), [token], 120000, onAuthError)
 
   if (ov.loading && !ov.data) return <p className="admin-empty">Loading…</p>
   if (ov.error && !ov.data) return <p className="admin-error">{ov.error}</p>
   const o = ov.data as Overview
-  const days = an.data?.days.slice(-14) ?? []
-  const today = days[days.length - 1]
-  const s60 = o.requests.series_60m
-  const s24 = o.requests.series_24h
+
+  const sync = rosterSync(o)
+  const problems = findProblems(o)
   const lastRun = o.espn.last_run
+
+  const days = an.data?.days ?? []
+  const today = days[days.length - 1]
+  const weekNote = (get: (d: DayRow) => number) => {
+    const avg = weekAverage(days, get)
+    return avg === null ? undefined : `7-day average ${fmtAvg(avg)}`
+  }
+
+  const dist = Object.entries(td.data?.guess_distribution ?? {})
+  const distTotal = dist.reduce((s, [, n]) => s + n, 0)
+  const traffic = sinceStart(span === '1h' ? o.requests.series_60m : o.requests.series_24h, o.started_at)
+  const bucket = span === '1h' ? 'per minute' : 'per 30 min'
 
   return (
     <div className="admin-stack">
       {ov.error && <p className="admin-error">Refresh failed: {ov.error}</p>}
-      <section className="admin-card">
-        <h2>Health</h2>
-        <div className="admin-stats">
-          <Stat
-            label="Status"
-            value={o.status === 'ok' ? '● Healthy' : '▲ Degraded'}
-            tone={o.status === 'ok' ? 'good' : 'bad'}
-            note={o.db.ok ? `DB ping ${fmtMs(o.db.latency_ms)}` : `DB: ${o.db.error}`}
-          />
-          <Stat label="Uptime" value={fmtDuration(o.uptime_s)} note={`since ${fmtTime(o.started_at)}`} />
-          <Stat
-            label="Version"
-            value={o.version}
-            note={o.commit ? <code>{o.commit.slice(0, 7)}</code> : 'commit unknown'}
-          />
-          <Stat label="Memory" value={o.memory_rss_mb ? `${o.memory_rss_mb} MB` : '—'} note={`Python ${o.python}`} />
-          <Stat
-            label="Players in DB"
-            value={fmtNum(o.espn.total_players)}
-            note={
-              o.espn.players
-                ? Object.entries(o.espn.players)
-                    .map(([k, v]) => `${k} ${v}`)
-                    .join(' · ')
-                : o.espn.error
-            }
-          />
-          <Stat
-            label="Last ESPN sync"
-            value={o.espn.last_synced_at ? fmtAgo(Date.parse(o.espn.last_synced_at) / 1000) : '—'}
-            tone={lastRun && !lastRun.ok ? 'bad' : undefined}
-            note={
-              lastRun ? (
-                <button type="button" className="admin-link" onClick={() => openTrace(lastRun.trace_id)}>
-                  {lastRun.ok ? 'last run ok' : 'last run failed'} · {fmtMs(lastRun.duration_ms)}
-                </button>
-              ) : (
-                'no sync since restart'
-              )
-            }
-          />
-        </div>
+      <section className={`admin-card ov-status ${problems.length ? 'is-bad' : ''}`}>
+        <h2>
+          <span aria-hidden="true">{problems.length ? '▲' : '●'}</span>{' '}
+          {problems.length ? `${plural(problems.length, 'thing')} to look at` : 'Everything is working'}
+        </h2>
+        {problems.length > 0 && (
+          <ul className="ov-problems">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        )}
+        <dl className="ov-facts">
+          <div>
+            <dt>Database</dt>
+            <dd>
+              {o.db.ok ? 'Connected' : 'Down'}
+              {o.db.ok && <small>answers in {fmtMs(o.db.latency_ms)}</small>}
+            </dd>
+          </div>
+          <div>
+            <dt>Failed requests</dt>
+            <dd>
+              {fmtPct(o.requests.last_1h.error_rate)}
+              <small>last hour</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Errors in logs</dt>
+            <dd>
+              {fmtNum(o.recent_errors)}
+              <small>
+                {o.recent_errors ? (
+                  <button type="button" className="admin-link" onClick={() => openLogs({ level: 'ERROR' })}>
+                    view errors
+                  </button>
+                ) : (
+                  'since restart'
+                )}
+              </small>
+            </dd>
+          </div>
+          <div>
+            <dt>Server up for</dt>
+            <dd>
+              {fmtDuration(o.uptime_s)}
+              <small>since {hhmm(o.started_at)}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>ESPN rosters</dt>
+            <dd>
+              {sync.at === null ? '—' : `Synced ${fmtAgo(sync.at)}`}
+              <small>
+                {lastRun ? (
+                  <button type="button" className="admin-link" onClick={() => openTrace(lastRun.trace_id)}>
+                    {lastRun.ok ? 'last run ok' : 'last run failed'}
+                  </button>
+                ) : (
+                  sync.next
+                )}
+              </small>
+            </dd>
+          </div>
+        </dl>
       </section>
 
       <section className="admin-card">
-        <h2>Right now</h2>
-        <div className="admin-stats">
-          <Stat label="Requests (5 min)" value={fmtNum(o.requests.last_5m.requests)} />
-          <Stat
-            label="5xx rate (1 h)"
-            value={fmtPct(o.requests.last_1h.error_rate)}
-            tone={o.requests.last_1h.error_rate > 0.01 ? 'bad' : undefined}
-          />
-          <Stat label="p95 latency (1 h)" value={fmtMs(o.requests.last_1h.latency_ms.p95)} />
-          <Stat
-            label="Errors in log buffer"
-            value={fmtNum(o.recent_errors)}
-            tone={o.recent_errors ? 'bad' : undefined}
-            note={
-              <button type="button" className="admin-link" onClick={() => openLogs({ level: 'ERROR' })}>
-                view errors
-              </button>
-            }
-          />
-          <Stat label="Active players today" value={today ? fmtNum(today.active) : '—'} />
-          <Stat
-            label="Dailies finished today"
-            value={today ? fmtNum(today.daily_finishes) : '—'}
-            note={today?.win_rate !== null && today ? `${fmtPct(today.win_rate, 0)} won` : undefined}
-          />
+        <h2>Today so far</h2>
+        {an.error && <p className="admin-error">{an.error}</p>}
+        <div className="admin-stats ov-today">
+          <Tile label="Active players" value={fmtNum(today?.active)} note={weekNote((d) => d.active)} />
+          <Tile label="Dailies finished" value={fmtNum(today?.daily_finishes)} note={weekNote((d) => d.daily_finishes)} />
+          <Tile label="Endless runs" value={fmtNum(today?.plays.endless)} note={weekNote((d) => d.plays.endless)} />
+          <Tile label="Mascot runs" value={fmtNum(today?.plays.mascot)} note={weekNote((d) => d.plays.mascot)} />
         </div>
-      </section>
-
-      <section className="admin-card admin-grid-2">
-        <div>
-          <h3>Requests per minute · last hour</h3>
-          <Sparkline
-            label="Requests per minute over the last hour"
-            values={s60.map((p) => p.requests)}
-            labels={s60.map((p) => fmtTime(p.t))}
-          />
-        </div>
-        <div>
-          <h3>Avg latency · last hour</h3>
-          <Sparkline
-            label="Average latency per minute over the last hour"
-            values={s60.map((p) => p.avg_ms)}
-            labels={s60.map((p) => fmtTime(p.t))}
-            format={(v) => fmtMs(v)}
-          />
-        </div>
-        <div>
-          <h3>Requests per 30 min · last 24 h</h3>
-          <Sparkline
-            label="Requests per 30 minutes over the last day"
-            values={s24.map((p) => p.requests)}
-            labels={s24.map((p) => fmtTime(p.t))}
-          />
-        </div>
-        <div>
-          <h3>Active players · last 14 days</h3>
-          {an.error ? (
-            <p className="admin-error">{an.error}</p>
-          ) : (
-            <Sparkline
+        <div className="admin-grid-2 ov-charts">
+          <div>
+            <h3>Active players · last 14 days</h3>
+            <BarChart
               label="Daily active players over the last 14 days"
-              values={days.map((d) => d.active)}
-              labels={days.map((d) => d.date)}
+              data={days.map((d, i) => ({ label: i === days.length - 1 ? 'Today' : d.date.slice(5), value: d.active }))}
+              highlight={days.length - 1}
             />
-          )}
+          </div>
+          <div>
+            <h3>
+              Today's Daily{today && today.win_rate !== null ? <small> · {fmtPct(today.win_rate, 0)} won</small> : null}
+            </h3>
+            {td.error ? (
+              <p className="admin-error">{td.error}</p>
+            ) : (
+              <HBarList
+                empty="Nobody has finished today's Daily yet"
+                rows={
+                  distTotal
+                    ? dist.map(([k, n]) => ({
+                        label: k === 'X' ? 'Lost' : `${k} ${k === '1' ? 'guess' : 'guesses'}`,
+                        value: n,
+                        note: fmtPct(n / distTotal, 0),
+                        color: k === 'X' ? 'var(--brick)' : undefined,
+                      }))
+                    : []
+                }
+              />
+            )}
+          </div>
         </div>
       </section>
 
       <section className="admin-card">
-        <h2>Pipelines</h2>
+        <div className="admin-card-head">
+          <h2>Server traffic</h2>
+          <div className="admin-seg admin-seg-sm" role="group" aria-label="Time range">
+            {(['1h', '24h'] as const).map((s) => (
+              <button key={s} type="button" className={span === s ? 'active' : ''} aria-pressed={span === s} onClick={() => setSpan(s)}>
+                {s === '1h' ? 'Last hour' : 'Last 24 h'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="admin-grid-2">
+          <div>
+            <h3>
+              Requests {bucket} <small>· {fmtNum(o.requests.last_5m.requests)} in the last 5 min</small>
+            </h3>
+            <LineChart
+              label={`Requests ${bucket}`}
+              labels={traffic.labels}
+              marker={traffic.marker}
+              height={150}
+              series={[{ name: 'Requests', color: 'var(--gold)', values: traffic.requests }]}
+            />
+          </div>
+          <div>
+            <h3>
+              Average response time <small>· 95% under {fmtMs(o.requests.last_1h.latency_ms.p95)} in the last hour</small>
+            </h3>
+            <LineChart
+              label="Average response time"
+              labels={traffic.labels}
+              marker={traffic.marker}
+              height={150}
+              format={(v) => fmtMs(v)}
+              series={[{ name: 'Average', color: 'var(--gold)', values: traffic.latency }]}
+            />
+          </div>
+        </div>
+      </section>
+
+      <details className="admin-card ov-details">
+        <summary>Server details</summary>
         <ul className="admin-kv">
+          <li>
+            <span>Version</span>
+            <span>
+              {o.version} · {o.commit ? <code>{o.commit.slice(0, 7)}</code> : 'commit unknown'} · Python {o.python}
+            </span>
+          </li>
+          <li>
+            <span>Memory</span>
+            <span>{o.memory_rss_mb ? `${o.memory_rss_mb} MB` : '—'}</span>
+          </li>
+          <li>
+            <span>Players in the database</span>
+            <span>
+              {o.espn.players
+                ? `${fmtNum(o.espn.total_players)} · ${Object.entries(o.espn.players)
+                    .map(([k, v]) => `${k} ${fmtNum(v)}`)
+                    .join(' · ')}`
+                : o.espn.error}
+            </span>
+          </li>
           <li>
             <span>Analytics events</span>
             <span>
@@ -173,8 +239,8 @@ const OverviewTab: React.FC<TabProps> = ({ token, onAuthError, openTrace, openLo
             </li>
           ))}
         </ul>
-        <p className="admin-note">In-memory logs, traces and metrics reset when the server restarts or sleeps.</p>
-      </section>
+        <p className="admin-note">Logs, traces and traffic charts start over when the server restarts. Player numbers don't.</p>
+      </details>
     </div>
   )
 }

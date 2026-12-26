@@ -36,76 +36,6 @@ const niceMax = (v: number) => {
 }
 
 // ---------------------------------------------------------------------------
-// Sparkline
-// ---------------------------------------------------------------------------
-
-const SPARK_DOT_R = 4
-
-interface SparklineProps {
-  values: (number | null)[]
-  labels?: string[]
-  color?: string
-  height?: number
-  format?: (v: number) => string
-  label: string
-}
-
-export const Sparkline: React.FC<SparklineProps> = ({
-  values,
-  labels,
-  color = 'var(--gold)',
-  height = 40,
-  format = (v) => String(v),
-  label,
-}) => {
-  const [ref, width] = useWidth<HTMLDivElement>()
-  const [hover, setHover] = useState<number | null>(null)
-  const nums = values.map((v) => v ?? 0)
-  const max = Math.max(1, ...nums)
-  const w = Math.max(width, 1)
-  // Inset the line by the end dot's radius plus its stroke, so the dot on
-  // the first and last values (and at 0 or the max) isn't cut off.
-  const inset = SPARK_DOT_R + 1
-  const inner = Math.max(w - 2 * inset, 1)
-  const step = values.length > 1 ? inner / (values.length - 1) : 0
-  const x = (i: number) => inset + i * step
-  const y = (v: number) => height - inset - (v / max) * (height - 2 * inset)
-  const points = nums.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
-  const last = nums.length - 1
-
-  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect()
-    const i = Math.round(((e.clientX - rect.left - inset) / Math.max(rect.width - 2 * inset, 1)) * last)
-    setHover(Math.max(0, Math.min(last, i)))
-  }
-
-  return (
-    <div className="viz-spark" ref={ref}>
-      {width > 0 && values.length > 0 && (
-        <svg
-          width={w}
-          height={height}
-          role="img"
-          aria-label={label}
-          onPointerMove={onMove}
-          onPointerLeave={() => setHover(null)}
-        >
-          <polyline points={points} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={0} y2={height} className="viz-crosshair" />}
-          <circle cx={x(hover ?? last)} cy={y(nums[hover ?? last])} r={SPARK_DOT_R} fill={color} stroke="var(--viz-surface)" strokeWidth={2} />
-        </svg>
-      )}
-      {hover !== null && (
-        <div className="viz-tip viz-tip-inline">
-          {labels?.[hover] ? `${labels[hover]} · ` : ''}
-          <strong>{values[hover] === null ? '—' : format(values[hover] as number)}</strong>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // LineChart (one y-axis, 1-3 series, crosshair tooltip)
 // ---------------------------------------------------------------------------
 
@@ -122,6 +52,8 @@ interface LineChartProps {
   format?: (v: number) => string
   yMax?: number
   label: string
+  /** Vertical dashed line at this index, e.g. a server restart. */
+  marker?: { index: number; label: string }
 }
 
 const PAD = { top: 10, right: 12, bottom: 22, left: 40 }
@@ -133,6 +65,7 @@ export const LineChart: React.FC<LineChartProps> = ({
   format = (v) => v.toLocaleString(),
   yMax,
   label,
+  marker,
 }) => {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
@@ -209,11 +142,27 @@ export const LineChart: React.FC<LineChartProps> = ({
           {series.map((s) => (
             <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           ))}
-          {/* lone points (e.g. a 1-day range) still need a visible mark */}
-          {n === 1 &&
-            series.map((s) =>
-              s.values[0] !== null ? <circle key={s.name} cx={x(0)} cy={y(s.values[0] as number)} r={4} fill={s.color} /> : null
-            )}
+          {marker && (
+            <g>
+              <line x1={x(marker.index)} x2={x(marker.index)} y1={PAD.top} y2={PAD.top + innerH} className="viz-marker" />
+              <text
+                x={x(marker.index) + (marker.index > n / 2 ? -6 : 6)}
+                y={PAD.top + 10}
+                className="viz-axis"
+                textAnchor={marker.index > n / 2 ? 'end' : 'start'}
+              >
+                {marker.label}
+              </text>
+            </g>
+          )}
+          {/* a point with a gap on both sides (or a 1-day range) has no line to show it */}
+          {series.map((s) =>
+            s.values.map((v, i) =>
+              v !== null && (s.values[i - 1] ?? null) === null && (s.values[i + 1] ?? null) === null ? (
+                <circle key={`${s.name}-${i}`} cx={x(i)} cy={y(v)} r={n === 1 ? 4 : 2} fill={s.color} />
+              ) : null
+            )
+          )}
           {hover !== null && (
             <g>
               <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} className="viz-crosshair" />
@@ -266,6 +215,8 @@ interface BarChartProps {
   height?: number
   format?: (v: number) => string
   label: string
+  /** Draw this bar at full strength with its value on top, and the rest dimmed. */
+  highlight?: number
 }
 
 export const BarChart: React.FC<BarChartProps> = ({
@@ -274,6 +225,7 @@ export const BarChart: React.FC<BarChartProps> = ({
   height = 170,
   format = (v) => v.toLocaleString(),
   label,
+  highlight,
 }) => {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
@@ -312,10 +264,15 @@ export const BarChart: React.FC<BarChartProps> = ({
                   <path
                     d={bar(cx - barW / 2, y(d.value), barW, PAD.top + innerH)}
                     fill={color}
-                    opacity={hover === null || hover === i ? 1 : 0.55}
+                    opacity={(hover ?? highlight ?? i) === i ? 1 : 0.55}
                   />
                 )}
-                {i % labelEvery === 0 && (
+                {i === highlight && hover === null && (
+                  <text x={cx} y={y(d.value) - 4} className="viz-value" textAnchor="middle">
+                    {format(d.value)}
+                  </text>
+                )}
+                {(data.length - 1 - i) % labelEvery === 0 && (
                   <text x={cx} y={height - 6} className="viz-axis" textAnchor="middle">
                     {d.label}
                   </text>
