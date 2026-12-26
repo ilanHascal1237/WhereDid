@@ -46,7 +46,7 @@ API=https://wheredid-api.onrender.com
 
 - [ ] **[YOU]** Make sure CI is green on `main` (the Actions tab on GitHub). Render and Cloudflare both deploy from `main`.
 - [ ] **[YOU]** Choose the daily-puzzle time zone. `render.yaml` sets `GAME_TZ=America/New_York`. To change it, edit `render.yaml` and push.
-- [ ] **[YOU]** Optional: in GitHub, Settings > Branches, add a protection rule on `main` that requires the six required checks in [ci.md](ci.md#2-jobs-and-required-checks) to pass. Done for this repo, on `main` and `maxbranch`.
+- [ ] **[YOU]** Optional: in GitHub, Settings > Branches, add a protection rule on `main` that requires the six required checks in [ci.md](ci.md#2-jobs-and-required-checks) to pass. Done for this repo, on `main`.
 
 ## 1. MongoDB Atlas (M0, free)
 

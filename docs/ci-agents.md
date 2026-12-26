@@ -16,7 +16,7 @@ Both use [`anthropics/claude-code-action`](https://github.com/anthropics/claude-
 
 ## Where the fixes go
 
-`maxbranch` and `main` are protected: every change needs a PR, and Actions can't push to them. So the fixes and tests go to a **new branch**, `ai-fix/pr-<N>-r<run>-a<attempt>`, cut from the PR's head. The bot then posts an **AI fixes ready** comment with the commits and a link:
+`main` is protected, and the agents' job never pushes to `maxbranch` either: every change goes through a PR. So the fixes and tests go to a **new branch**, `ai-fix/pr-<N>-r<run>-a<attempt>`, cut from the PR's head. The bot then posts an **AI fixes ready** comment with the commits and a link:
 
 1. Click **open a PR from this branch** in that comment. It opens a PR into the release PR's branch (`maxbranch`).
 2. You opened it, so the normal required checks run on it as usual.
