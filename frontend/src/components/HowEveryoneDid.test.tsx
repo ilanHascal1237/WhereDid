@@ -29,6 +29,14 @@ describe('HowEveryoneDid', () => {
     expect(html).not.toContain('<li')
   })
 
+  it('keeps the bars but no headline when the result does not fit the board', () => {
+    const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won guesses={5} maxGuesses={4} />)
+    expect(html).not.toContain('everyone-title')
+    expect(html).not.toContain('You beat')
+    expect(html.match(/<li/g)).toHaveLength(5)
+    expect(html.match(/class="you"/g)).toBeNull()
+  })
+
   it('marks Missed after a loss', () => {
     const html = renderToStaticMarkup(<HowEveryoneDid dist={DIST} won={false} guesses={4} maxGuesses={4} />)
     expect(html).toContain('166 of 612 players missed it today')

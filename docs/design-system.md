@@ -86,7 +86,16 @@ Weights: `--weight-regular` 400, `--weight-medium` 500, `--weight-semibold` 600,
 - **Radius:** `--radius-xs` 4 (stamp, pips), `--radius-sm` 6 (rows, rungs), `--radius-md` 10 (buttons, inputs, panels), `--radius-lg` 16 (cards, dialog), `--radius-pill`.
 - **Elevation:** `--shadow-button` / `-hover` / `-active` (the "pressable" bottom edge), `--shadow-card`, `--shadow-popover` (`-up` when it opens upward on touch), `--shadow-photo`, `--shadow-inset` (scoreboard), `--shadow-title`, `--shadow-logo` (a `filter`), `--shadow-glow`, `--focus-outline`, `--focus-ring`, `--scrim`.
 - **Motion:** `--ease-out`, `--ease-spring`, `--duration-fast` (0.15s), `--duration-base` (0.25s), `--duration-slow` (0.45s), `--duration-enter` (0.6s). Shared keyframes: `dropIn`, `growX`, `riseIn`, `cardIn`, `bounceIn`, `pulse`, `shake`, `pop`, `shimmer`.
-- **Layout:** `--content-width` 600, `--tap-target` 44, `--control-sm` 36, plus component sizes (`--headshot-*`, `--logo-size`, `--trail-size`, `--notch-size`, `--life-size`, `--dialog-*`, `--popover-max-h*`).
+- **Layout:** `--content-width` 600, `--tap-target` 44, `--control-sm` 36, plus component sizes (`--headshot-*`, `--logo-size`, `--logo-mark-size`, `--trail-size`, `--notch-size`, `--life-size`, `--dialog-*`, `--popover-max-h*`).
+
+## Logo
+
+A map pin wearing a graduation cap: "where" plus "college". The header draws it with `LogoMark.tsx` next to the live-text wordmark, sized by `--logo-mark-size` (1.2em, so it follows the wordmark). It's decorative (`aria-hidden`), because the name is beside it.
+
+- **On dark:** cream pin, gold cap. **On light:** field-green pin, brick cap (gold is too faint on cream).
+- **Small sizes:** the browser icon and avatar use a thicker tassel and a bigger hole than the full-size mark.
+- **Source files:** [`images/logo/`](../images/logo) has the mark, the full logo, the square avatar (1024px), the link preview and the itch.io cover (630 x 500). Text in them is outlines, so they need no fonts.
+- **Served files:** `frontend/public/` has `icon.svg`, `favicon-48.png`, `apple-touch-icon.png` and `og-image.png` (1200 x 630, for link previews). The addresses in `index.html` are absolute, because crawlers need that.
 
 ## Components and states
 

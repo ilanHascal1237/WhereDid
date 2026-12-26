@@ -6,8 +6,18 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 
 New releases add their entry here in the release PR itself.
 
-## 2026-12-23 · #94 · A clearer result ticket
+## 2026-12-26 · #99 · The WhereDid logo
 Merge commit: `TBD`
+
+- Game: WhereDid has a logo, a map pin wearing a graduation cap. It sits beside the name in the header, and replaces the "W" as the browser tab icon and the iPhone home screen icon. Shared links now show a preview image, title and description. (#96)
+- Deploy: the CSP's `img-src` no longer allows `data:`, because the old inline tab icon was the only thing using it. (#96)
+- Backend/Tests: `fastapi` 0.168.3, `uvicorn` 0.58.0, a newer `python:3.15-slim` base image and `@playwright/test` 1.66.1. (#97, which combines #89, #90 and #92)
+- Tests/Docs: one more test for the result bars, and `docs/architecture.md` matches the new ticket headline. (#95)
+
+**Revert notes:** No env vars or data migrations. A revert fully undoes it, but browsers and link previews can keep showing the logo from their caches for a while.
+
+## 2026-12-23 · #94 · A clearer result ticket
+Merge commit: `945b770`
 
 - Game: the Daily result ticket opens with a headline for how you did ("You beat 63% of players", "Everyone solved it today", "You're not the only one"), then the same bars, then a "Your record" box with your streak, best streak and Dailies solved. The repeated counts are gone from the ticket. (#93)
 - Docs: brought back in step with the code. (#86)

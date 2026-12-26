@@ -66,3 +66,16 @@ describe('Cloudflare Pages _headers', () => {
     }
   })
 })
+
+describe('index.html icons and link preview', () => {
+  const publicFiles = Object.keys(import.meta.glob('../../public/*', { query: '?url' })).map((p) =>
+    p.split('/').pop(),
+  )
+
+  it('points at files that exist in public/', () => {
+    const icons = [...indexHtml.matchAll(/<link rel="[^"]*icon" href="\/([^"]+)"/g)].map((m) => m[1])
+    expect(icons).toHaveLength(3)
+    const image = /property="og:image" content="https:\/\/[^/"]+\/([^"]+)"/.exec(indexHtml)?.[1]
+    for (const file of [...icons, image]) expect(publicFiles).toContain(file)
+  })
+})

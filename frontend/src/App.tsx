@@ -5,6 +5,7 @@ import EndlessPage from './pages/EndlessPage.tsx'
 import MascotPage from './pages/MascotPage.tsx'
 import OptionPicker, { Option } from './components/OptionPicker'
 import InfoDialog, { InfoTab } from './components/InfoDialog'
+import LogoMark from './components/LogoMark'
 import { HelpIcon, MoonIcon, StatsIcon, SunIcon } from './components/icons'
 import { loadJSON, saveJSON } from './services/storage'
 import { applyTheme, loadTheme, systemPrefersDark, ThemePreference } from './services/theme'
@@ -69,7 +70,10 @@ function App() {
               <HelpIcon />
             </button>
           </div>
-          <h1>WhereDid</h1>
+          <h1>
+            <LogoMark />
+            WhereDid
+          </h1>
           <div className="header-actions end">
             <button
               type="button"
