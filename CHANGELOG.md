@@ -7,7 +7,7 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 New releases add their entry here in the release PR itself.
 
 ## 2026-12-26 · #99 · The WhereDid logo
-Merge commit: `TBD`
+Merge commit: `45f1a2f`
 
 - Game: WhereDid has a logo, a map pin wearing a graduation cap. It sits beside the name in the header, and replaces the "W" as the browser tab icon and the iPhone home screen icon. Shared links now show a preview image, title and description. (#96)
 - Deploy: the CSP's `img-src` no longer allows `data:`, because the old inline tab icon was the only thing using it. (#96)

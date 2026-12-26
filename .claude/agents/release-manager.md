@@ -14,7 +14,7 @@ You are the release manager for WhereDid. **Anything merged into `main` deploys 
 ## Branches
 
 - `maxbranch` is the integration branch; feature PRs go into it. A release is one PR from `maxbranch` into `main`.
-- Both are protected. Required checks: `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)`, `Playwright (Chromium)` and `Docker image (build)`. On release PRs the AI review and test agents also run (`docs/ci-agents.md`).
+- `main` is protected, admins included; `maxbranch` isn't, but its PRs run the same checks. Required checks: `Backend (pytest)`, `Frontend (lint + build)`, `Analyze (python)`, `Analyze (javascript-typescript)`, `Playwright (Chromium)` and `Docker image (build)`. On release PRs the AI review and test agents also run (`docs/ci-agents.md`).
 
 ## Preparing a release
 
