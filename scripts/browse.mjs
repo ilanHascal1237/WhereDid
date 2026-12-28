@@ -27,7 +27,7 @@ const HELP = `node scripts/browse.mjs <command>
   quit                 close the browser`
 
 const SELF = fileURLToPath(import.meta.url)
-const STATE = process.env.WHEREDID_LOCAL_DIR || '/tmp/wheredid-local'
+const STATE = path.resolve(path.dirname(SELF), '../.local')
 const SOCKET = path.join(STATE, 'browser.sock')
 const SITE = 'http://127.0.0.1:5173/'
 const PREINSTALLED = '/opt/pw-browsers/chromium'
@@ -192,7 +192,7 @@ async function main(args) {
   let reply = await send(args).catch(() => null)
   if (!reply) {
     if (args[0] === 'quit') return console.log('not open')
-    fs.mkdirSync(STATE, { recursive: true })
+    fs.mkdirSync(STATE, { recursive: true, mode: 0o700 })
     const logFile = path.join(STATE, 'browser.log')
     const log = fs.openSync(logFile, 'w')
     const child = spawn(process.execPath, [SELF, '--serve', args[0]], { detached: true, stdio: ['ignore', log, log] })
@@ -202,7 +202,7 @@ async function main(args) {
       await new Promise((r) => setTimeout(r, 200))
       reply = await send(args).catch(() => null)
     }
-    if (!reply) throw new Error(`the browser didn't start (is the app up? scripts/local.sh up)\n${fs.readFileSync(logFile, 'utf8')}`)
+    if (!reply) throw new Error(`the browser didn't start (is the app up? scripts/local.sh up). Its log is ${logFile}`)
   }
   if (!reply.ok) throw new Error(reply.body)
   console.log(reply.body)

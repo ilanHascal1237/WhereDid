@@ -14,13 +14,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STATE="${WHEREDID_LOCAL_DIR:-/tmp/wheredid-local}"
+STATE="$ROOT/.local" # logs, process ids and the browser's socket; git-ignored
 PY="$ROOT/backend/venv/bin/python"
 MONGO_CONTAINER=wheredid-local-mongo
 API_PORT=8000
 WEB_PORT=5173
 LOCAL_ADMIN_TOKEN='local-admin-token-not-a-secret-0123456789'
-mkdir -p "$STATE"
+mkdir -p -m 700 "$STATE"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'local.sh: %s\n' "$*" >&2; exit 1; }
