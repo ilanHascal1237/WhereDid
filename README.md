@@ -144,6 +144,8 @@ In development the app calls `http://127.0.0.1:8000`. To point it at a different
    ```
    The app is at `http://localhost:5173`.
 
+Or start all three at once, with fictional players and no setup, with `scripts/local.sh up` (see [docs/testing.md](docs/testing.md#going-through-the-app-by-hand)).
+
 ### Build for Production
 
 ```bash
@@ -217,6 +219,7 @@ WhereDid/
 │   ├── tests/            # pytest
 │   ├── Dockerfile
 │   └── main.py
+├── scripts/              # local.sh (run the whole app locally), browse.mjs (use it from a terminal)
 ├── docs/                 # architecture, deploy, hosting, security, testing, backlog...
 ├── images/               # README screenshots
 ├── CHANGELOG.md          # every release into main, with revert notes
