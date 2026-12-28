@@ -7,7 +7,7 @@ To undo a release, see [How to roll back](docs/deploy.md#how-to-roll-back). Each
 New releases add their entry here in the release PR itself.
 
 ## 2026-12-28 · #103 · The new admin Overview
-Merge commit: `TBD`
+Merge commit: `d876e28`
 
 - Admin: the Overview tab opens with one line that says everything is working, or lists what to look at. Below it are today's players, finished Dailies, Endless and Mascot runs next to their 7-day averages, 14 days of active players, today's Daily by number of guesses, and server traffic for the last hour or 24 hours with restarts marked. Version, memory and pipeline details are folded away under Server details. (#101)
 - Admin: line charts on Players & games draw a point with no neighbours as a dot, so it's no longer invisible. (#101)
