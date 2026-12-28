@@ -27,6 +27,9 @@ ENV/
 .DS_Store
 *.log
 
+# scripts/local.sh and browse.mjs: logs, process ids, browser socket
+.local/
+
 # TypeScript incremental build cache (tsc -b)
 *.tsbuildinfo
 # Emitted by `tsc -b` (the build uses plain `tsc`). A stray vite.config.js

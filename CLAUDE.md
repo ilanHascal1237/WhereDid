@@ -6,6 +6,10 @@ Shared instructions for every Claude that works on this repo: local Claude Code 
 
 WhereDid is a daily sports guessing game: guess which college a pro player went to. Daily, Endless and Mascot modes, plus an admin view at `#admin`. The backend (FastAPI and MongoDB) is in `backend/`, and the frontend (React 19, TypeScript and Vite) is in `frontend/`. It's a public repo, and **anything merged into `main` deploys to production.**
 
+## Run the app and use it
+
+`scripts/local.sh up` starts the site, API and a local MongoDB with fictional players, and installs whatever is missing. It works in a fresh cloud session. Then use the app like a player with `node scripts/browse.mjs` (`open`, `see`, `click`, `fill`, `shot`; run it with `help`). After a change someone will see, go through it this way and look at a screenshot, as well as running the tests. Details are in [docs/testing.md](docs/testing.md), "Going through the app by hand".
+
 ## Run the tests before calling anything done
 
 Run the tests for what you changed, and say which ones you ran. Untested work isn't done.
@@ -22,7 +26,10 @@ cd frontend && npm run lint && npm run build
 
 # End-to-end (needs a local MongoDB; see docs/testing.md "Running locally")
 cd frontend && npx playwright install chromium && npm run test:e2e
+scripts/local.sh e2e                       # the same in a cloud session, MongoDB and browser included
 ```
+
+In a cloud session, `scripts/local.sh up` puts the backend's packages in `backend/venv`, so use `venv/bin/python` instead of `python`.
 
 Never delete, skip or loosen a test to get green. If a test and the code disagree, find out which one is wrong.
 

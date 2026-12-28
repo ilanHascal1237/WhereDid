@@ -8,6 +8,34 @@
 
 On same-repo PRs into `main`, an AI agent also reviews and fixes the PR, and when code changed an AI test agent writes tests for it. Any tests it writes (pytest and Vitest only) run through `ci.yml` again (`ai-tests.yml`). See [ci-agents.md](ci-agents.md), and [ci.md](ci.md) for diagrams of what runs when.
 
+## Going through the app by hand
+
+To try the app yourself, without writing or running a test, start all of it with one command. It works in a fresh cloud container and on a laptop, and only needs Node, Docker (or a MongoDB on `127.0.0.1:27017`) and uv or Python 3.15.
+
+```bash
+scripts/local.sh up       # installs what's missing, then starts MongoDB, the API and the site
+scripts/local.sh seed     # wipe the local data and start over
+scripts/local.sh status   # what's running, and where the logs are
+scripts/local.sh down     # stop it all
+```
+
+The site is at <http://127.0.0.1:5173> and the API at <http://127.0.0.1:8000>. Both reload when you edit the code. The admin view is at `/#admin`, and `status` prints its local token. The data is the e2e suite's [fictional players](#how-the-seed-works), so there are no headshots or logos, in a database of its own, `wheredid_local_e2e`. The script always uses MongoDB on `127.0.0.1` and ignores `backend/.env`, so it can't touch a real database. The rate limits are the API's defaults, unlike in the e2e suite.
+
+Without a screen (Claude in a cloud session, for example), use the site through `scripts/browse.mjs`. It keeps one browser open between commands, so you can look, act and look again:
+
+```bash
+node scripts/browse.mjs open                       # prints the page as text
+node scripts/browse.mjs click Close                # by the name a player sees
+node scripts/browse.mjs fill "College guess" duke
+node scripts/browse.mjs press ArrowDown
+node scripts/browse.mjs press Enter
+node scripts/browse.mjs shot /tmp/daily.png        # then look at the picture
+node scripts/browse.mjs problems                   # console errors and failed requests
+node scripts/browse.mjs help                       # everything else: phone or desktop, new player, ...
+```
+
+It starts as a new player on a 360px phone. This is for looking around, and doesn't replace a test for what you changed.
+
 ## End-to-end tests
 
 Playwright drives Chromium against the real app: the built frontend (`vite preview`), the real FastAPI backend and a real MongoDB database, `wheredid_e2e`, loaded with a small fixed dataset. Each test runs twice, in a desktop browser and in a 360×740 phone-sized one with touch emulation.
@@ -31,6 +59,8 @@ npm ci
 npx playwright install chromium        # once
 npm run test:e2e
 ```
+
+In a cloud container, `scripts/local.sh e2e` does all of that and runs the suite with the Chromium that is already there. It passes its arguments on, for example `scripts/local.sh e2e -g "repeated guess"`.
 
 `npm run test:e2e` does the following:
 
