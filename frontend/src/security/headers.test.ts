@@ -55,6 +55,11 @@ describe('Cloudflare Pages _headers', () => {
     expect(directive('img-src')).toContain('https://a.espncdn.com')
   })
 
+  it('allows no data: images, since the favicon is a file now', () => {
+    expect(directive('img-src')).toEqual(["'self'", 'https://a.espncdn.com'])
+    expect(directive('img-src')).not.toContain('data:')
+  })
+
   it('sets the other security headers', () => {
     for (const name of [
       'Strict-Transport-Security',
@@ -77,5 +82,14 @@ describe('index.html icons and link preview', () => {
     expect(icons).toHaveLength(3)
     const image = /property="og:image" content="https:\/\/[^/"]+\/([^"]+)"/.exec(indexHtml)?.[1]
     for (const file of [...icons, image]) expect(publicFiles).toContain(file)
+  })
+
+  it('links the icons as files, not data: URIs', () => {
+    expect(indexHtml).not.toMatch(/<link[^>]*href="data:/)
+  })
+
+  it('gives the link preview absolute URLs', () => {
+    expect(indexHtml).toMatch(/property="og:url" content="https:\/\/[^"]+"/)
+    expect(indexHtml).toMatch(/property="og:image" content="https:\/\/[^"]+"/)
   })
 })

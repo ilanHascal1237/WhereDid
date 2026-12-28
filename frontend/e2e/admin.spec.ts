@@ -39,7 +39,7 @@ test.describe('Admin', () => {
     await unlock(page, ADMIN_TOKEN)
 
     const tabs: [string, RegExp][] = [
-      ['Overview', /^Health$/],
+      ['Overview', /^Today so far$/],
       ['Players & games', /^Daily active players$/],
       ['Requests', /^Routes · last/],
       ['Logs', /./],
@@ -58,41 +58,30 @@ test.describe('Admin', () => {
     await expect(page.getByRole('cell', { name: /daily-challenge/ }).first()).toBeVisible()
   })
 
-  test('the Overview charts draw visible lines', async ({ page }) => {
+  test('the Overview charts draw visible marks', async ({ page }) => {
     await makeTraffic(page)
     await unlock(page, ADMIN_TOKEN)
 
-    const charts = [
-      'Requests per minute over the last hour',
-      'Average latency per minute over the last hour',
-      'Requests per 30 minutes over the last day',
-      'Daily active players over the last 14 days',
-    ]
-    for (const name of charts) {
-      const line = page.getByRole('img', { name }).locator('polyline')
-      await expect(line).toHaveCount(1)
-      const { points, stroke, width } = await line.evaluate((el) => {
-        const cs = getComputedStyle(el)
-        return {
-          points: (el.getAttribute('points') ?? '').trim().split(/\s+/).filter(Boolean),
-          stroke: cs.stroke,
-          width: parseFloat(cs.strokeWidth),
-        }
-      })
-      expect(points.length, name).toBeGreaterThan(1)
-      // An undefined CSS variable leaves stroke "none": the line is in the
-      // DOM but invisible, which is how these charts once broke.
-      expect(stroke, name).toMatch(/^rgba?\(/)
-      expect(stroke, name).not.toMatch(/^rgba\(.*,\s*0\)$/)
-      expect(width, name).toBeGreaterThan(0)
-    }
+    // The e2e server has just started, so a chart can hold a single minute:
+    // that's drawn as a dot, and two or more as a line.
+    const requests = page.getByRole('img', { name: 'Requests per minute' })
+    const mark = requests.locator('path[stroke], circle').last()
+    await expect(mark).toBeVisible()
+    // An undefined CSS variable leaves the mark "none": it's in the DOM but
+    // invisible, which is how these charts once broke.
+    const colors = await requests
+      .locator('path[stroke]')
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).stroke))
+    expect(colors).toHaveLength(1)
+    expect(colors[0]).toMatch(/^rgb\(/)
 
-    // The traffic from makeTraffic lifts the newest bucket off the baseline.
-    const ys = await page
-      .getByRole('img', { name: charts[0] })
-      .locator('polyline')
-      .evaluate((el) => (el.getAttribute('points') ?? '').trim().split(/\s+/).map((p) => Number(p.split(',')[1])))
-    expect(new Set(ys).size).toBeGreaterThan(1)
+    // The last bar is always today, by the server's game date.
+    const active = page.getByRole('img', { name: 'Daily active players over the last 14 days' })
+    await expect(active.getByText('Today')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Last 24 h' }).click()
+    await expect(page.getByRole('img', { name: 'Requests per 30 min' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Last 24 h' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('a log line links to its trace', async ({ page }) => {
